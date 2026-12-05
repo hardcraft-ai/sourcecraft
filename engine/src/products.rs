@@ -121,7 +121,6 @@ pub struct BomTaken {
 pub fn take_bom(cat: &Catalog, id: &str, file: &Path, rev: Option<&str>) -> Result<BomTaken, String> {
     let t = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
     let j = Json::parse(&t)?;
-    let boards = j.get("boards").and_then(|b| b.as_f64()).unwrap_or(1.0).max(1.0);
     let lines = j.get("lines").map(|l| l.as_arr().to_vec()).ok_or("no lines: a file from pcbcraft bom --json")?;
     let mut all = load(cat);
     find_mut(&mut all, id)?;
@@ -131,7 +130,8 @@ pub fn take_bom(cat: &Catalog, id: &str, file: &Path, rev: Option<&str>) -> Resu
     let mut bom = Vec::new();
     let s = |l: &Json, k: &str| l.get(k).map(|v| v.as_str().map(String::from).unwrap_or_else(|| v.as_f64().map(|n| n.to_string()).unwrap_or_default())).unwrap_or_default();
     for l in &lines {
-        let qty = s(l, "qty").parse::<f64>().unwrap_or(0.0) / boards;
+        // qty is for one board; for_boards is for the number asked.
+        let qty = s(l, "qty").parse::<f64>().unwrap_or(0.0);
         let (mpn, code) = (s(l, "manufacturer_number"), s(l, "number"));
         let seller = s(l, "supplier").to_lowercase();
         let mut line = Json::obj(vec![("qty", qty.into()), ("refs", s(l, "references").into()), ("value", s(l, "value").into()), ("footprint", s(l, "footprint").into())]);

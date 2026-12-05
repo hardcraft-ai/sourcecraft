@@ -4,6 +4,7 @@
 //! public facts about parts (package, marking, footprint, lifecycle, each with where it was read),
 //! and warnings when a part in a product in production is about to be lost. Part of hardcraft.ai.
 
+pub mod bom;
 pub mod catalog;
 pub mod facts;
 pub mod json;

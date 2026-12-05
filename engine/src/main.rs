@@ -38,6 +38,10 @@ Products (the boards made, each in a state: dev, pilot, prod, obsolete)
   sourcecraft watch [--json] [--keep]          parts at risk, the worst first; --keep stores the watch in the
                                                catalogue and says what is new since the last time
 
+A board's bill of materials through the catalogue (for PCBCraft's view of it)
+  sourcecraft bom FILE.json|- [--org ORG]      pcbcraft bom --json with each line's part, offers, shelf,
+                                               warnings and facts, as JSON; nothing is written
+
 Public facts (package, marking, footprints, lifecycle, each with where it was read)
   sourcecraft facts [check] [--facts DIR]      check every fact file
   sourcecraft facts show NUMBER [--json]       the facts of one part
@@ -114,6 +118,7 @@ fn main() {
         "serve" | "web" => web_cmd(cmd, &argv[1..]),
         "product" | "products" => product_cmd(cmd, &argv[1..]),
         "watch" => watch_cmd(&argv[1..]),
+        "bom" => bom_cmd(&argv[1..]),
         sub => catalogue_cmd(sub, &argv[1..]),
     };
     match r {
@@ -245,6 +250,26 @@ fn watch_cmd(argv: &[String]) -> Result<bool, String> {
     for x in &w {
         println!("  {}", line(x));
     }
+    Ok(true)
+}
+
+fn bom_cmd(argv: &[String]) -> Result<bool, String> {
+    let a = Args::parse(argv, &[])?;
+    let f = a.pos.first().ok_or("sourcecraft bom FILE.json (from pcbcraft bom --json), or - for standard input")?;
+    let text_in = if f == "-" {
+        let mut s = String::new();
+        std::io::Read::read_to_string(&mut std::io::stdin(), &mut s).map_err(|e| e.to_string())?;
+        s
+    } else {
+        std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))?
+    };
+    let bom = Json::parse(&text_in)?;
+    let dir = a.get("facts").map(std::path::PathBuf::from).unwrap_or_else(facts::dir);
+    let facts: Vec<Json> = facts::load(&dir).into_iter().filter_map(|(_, j)| j.ok()).collect();
+    // No catalogue is no fault here: the view shows the facts and the board's own numbers.
+    let cat = Catalog::open(a.get("org")).ok();
+    let watch = cat.as_ref().map(|c| sourcecraft::products::watch(c, &facts)).unwrap_or_default();
+    println!("{}", sourcecraft::bom::enrich(&bom, cat.as_ref(), &facts, &watch).write());
     Ok(true)
 }
 
