@@ -7,6 +7,8 @@ catalogue is a folder of JSON files in your own git repository.
 
 Part of [Hardcraft](https://hardcraft.ai): open bench tools for embedded developers, designed with AI.
 
+> **Demo:** [sourcecraft.hardcraft.ai](https://sourcecraft.hardcraft.ai), a made-up organisation.
+>
 > **Status:** early. The catalogue, the sellers (DigiKey and JLCPCB), stock and needs work from the command line, and
 > the public facts have their first parts. Products and their states, watching, preferred parts and the web view are
 > being built in this order; the plan is in [docs/catalogue.md](docs/catalogue.md).
@@ -33,6 +35,7 @@ sourcecraft list --qty 100                  # cheapest offer in stock for 100 pi
 sourcecraft refresh                         # ask the sellers again; changes go to each part's history
 sourcecraft stock PART --add 100 --place A3
 sourcecraft facts show STM32F072C8T6        # the public facts of a part
+sourcecraft serve                           # the web view on this machine: parts, watch, shelf, needs, facts
 sourcecraft help
 ```
 

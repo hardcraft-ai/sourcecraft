@@ -1,0 +1,71 @@
+{
+  "id": "P0004",
+  "mpn": "BSS123",
+  "maker": "Diodes",
+  "description": "MOSFET, N-channel, 100 V, small signal",
+  "package": "SOT-23",
+  "category": "",
+  "lifecycle": "Active",
+  "datasheet": "",
+  "preferred": true,
+  "alternates": [
+    "BSS123LT1G"
+  ],
+  "links": [],
+  "sources": [
+    {
+      "seller": "digikey",
+      "code": "DEMO-DI-0004",
+      "stock": 120000,
+      "moq": 1,
+      "currency": "EUR",
+      "breaks": [
+        [
+          1,
+          0.17
+        ],
+        [
+          10,
+          0.1394
+        ],
+        [
+          100,
+          0.1037
+        ],
+        [
+          1000,
+          0.0816
+        ]
+      ],
+      "seen": "2026-12-05T06:00:00Z"
+    },
+    {
+      "seller": "jlcpcb",
+      "code": "DEMO-JL-0004",
+      "stock": 450000,
+      "moq": 1,
+      "currency": "USD",
+      "breaks": [
+        [
+          1,
+          0.02
+        ],
+        [
+          10,
+          0.0164
+        ],
+        [
+          100,
+          0.0122
+        ],
+        [
+          1000,
+          0.0096
+        ]
+      ],
+      "seen": "2026-12-05T06:00:00Z"
+    }
+  ],
+  "cad": {},
+  "added": "2026-11-20T10:00:00Z"
+}

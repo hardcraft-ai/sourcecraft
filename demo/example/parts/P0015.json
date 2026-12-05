@@ -1,0 +1,37 @@
+{
+  "id": "P0015",
+  "mpn": "Generic 4u7 X5R 0603",
+  "maker": "",
+  "description": "Capacitor 4.7 µF 10 V X5R 0603, any approved maker",
+  "package": "0603",
+  "category": "",
+  "lifecycle": "",
+  "datasheet": "",
+  "preferred": true,
+  "alternates": [
+    "CL10A475KP8NNNC"
+  ],
+  "links": [],
+  "sources": [
+    {
+      "seller": "jlcpcb",
+      "code": "DEMO-JL-0015",
+      "stock": 940000,
+      "moq": 100,
+      "currency": "USD",
+      "breaks": [
+        [
+          100,
+          0.008
+        ],
+        [
+          1000,
+          0.00656
+        ]
+      ],
+      "seen": "2026-12-05T06:00:00Z"
+    }
+  ],
+  "cad": {},
+  "added": "2026-11-20T10:00:00Z"
+}

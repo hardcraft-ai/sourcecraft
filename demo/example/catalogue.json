@@ -1,0 +1,8 @@
+{
+  "name": "Example Instruments (demo)",
+  "currency": "EUR",
+  "rates": {
+    "EUR": 1,
+    "USD": 0.95
+  }
+}

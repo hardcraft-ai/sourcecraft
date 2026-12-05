@@ -1,0 +1,43 @@
+{
+  "id": "P0009",
+  "mpn": "EE2-5NU",
+  "maker": "KEMET",
+  "description": "Signal relay, DPDT, 5 V coil",
+  "package": "SMD",
+  "category": "",
+  "lifecycle": "Active",
+  "datasheet": "",
+  "preferred": false,
+  "alternates": [],
+  "links": [],
+  "sources": [
+    {
+      "seller": "digikey",
+      "code": "DEMO-DI-0009",
+      "stock": 960,
+      "moq": 1,
+      "currency": "EUR",
+      "breaks": [
+        [
+          1,
+          2.48
+        ],
+        [
+          10,
+          2.0336
+        ],
+        [
+          100,
+          1.5128
+        ],
+        [
+          1000,
+          1.1904
+        ]
+      ],
+      "seen": "2026-12-05T06:00:00Z"
+    }
+  ],
+  "cad": {},
+  "added": "2026-11-20T10:00:00Z"
+}

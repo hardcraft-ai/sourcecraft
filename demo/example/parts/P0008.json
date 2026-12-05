@@ -1,0 +1,43 @@
+{
+  "id": "P0008",
+  "mpn": "BZV55B3V6",
+  "maker": "Nexperia",
+  "description": "Zener diode, 3.6 V, 2 %",
+  "package": "MiniMELF",
+  "category": "",
+  "lifecycle": "Active",
+  "datasheet": "",
+  "preferred": false,
+  "alternates": [],
+  "links": [],
+  "sources": [
+    {
+      "seller": "digikey",
+      "code": "DEMO-DI-0008",
+      "stock": 27000,
+      "moq": 1,
+      "currency": "EUR",
+      "breaks": [
+        [
+          1,
+          0.11
+        ],
+        [
+          10,
+          0.0902
+        ],
+        [
+          100,
+          0.0671
+        ],
+        [
+          1000,
+          0.0528
+        ]
+      ],
+      "seen": "2026-12-05T06:00:00Z"
+    }
+  ],
+  "cad": {},
+  "added": "2026-11-20T10:00:00Z"
+}

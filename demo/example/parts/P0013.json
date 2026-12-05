@@ -1,0 +1,38 @@
+{
+  "id": "P0013",
+  "mpn": "Generic 10k 1% 0603",
+  "maker": "",
+  "description": "Resistor 10 kΩ 1 % 0603, any approved maker",
+  "package": "0603",
+  "category": "",
+  "lifecycle": "",
+  "datasheet": "",
+  "preferred": true,
+  "alternates": [
+    "RC0603FR-0710KL",
+    "0603WAF1002T5E"
+  ],
+  "links": [],
+  "sources": [
+    {
+      "seller": "jlcpcb",
+      "code": "DEMO-JL-0013",
+      "stock": 2000000,
+      "moq": 100,
+      "currency": "USD",
+      "breaks": [
+        [
+          100,
+          0.002
+        ],
+        [
+          1000,
+          0.00164
+        ]
+      ],
+      "seen": "2026-12-05T06:00:00Z"
+    }
+  ],
+  "cad": {},
+  "added": "2026-11-20T10:00:00Z"
+}

@@ -1,0 +1,43 @@
+{
+  "id": "P0011",
+  "mpn": "EXS-1024",
+  "maker": "Example Semiconductors",
+  "description": "Real-time clock with battery switch-over (made-up part)",
+  "package": "MSOP-8",
+  "category": "",
+  "lifecycle": "Last Time Buy",
+  "datasheet": "",
+  "preferred": false,
+  "alternates": [],
+  "links": [],
+  "sources": [
+    {
+      "seller": "digikey",
+      "code": "DEMO-DI-0011",
+      "stock": 2300,
+      "moq": 1,
+      "currency": "EUR",
+      "breaks": [
+        [
+          1,
+          1.12
+        ],
+        [
+          10,
+          0.9184
+        ],
+        [
+          100,
+          0.6832
+        ],
+        [
+          1000,
+          0.5376
+        ]
+      ],
+      "seen": "2026-12-05T06:00:00Z"
+    }
+  ],
+  "cad": {},
+  "added": "2026-11-20T10:00:00Z"
+}

@@ -1,0 +1,38 @@
+{
+  "id": "P0014",
+  "mpn": "Generic 100n X7R 0603",
+  "maker": "",
+  "description": "Capacitor 100 nF 50 V X7R 0603, any approved maker",
+  "package": "0603",
+  "category": "",
+  "lifecycle": "",
+  "datasheet": "",
+  "preferred": true,
+  "alternates": [
+    "CL10B104KB8NNNC",
+    "0603B104K500NT"
+  ],
+  "links": [],
+  "sources": [
+    {
+      "seller": "jlcpcb",
+      "code": "DEMO-JL-0014",
+      "stock": 3100000,
+      "moq": 100,
+      "currency": "USD",
+      "breaks": [
+        [
+          100,
+          0.003
+        ],
+        [
+          1000,
+          0.00246
+        ]
+      ],
+      "seen": "2026-12-05T06:00:00Z"
+    }
+  ],
+  "cad": {},
+  "added": "2026-11-20T10:00:00Z"
+}

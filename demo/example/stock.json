@@ -1,0 +1,103 @@
+{
+  "lots": [
+    {
+      "id": "L0001",
+      "part": "P0001",
+      "qty": 40,
+      "left": 40,
+      "place": "A1-07",
+      "seller": "digikey",
+      "date": "2026-10-02"
+    },
+    {
+      "id": "L0002",
+      "part": "P0002",
+      "qty": 300,
+      "left": 300,
+      "place": "A2-01",
+      "seller": "digikey",
+      "date": "2026-10-03"
+    },
+    {
+      "id": "L0003",
+      "part": "P0004",
+      "qty": 1200,
+      "left": 1200,
+      "place": "B1-04",
+      "seller": "digikey",
+      "date": "2026-10-04"
+    },
+    {
+      "id": "L0004",
+      "part": "P0005",
+      "qty": 150,
+      "left": 150,
+      "place": "B2-02",
+      "seller": "digikey",
+      "date": "2026-10-05"
+    },
+    {
+      "id": "L0005",
+      "part": "P0006",
+      "qty": 12,
+      "left": 12,
+      "place": "C1-01",
+      "seller": "digikey",
+      "date": "2026-10-06"
+    },
+    {
+      "id": "L0006",
+      "part": "P0007",
+      "qty": 25,
+      "left": 25,
+      "place": "A1-03",
+      "seller": "digikey",
+      "date": "2026-10-07"
+    },
+    {
+      "id": "L0007",
+      "part": "P0010",
+      "qty": 200,
+      "left": 200,
+      "place": "A1-07",
+      "seller": "digikey",
+      "date": "2026-10-08"
+    },
+    {
+      "id": "L0008",
+      "part": "P0011",
+      "qty": 60,
+      "left": 60,
+      "place": "A2-01",
+      "seller": "digikey",
+      "date": "2026-10-09"
+    },
+    {
+      "id": "L0009",
+      "part": "P0013",
+      "qty": 5000,
+      "left": 5000,
+      "place": "B1-04",
+      "seller": "digikey",
+      "date": "2026-10-10"
+    },
+    {
+      "id": "L0010",
+      "part": "P0014",
+      "qty": 8000,
+      "left": 8000,
+      "place": "B2-02",
+      "seller": "digikey",
+      "date": "2026-10-11"
+    },
+    {
+      "id": "L0011",
+      "part": "P0015",
+      "qty": 2000,
+      "left": 2000,
+      "place": "C1-01",
+      "seller": "digikey",
+      "date": "2026-10-12"
+    }
+  ]
+}

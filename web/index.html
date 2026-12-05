@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SourceCraft</title>
+<meta name="description" content="SourceCraft: component watch. Your parts catalogue, sellers' offers, stock on your shelf, end-of-life and last-time-buy warnings. Open and yours to run.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="#parts"><img src="icon.svg" alt="" width="28" height="28"><span>SourceCraft</span></a>
+  <span id="org" class="org"></span>
+  <nav id="nav">
+    <a href="#parts">Parts</a>
+    <a href="#watch">Watch</a>
+    <a href="#stock">Shelf</a>
+    <a href="#needs">Needs</a>
+    <a href="#facts">Facts</a>
+  </nav>
+</header>
+<div id="demo" class="demo" hidden>
+  Demo: a made-up organisation. Its prices, stock, shelf and needs are made up; the
+  <a href="#facts">facts</a> about parts are real, read from the makers' datasheets.
+  <a href="https://github.com/hardcraft-ai/sourcecraft">Run your own</a>.
+</div>
+<main>
+  <div class="bar">
+    <input id="q" type="search" placeholder="Filter: number, maker, description, place…" aria-label="Filter">
+    <label id="qtyl">for <input id="qty" type="number" min="1" value="1" aria-label="Number of pieces"> pcs</label>
+    <span id="count" class="muted"></span>
+    <span class="grow"></span>
+    <button id="csv" type="button">CSV</button>
+    <button id="json" type="button">JSON</button>
+  </div>
+  <div id="view"></div>
+</main>
+<footer>
+  <span id="gen"></span> ·
+  <a href="https://github.com/hardcraft-ai/sourcecraft">SourceCraft</a>, part of <a href="https://hardcraft.ai">Hardcraft</a>: open bench tools, designed with AI.
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

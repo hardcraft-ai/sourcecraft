@@ -1,0 +1,69 @@
+{
+  "id": "P0010",
+  "mpn": "PTS647SN50SMTR2LFS",
+  "maker": "C-and-K",
+  "description": "Tactile switch, 4.5 × 4.5 mm, SMT",
+  "package": "SMD",
+  "category": "",
+  "lifecycle": "Active",
+  "datasheet": "",
+  "preferred": true,
+  "alternates": [],
+  "links": [],
+  "sources": [
+    {
+      "seller": "digikey",
+      "code": "DEMO-DI-0010",
+      "stock": 15500,
+      "moq": 1,
+      "currency": "EUR",
+      "breaks": [
+        [
+          1,
+          0.29
+        ],
+        [
+          10,
+          0.2378
+        ],
+        [
+          100,
+          0.1769
+        ],
+        [
+          1000,
+          0.1392
+        ]
+      ],
+      "seen": "2026-12-05T06:00:00Z"
+    },
+    {
+      "seller": "jlcpcb",
+      "code": "DEMO-JL-0010",
+      "stock": 3200,
+      "moq": 1,
+      "currency": "USD",
+      "breaks": [
+        [
+          1,
+          0.11
+        ],
+        [
+          10,
+          0.0902
+        ],
+        [
+          100,
+          0.0671
+        ],
+        [
+          1000,
+          0.0528
+        ]
+      ],
+      "seen": "2026-12-05T06:00:00Z"
+    }
+  ],
+  "cad": {},
+  "added": "2026-11-20T10:00:00Z"
+}

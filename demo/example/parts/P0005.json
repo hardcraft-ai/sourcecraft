@@ -1,0 +1,69 @@
+{
+  "id": "P0005",
+  "mpn": "AZ1117CH-3.3TRG1",
+  "maker": "Diodes",
+  "description": "LDO regulator, 3.3 V, 1 A",
+  "package": "SOT-223",
+  "category": "",
+  "lifecycle": "Active",
+  "datasheet": "",
+  "preferred": true,
+  "alternates": [],
+  "links": [],
+  "sources": [
+    {
+      "seller": "digikey",
+      "code": "DEMO-DI-0005",
+      "stock": 31000,
+      "moq": 1,
+      "currency": "EUR",
+      "breaks": [
+        [
+          1,
+          0.36
+        ],
+        [
+          10,
+          0.2952
+        ],
+        [
+          100,
+          0.2196
+        ],
+        [
+          1000,
+          0.1728
+        ]
+      ],
+      "seen": "2026-12-05T06:00:00Z"
+    },
+    {
+      "seller": "jlcpcb",
+      "code": "DEMO-JL-0005",
+      "stock": 76000,
+      "moq": 1,
+      "currency": "USD",
+      "breaks": [
+        [
+          1,
+          0.09
+        ],
+        [
+          10,
+          0.0738
+        ],
+        [
+          100,
+          0.0549
+        ],
+        [
+          1000,
+          0.0432
+        ]
+      ],
+      "seen": "2026-12-05T06:00:00Z"
+    }
+  ],
+  "cad": {},
+  "added": "2026-11-20T10:00:00Z"
+}

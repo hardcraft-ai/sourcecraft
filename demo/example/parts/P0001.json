@@ -1,0 +1,69 @@
+{
+  "id": "P0001",
+  "mpn": "STM32F072C8T6",
+  "maker": "STMicroelectronics",
+  "description": "Microcontroller, Arm Cortex-M0, 64 KB flash, USB, CAN",
+  "package": "LQFP-48",
+  "category": "",
+  "lifecycle": "Active",
+  "datasheet": "",
+  "preferred": true,
+  "alternates": [],
+  "links": [],
+  "sources": [
+    {
+      "seller": "digikey",
+      "code": "DEMO-DI-0001",
+      "stock": 4120,
+      "moq": 1,
+      "currency": "EUR",
+      "breaks": [
+        [
+          1,
+          3.42
+        ],
+        [
+          10,
+          2.8044
+        ],
+        [
+          100,
+          2.0862
+        ],
+        [
+          1000,
+          1.6416
+        ]
+      ],
+      "seen": "2026-12-05T06:00:00Z"
+    },
+    {
+      "seller": "jlcpcb",
+      "code": "DEMO-JL-0001",
+      "stock": 1800,
+      "moq": 1,
+      "currency": "USD",
+      "breaks": [
+        [
+          1,
+          2.95
+        ],
+        [
+          10,
+          2.419
+        ],
+        [
+          100,
+          1.7995
+        ],
+        [
+          1000,
+          1.416
+        ]
+      ],
+      "seen": "2026-12-05T06:00:00Z"
+    }
+  ],
+  "cad": {},
+  "added": "2026-11-20T10:00:00Z"
+}

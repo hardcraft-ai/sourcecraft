@@ -1,0 +1,43 @@
+{
+  "id": "P0003",
+  "mpn": "ESDA6V1BC6",
+  "maker": "STMicroelectronics",
+  "description": "TVS array, 4 lines, bidirectional",
+  "package": "SOT-23-6",
+  "category": "",
+  "lifecycle": "Active",
+  "datasheet": "",
+  "preferred": false,
+  "alternates": [],
+  "links": [],
+  "sources": [
+    {
+      "seller": "digikey",
+      "code": "DEMO-DI-0003",
+      "stock": 8800,
+      "moq": 1,
+      "currency": "EUR",
+      "breaks": [
+        [
+          1,
+          0.38
+        ],
+        [
+          10,
+          0.3116
+        ],
+        [
+          100,
+          0.2318
+        ],
+        [
+          1000,
+          0.1824
+        ]
+      ],
+      "seen": "2026-12-05T06:00:00Z"
+    }
+  ],
+  "cad": {},
+  "added": "2026-11-20T10:00:00Z"
+}

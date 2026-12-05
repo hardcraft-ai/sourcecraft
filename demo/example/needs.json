@@ -1,0 +1,68 @@
+{
+  "needs": [
+    {
+      "id": "N0001",
+      "project": "sensor-node-b",
+      "part": "P0001",
+      "qty": 100,
+      "added": "2026-12-01T09:00:00Z"
+    },
+    {
+      "id": "N0002",
+      "project": "sensor-node-b",
+      "part": "P0002",
+      "qty": 200,
+      "added": "2026-12-01T09:00:00Z"
+    },
+    {
+      "id": "N0003",
+      "project": "sensor-node-b",
+      "part": "P0004",
+      "qty": 300,
+      "added": "2026-12-01T09:00:00Z"
+    },
+    {
+      "id": "N0004",
+      "project": "sensor-node-b",
+      "part": "P0011",
+      "qty": 100,
+      "added": "2026-12-01T09:00:00Z"
+    },
+    {
+      "id": "N0005",
+      "project": "sensor-node-b",
+      "part": "P0006",
+      "qty": 100,
+      "added": "2026-12-01T09:00:00Z"
+    },
+    {
+      "id": "N0006",
+      "project": "usb-programmer",
+      "part": "P0001",
+      "qty": 50,
+      "added": "2026-12-01T09:00:00Z"
+    },
+    {
+      "id": "N0007",
+      "project": "usb-programmer",
+      "part": "P0009",
+      "qty": 40,
+      "added": "2026-12-01T09:00:00Z"
+    },
+    {
+      "id": "N0008",
+      "project": "usb-programmer",
+      "part": "P0012",
+      "qty": 50,
+      "added": "2026-12-01T09:00:00Z"
+    },
+    {
+      "id": "N0009",
+      "project": "usb-programmer",
+      "part": "P0007",
+      "qty": 50,
+      "added": "2026-12-01T09:00:00Z"
+    }
+  ],
+  "orders": []
+}

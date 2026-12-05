@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The web view: the catalogue, the shelf, the needs and the public facts as pages in a browser.
+//! The pages are files of their own (`web/`, built into the command) that read one bundle,
+//! `data/catalogue.json`. `sourcecraft serve` answers it from the catalogue on every request, on this
+//! machine only; `sourcecraft web DIR` writes the pages and the bundle as plain files, for a demo or
+//! any web server.
+
+use crate::catalog::{self, text, Catalog};
+use crate::facts;
+use crate::json::Json;
+use crate::time::now_iso;
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
+use std::path::Path;
+
+/// The pages, by the path they are served at.
+pub const FILES: &[(&str, &str, &str)] = &[
+    ("index.html", "text/html; charset=utf-8", include_str!("../../web/index.html")),
+    ("app.js", "text/javascript; charset=utf-8", include_str!("../../web/app.js")),
+    ("style.css", "text/css; charset=utf-8", include_str!("../../web/style.css")),
+    ("icon.svg", "image/svg+xml", include_str!("../../web/icon.svg")),
+];
+
+/// Everything the pages show, in one value. `demo` marks a made-up organisation.
+pub fn bundle(cat: &Catalog, facts_dir: &Path, demo: bool) -> Json {
+    let all_facts: Vec<Json> = facts::load(facts_dir).into_iter().filter_map(|(_, j)| j.ok()).collect();
+    let fact_of = |p: &Json| -> Json {
+        let nums = catalog::numbers(p);
+        all_facts.iter().find(|f| nums.iter().any(|n| n.eq_ignore_ascii_case(&text(f, "mpn")))).cloned().unwrap_or(Json::Null)
+    };
+    let parts: Vec<Json> = cat
+        .parts()
+        .into_iter()
+        .map(|p| {
+            let mut j = p.clone();
+            j.set("on_shelf", cat.on_shelf(&text(&p, "id")).into());
+            j.set("facts", fact_of(&p));
+            j
+        })
+        .collect();
+    let (needs, orders) = catalog::needs_of(cat);
+    let settings = std::fs::read_to_string(cat.dir.join("catalogue.json")).ok().and_then(|t| Json::parse(&t).ok());
+    let name = settings.as_ref().and_then(|s| s.get("name")).and_then(|v| v.as_str()).unwrap_or(&cat.org).to_string();
+    Json::obj(vec![
+        ("org", cat.org.as_str().into()),
+        ("name", name.into()),
+        ("demo", demo.into()),
+        ("currency", settings.as_ref().and_then(|s| s.get("currency")).cloned().unwrap_or(Json::Null)),
+        ("rates", settings.as_ref().and_then(|s| s.get("rates")).cloned().unwrap_or(Json::Null)),
+        ("generated", now_iso().into()),
+        ("version", env!("CARGO_PKG_VERSION").into()),
+        ("parts", Json::Arr(parts)),
+        ("lots", Json::Arr(cat.stock())),
+        ("needs", Json::Arr(needs)),
+        ("orders", Json::Arr(orders)),
+        ("facts", Json::Arr(all_facts)),
+    ])
+}
+
+/// Write the pages and the bundle into a folder.
+pub fn export(dir: &Path, bundle: &Json) -> Result<(), String> {
+    std::fs::create_dir_all(dir.join("data")).map_err(|e| format!("{}: {e}", dir.display()))?;
+    for (name, _, body) in FILES {
+        std::fs::write(dir.join(name), body).map_err(|e| format!("{name}: {e}"))?;
+    }
+    std::fs::write(dir.join("data").join("catalogue.json"), bundle.write()).map_err(|e| e.to_string())
+}
+
+/// Serve the pages on this machine (127.0.0.1), the bundle made anew for every request.
+pub fn serve(port: u16, make: impl Fn() -> Result<Json, String>, mut said: impl FnMut(&str)) -> Result<(), String> {
+    let l = TcpListener::bind(("127.0.0.1", port)).map_err(|e| format!("port {port}: {e}"))?;
+    said(&format!("http://127.0.0.1:{port}/"));
+    for s in l.incoming() {
+        let Ok(mut s) = s else { continue };
+        let mut first = String::new();
+        let mut r = BufReader::new(match s.try_clone() {
+            Ok(c) => c,
+            Err(_) => continue,
+        });
+        if r.read_line(&mut first).is_err() {
+            continue;
+        }
+        // The rest of the request head is read and not used.
+        let mut line = String::new();
+        while r.read_line(&mut line).map(|n| n > 2).unwrap_or(false) {
+            line.clear();
+        }
+        let mut words = first.split_whitespace();
+        let (method, path) = (words.next().unwrap_or(""), words.next().unwrap_or("/"));
+        let path = path.split('?').next().unwrap_or("/").trim_start_matches('/');
+        let path = if path.is_empty() { "index.html" } else { path };
+        let (code, kind, body): (&str, &str, Vec<u8>) = if method != "GET" {
+            ("405 Method Not Allowed", "text/plain", b"GET only".to_vec())
+        } else if path == "data/catalogue.json" {
+            match make() {
+                Ok(j) => ("200 OK", "application/json", j.write().into_bytes()),
+                Err(e) => ("500 Internal Server Error", "text/plain", e.into_bytes()),
+            }
+        } else if let Some((_, k, b)) = FILES.iter().find(|f| f.0 == path) {
+            ("200 OK", k, b.as_bytes().to_vec())
+        } else {
+            ("404 Not Found", "text/plain", b"not here".to_vec())
+        };
+        let head = format!("HTTP/1.1 {code}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n", body.len());
+        let _ = s.write_all(head.as_bytes()).and_then(|_| s.write_all(&body));
+    }
+    Ok(())
+}

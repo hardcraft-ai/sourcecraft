@@ -1,0 +1,43 @@
+{
+  "id": "P0006",
+  "mpn": "FXMA108BQX",
+  "maker": "onsemi",
+  "description": "Voltage translator, 8 bits, dual supply",
+  "package": "WQFN-20",
+  "category": "",
+  "lifecycle": "Active",
+  "datasheet": "",
+  "preferred": false,
+  "alternates": [],
+  "links": [],
+  "sources": [
+    {
+      "seller": "digikey",
+      "code": "DEMO-DI-0006",
+      "stock": 140,
+      "moq": 1,
+      "currency": "EUR",
+      "breaks": [
+        [
+          1,
+          1.95
+        ],
+        [
+          10,
+          1.599
+        ],
+        [
+          100,
+          1.1895
+        ],
+        [
+          1000,
+          0.936
+        ]
+      ],
+      "seen": "2026-12-05T06:00:00Z"
+    }
+  ],
+  "cad": {},
+  "added": "2026-11-20T10:00:00Z"
+}

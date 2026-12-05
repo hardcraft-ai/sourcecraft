@@ -30,6 +30,10 @@ Public facts (package, marking, footprints, lifecycle, each with where it was re
   sourcecraft facts [check] [--facts DIR]      check every fact file
   sourcecraft facts show NUMBER [--json]       the facts of one part
 
+The web view (catalogue, shelf, needs, watch, facts)
+  sourcecraft serve [--port 8780] [--org ORG]  in a browser on this machine, always up to date
+  sourcecraft web DIR [--org ORG] [--demo]     the pages and the data as plain files, for any web server
+
   sourcecraft version
 ";
 
@@ -87,6 +91,7 @@ fn main() {
             Ok(true)
         }
         "facts" => facts_cmd(&argv[1..]),
+        "serve" | "web" => web_cmd(cmd, &argv[1..]),
         sub => catalogue_cmd(sub, &argv[1..]),
     };
     match r {
@@ -97,6 +102,23 @@ fn main() {
             std::process::exit(2);
         }
     }
+}
+
+fn web_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
+    let a = Args::parse(argv, &["demo"])?;
+    let facts_dir = a.get("facts").map(std::path::PathBuf::from).unwrap_or_else(facts::dir);
+    let cat = Catalog::open(a.get("org"))?;
+    let demo = a.has("demo");
+    if cmd == "web" {
+        let dir = a.pos.first().ok_or("sourcecraft web DIR")?;
+        let b = sourcecraft::web::bundle(&cat, &facts_dir, demo);
+        sourcecraft::web::export(Path::new(dir), &b)?;
+        println!("web        {} parts of {} in {dir}", b.get("parts").map(|p| p.as_arr().len()).unwrap_or(0), cat.org);
+        return Ok(true);
+    }
+    let port = a.num("port")?.unwrap_or(8780.0) as u16;
+    sourcecraft::web::serve(port, || Ok(sourcecraft::web::bundle(&cat, &facts_dir, demo)), |s| println!("serving    {} at {s}", cat.org))?;
+    Ok(true)
 }
 
 fn facts_cmd(argv: &[String]) -> Result<bool, String> {

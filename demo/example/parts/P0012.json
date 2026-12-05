@@ -1,0 +1,43 @@
+{
+  "id": "P0012",
+  "mpn": "EXS-7700A",
+  "maker": "Example Semiconductors",
+  "description": "Sensor interface, 24-bit (made-up part)",
+  "package": "QFN-24",
+  "category": "",
+  "lifecycle": "Obsolete",
+  "datasheet": "",
+  "preferred": false,
+  "alternates": [],
+  "links": [],
+  "sources": [
+    {
+      "seller": "digikey",
+      "code": "DEMO-DI-0012",
+      "stock": 35,
+      "moq": 1,
+      "currency": "EUR",
+      "breaks": [
+        [
+          1,
+          6.8
+        ],
+        [
+          10,
+          5.576
+        ],
+        [
+          100,
+          4.148
+        ],
+        [
+          1000,
+          3.264
+        ]
+      ],
+      "seen": "2026-12-05T06:00:00Z"
+    }
+  ],
+  "cad": {},
+  "added": "2026-11-20T10:00:00Z"
+}

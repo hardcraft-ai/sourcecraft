@@ -9,6 +9,7 @@ pub mod facts;
 pub mod json;
 pub mod sellers;
 pub mod time;
+pub mod web;
 
 use std::path::PathBuf;
 
