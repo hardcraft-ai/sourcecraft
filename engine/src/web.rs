@@ -24,6 +24,7 @@ pub const FILES: &[(&str, &str, &str)] = &[
 /// Everything the pages show, in one value. `demo` marks a made-up organisation.
 pub fn bundle(cat: &Catalog, facts_dir: &Path, demo: bool) -> Json {
     let all_facts: Vec<Json> = facts::load(facts_dir).into_iter().filter_map(|(_, j)| j.ok()).collect();
+    let watch = crate::products::watch(cat, &all_facts);
     let fact_of = |p: &Json| -> Json {
         let nums = catalog::numbers(p);
         all_facts.iter().find(|f| nums.iter().any(|n| n.eq_ignore_ascii_case(&text(f, "mpn")))).cloned().unwrap_or(Json::Null)
@@ -53,6 +54,8 @@ pub fn bundle(cat: &Catalog, facts_dir: &Path, demo: bool) -> Json {
         ("lots", Json::Arr(cat.stock())),
         ("needs", Json::Arr(needs)),
         ("orders", Json::Arr(orders)),
+        ("products", Json::Arr(crate::products::load(cat))),
+        ("watch", Json::Arr(watch.iter().map(|w| w.to_json()).collect())),
         ("facts", Json::Arr(all_facts)),
     ])
 }

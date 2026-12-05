@@ -1,0 +1,227 @@
+{
+  "products": [
+    {
+      "id": "sensor-node",
+      "name": "Sensor node",
+      "state": "prod",
+      "rev": "B",
+      "build": 2000,
+      "bom": [
+        {
+          "part": "P0001",
+          "qty": 1,
+          "refs": "U1",
+          "value": "STM32F072C8T6",
+          "footprint": "LQFP-48"
+        },
+        {
+          "part": "P0002",
+          "qty": 1,
+          "refs": "U4",
+          "value": "USBLC6-4SC6",
+          "footprint": "SOT-23-6"
+        },
+        {
+          "part": "P0005",
+          "qty": 1,
+          "refs": "U6",
+          "value": "AZ1117-3.3",
+          "footprint": "SOT-223"
+        },
+        {
+          "part": "P0006",
+          "qty": 1,
+          "refs": "U2",
+          "value": "FXMA108",
+          "footprint": "WQFN-20"
+        },
+        {
+          "part": "P0011",
+          "qty": 1,
+          "refs": "U9",
+          "value": "EXS-1024",
+          "footprint": "MSOP-8"
+        },
+        {
+          "part": "P0013",
+          "qty": 12,
+          "refs": "R1-R12",
+          "value": "10k",
+          "footprint": "R_0603"
+        },
+        {
+          "part": "P0014",
+          "qty": 18,
+          "refs": "C1-C18",
+          "value": "100n",
+          "footprint": "C_0603"
+        },
+        {
+          "part": "P0015",
+          "qty": 4,
+          "refs": "C19-C22",
+          "value": "4u7",
+          "footprint": "C_0603"
+        },
+        {
+          "part": "",
+          "qty": 1,
+          "refs": "J1",
+          "value": "USB-C receptacle",
+          "footprint": "USB_C_Receptacle"
+        }
+      ],
+      "states": [
+        {
+          "state": "dev",
+          "at": "2025-03-02T09:00:00Z"
+        },
+        {
+          "state": "pilot",
+          "at": "2025-09-15T09:00:00Z"
+        },
+        {
+          "state": "prod",
+          "at": "2026-01-20T09:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "usb-programmer",
+      "name": "USB programmer",
+      "state": "pilot",
+      "rev": "A",
+      "build": 300,
+      "bom": [
+        {
+          "part": "P0001",
+          "qty": 1,
+          "refs": "U1",
+          "value": "STM32F072C8T6",
+          "footprint": "LQFP-48"
+        },
+        {
+          "part": "P0003",
+          "qty": 2,
+          "refs": "D1,D2",
+          "value": "ESDA6V1BC6",
+          "footprint": "SOT-23-6"
+        },
+        {
+          "part": "P0004",
+          "qty": 2,
+          "refs": "Q1,Q2",
+          "value": "BSS123",
+          "footprint": "SOT-23"
+        },
+        {
+          "part": "P0007",
+          "qty": 1,
+          "refs": "U3",
+          "value": "TPS63810",
+          "footprint": "DSBGA-15"
+        },
+        {
+          "part": "P0009",
+          "qty": 1,
+          "refs": "K1",
+          "value": "EE2-5NU",
+          "footprint": "Relay"
+        },
+        {
+          "part": "P0010",
+          "qty": 1,
+          "refs": "SW1",
+          "value": "PTS647",
+          "footprint": "SW_SMD"
+        },
+        {
+          "part": "P0013",
+          "qty": 6,
+          "refs": "R1-R6",
+          "value": "10k",
+          "footprint": "R_0603"
+        },
+        {
+          "part": "P0014",
+          "qty": 9,
+          "refs": "C1-C9",
+          "value": "100n",
+          "footprint": "C_0603"
+        }
+      ],
+      "states": [
+        {
+          "state": "dev",
+          "at": "2026-05-10T09:00:00Z"
+        },
+        {
+          "state": "pilot",
+          "at": "2026-11-02T09:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "analog-front-end",
+      "name": "Analog front end",
+      "state": "dev",
+      "rev": "",
+      "build": 0,
+      "bom": [
+        {
+          "part": "P0012",
+          "qty": 1,
+          "refs": "U1",
+          "value": "EXS-7700A",
+          "footprint": "QFN-24"
+        },
+        {
+          "part": "P0008",
+          "qty": 1,
+          "refs": "D1",
+          "value": "BZV55B3V6",
+          "footprint": "MiniMELF"
+        },
+        {
+          "part": "P0014",
+          "qty": 6,
+          "refs": "C1-C6",
+          "value": "100n",
+          "footprint": "C_0603"
+        }
+      ],
+      "states": [
+        {
+          "state": "dev",
+          "at": "2026-10-01T09:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "relay-board",
+      "name": "Relay board",
+      "state": "obsolete",
+      "rev": "C",
+      "build": 0,
+      "bom": [
+        {
+          "part": "P0009",
+          "qty": 4,
+          "refs": "K1-K4",
+          "value": "EE2-5NU",
+          "footprint": "Relay"
+        }
+      ],
+      "states": [
+        {
+          "state": "prod",
+          "at": "2019-04-01T09:00:00Z"
+        },
+        {
+          "state": "obsolete",
+          "at": "2024-06-30T09:00:00Z"
+        }
+      ]
+    }
+  ]
+}

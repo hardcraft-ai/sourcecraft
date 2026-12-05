@@ -45,24 +45,24 @@ function openNeeds() {
   return arr(data.needs).filter((n) => !done.has(n.order));
 }
 
-// What to say about a part: [level, text], the worst first.
-function problems(part, qty, needs) {
-  const out = [];
-  const life = lifeWord(part.lifecycle || part.facts?.lifecycle);
-  if (BAD_LIFE.some((w) => life.includes(w))) out.push([life.includes('obsolete') || life.includes('discontinued') ? 'bad' : 'warn', part.lifecycle || part.facts?.lifecycle]);
+// What to say about a part: [level, text], the worst first. The watch comes from the engine (it
+// knows the products and their states); only "no seller has N" depends on the number asked here.
+function warningsOf(id) {
+  return arr(data.watch).filter((w) => w.part === id);
+}
+
+function problems(part, qty) {
+  const out = warningsOf(part.id).map((w) => [w.level, w.what]);
   const sources = arr(part.sources);
-  const stocked = sources.filter((s) => (s.stock || 0) > 0);
-  const want = needs.reduce((t, n) => t + (n.qty || 0), 0);
-  const short = want - (part.on_shelf || 0);
-  if (short > 0) {
-    const can = stocked.some((s) => s.stock >= short);
-    out.push([can ? 'warn' : 'bad', `short ${short} for ${[...new Set(needs.map((n) => n.project))].join(', ')}${can ? '' : ', no seller has them'}`]);
-  }
-  if (sources.length && !sources.some((s) => (s.stock || 0) >= qty)) out.push(['warn', `no seller has ${qty}`]);
-  if (sources.length && stocked.length <= 1 && !arr(part.alternates).length) out.push(['info', stocked.length ? 'single source' : 'no source in stock']);
-  if (!sources.length) out.push(['info', 'no seller known']);
+  if (qty > 1 && sources.length && !sources.some((s) => (s.stock || 0) >= qty)) out.push(['warn', `no seller has ${qty}`]);
   const rank = { bad: 0, warn: 1, info: 2 };
   return out.sort((a, b) => rank[a[0]] - rank[b[0]]);
+}
+
+function usedBy(id) {
+  const out = [];
+  for (const p of arr(data.products)) for (const l of arr(p.bom)) if (l.part === id) out.push({ p, l });
+  return out;
 }
 
 const tag = ([lvl, t]) => `<span class="tag ${lvl}">${esc(t)}</span>`;
@@ -79,7 +79,7 @@ function needsByPart() {
   return m;
 }
 
-function partColumns(qty, byPart) {
+function partColumns(qty) {
   return [
     { key: 'id', label: 'Part', get: (p) => p.id, html: (p) => `<a href="#part/${esc(p.id)}" class="mono">${esc(p.id)}</a>${p.preferred ? ' <span class="star" title="preferred">★</span>' : ''}` },
     { key: 'mpn', label: 'Number', get: (p) => p.mpn, html: (p) => `<span class="mono">${esc(p.mpn)}</span>` },
@@ -88,27 +88,88 @@ function partColumns(qty, byPart) {
     { key: 'package', label: 'Package', get: (p) => p.facts?.package?.name || p.package, html: (p) => (p.facts ? `${esc(p.facts.package?.name)} <span class="tag ok" title="checked against the datasheet">✓</span>` : esc(p.package)) },
     { key: 'best', label: `Best for ${qty}`, get: (p) => { const b = best(p, qty); return b ? inHome(b.p, b.s.currency) : Infinity; }, html: (p) => { const b = best(p, qty); return b ? `${esc(money(b.p, b.s.currency))} <span class="muted">${esc(b.s.seller)}</span>` : '<span class="muted">none in stock</span>'; }, csv: (p) => { const b = best(p, qty); return b ? `${b.p} ${b.s.currency} ${b.s.seller} ${b.s.code}` : ''; }, cls: 'num' },
     { key: 'on_shelf', label: 'Shelf', get: (p) => p.on_shelf || 0, cls: 'num' },
-    { key: 'problems', label: 'Notes', get: (p) => problems(p, qty, byPart.get(p.id) || []).length, html: (p) => problems(p, qty, byPart.get(p.id) || []).map(tag).join(''), csv: (p) => problems(p, qty, byPart.get(p.id) || []).map((x) => x[1]).join('; ') },
+    { key: 'problems', label: 'Notes', get: (p) => problems(p, qty).length, html: (p) => problems(p, qty).map(tag).join(''), csv: (p) => problems(p, qty).map((x) => x[1]).join('; ') },
   ];
 }
 
 function viewParts() {
   const qty = qtyNow();
-  const byPart = needsByPart();
-  return { name: 'parts', columns: partColumns(qty, byPart), rows: arr(data.parts) };
+  return { name: 'parts', columns: partColumns(qty), rows: arr(data.parts) };
 }
 
 function viewWatch() {
-  const qty = qtyNow();
-  const byPart = needsByPart();
-  // Only what matters: parts a project needs and the preferred ones. Old parts on the shelf that
-  // nobody needs may well be obsolete; that is no risk to anyone.
-  const rows = arr(data.parts).filter((p) => (byPart.has(p.id) || p.preferred) && problems(p, qty, byPart.get(p.id) || []).some((x) => x[0] !== 'info'));
-  const cols = partColumns(qty, byPart);
-  cols.splice(3, 1, { key: 'projects', label: 'Needed by', get: (p) => [...new Set((byPart.get(p.id) || []).map((n) => n.project))].join(', ') });
-  const sev = (p) => { const w = problems(p, qty, byPart.get(p.id) || [])[0]; return w ? { bad: 0, warn: 1, info: 2 }[w[0]] : 3; };
-  rows.sort((a, b) => sev(a) - sev(b));
-  return { name: 'watch', columns: cols, rows, intro: 'Parts that projects need, and preferred parts, that may be lost or cannot be had: end of life, not enough stock anywhere, short on the shelf for what the projects need. The worst first.' };
+  const parts = new Map(arr(data.parts).map((p) => [p.id, p]));
+  const rank = { bad: 0, warn: 1, info: 2 };
+  return {
+    name: 'watch',
+    rows: arr(data.watch),
+    intro: 'Parts at risk, the worst first: those of products in pilot or production, then products in development, then what projects need and the preferred parts. End of life, too little stock anywhere for a year of building, a single source, short on the shelf.',
+    columns: [
+      { key: 'level', label: 'Level', get: (w) => rank[w.level] ?? 3, html: (w) => tag([w.level, w.level]), csv: (w) => w.level },
+      { key: 'part', label: 'Part', get: (w) => w.part, html: (w) => (w.part ? `<a href="#part/${esc(w.part)}" class="mono">${esc(w.part)}</a>` : '') },
+      { key: 'mpn', label: 'Number', get: (w) => parts.get(w.part)?.mpn || '', html: (w) => `<span class="mono">${esc(parts.get(w.part)?.mpn || '')}</span>` },
+      { key: 'what', label: 'What', get: (w) => w.what },
+      { key: 'used_by', label: 'Used by', get: (w) => arr(w.used_by).join(', '), html: (w) => arr(w.used_by).map((u) => { const m = /^(.*) \((\w+)\)$/.exec(u); return m ? `<a href="#product/${esc(m[1])}">${esc(m[1])}</a> <span class="tag ${m[2] === 'prod' ? 'ok' : 'info'}">${esc(m[2])}</span>` : esc(u); }).join(' ') },
+    ],
+  };
+}
+
+function viewProducts() {
+  const order = { prod: 0, pilot: 1, dev: 2, obsolete: 3 };
+  const count = (p, lvl) => arr(data.watch).filter((w) => w.level === lvl && arr(w.used_by).some((u) => u.startsWith(`${p.id} (`))).length;
+  return {
+    name: 'products',
+    rows: arr(data.products),
+    intro: 'The boards made, each in its state: dev, pilot, prod, obsolete. What a product in pilot or production uses must not be lost; the watch measures it against a year of building.',
+    columns: [
+      { key: 'id', label: 'Product', get: (p) => p.id, html: (p) => `<a href="#product/${esc(p.id)}">${esc(p.id)}</a>` },
+      { key: 'name', label: 'Name', get: (p) => p.name },
+      { key: 'state', label: 'State', get: (p) => order[p.state] ?? 9, html: (p) => `<span class="tag ${p.state === 'prod' ? 'ok' : p.state === 'obsolete' ? 'warn' : 'info'}">${esc(p.state)}</span>`, csv: (p) => p.state },
+      { key: 'rev', label: 'Rev', get: (p) => p.rev || '' },
+      { key: 'build', label: 'Boards a year', get: (p) => p.build || 0, cls: 'num' },
+      { key: 'lines', label: 'Lines', get: (p) => arr(p.bom).length, cls: 'num' },
+      { key: 'cost', label: 'Parts each', get: (p) => cost(p).v, html: (p) => esc(cost(p).text), csv: (p) => cost(p).text, cls: 'num' },
+      { key: 'risk', label: 'Watch', get: (p) => count(p, 'bad') * 1000 + count(p, 'warn'), html: (p) => { const b = count(p, 'bad'), w = count(p, 'warn'); return (b ? tag(['bad', `${b} bad`]) : '') + (w ? tag(['warn', `${w} warning${w > 1 ? 's' : ''}`]) : '') || tag(['ok', 'ok']); }, csv: (p) => `${count(p, 'bad')} bad, ${count(p, 'warn')} warnings` },
+    ],
+  };
+}
+
+// What the parts of one board cost at a year's quantity, in the home currency when rates are known.
+function cost(p) {
+  const parts = new Map(arr(data.parts).map((x) => [x.id, x]));
+  let v = 0, missing = 0;
+  for (const l of arr(p.bom)) {
+    const part = parts.get(l.part);
+    const n = Math.max(1, (l.qty || 0) * Math.max(1, p.build || 1));
+    const b = part && best(part, n);
+    if (b) v += inHome(b.p, b.s.currency) * (l.qty || 0);
+    else missing++;
+  }
+  const cur = data.currency || '';
+  return { v, text: `${v.toFixed(2)} ${cur}${missing ? ` + ${missing} lines without an offer` : ''}`.trim() };
+}
+
+function viewProduct(id) {
+  const p = arr(data.products).find((x) => x.id === id);
+  if (!p) return `<div class="empty">No product ${esc(id)}.</div>`;
+  const parts = new Map(arr(data.parts).map((x) => [x.id, x]));
+  const n = Math.max(1, p.build || 1);
+  const rows = arr(p.bom).map((l) => {
+    const part = parts.get(l.part);
+    const b = part && best(part, Math.max(1, (l.qty || 0) * n));
+    return `<tr><td class="num">${esc(l.qty)}</td>
+      <td>${part ? `<a href="#part/${esc(part.id)}" class="mono">${esc(part.mpn || part.id)}</a>` : '<span class="tag warn">no number</span>'}</td>
+      <td>${esc(l.value)}</td><td class="mono hide-s">${esc(l.footprint)}</td>
+      <td class="num">${b ? `${esc(money(b.p, b.s.currency))} <span class="muted">${esc(b.s.seller)}</span>` : ''}</td>
+      <td>${part ? problems(part, 1).map(tag).join('') : ''}</td>
+      <td class="muted hide-s"><div class="clip">${esc(l.refs)}</div></td></tr>`;
+  }).join('');
+  return `<div class="card"><h2>${esc(p.name || p.id)}</h2>
+    <div><span class="tag ${p.state === 'prod' ? 'ok' : 'info'}">${esc(p.state)}</span> <span class="muted">${esc(p.id)}${p.rev ? ` · rev ${esc(p.rev)}` : ''} · ${esc(p.build || 0)} boards a year · parts ${esc(cost(p).text)} a board</span></div>
+    ${arr(p.states).length ? `<p class="muted">${arr(p.states).map((s) => `${esc(s.state)} ${esc(String(s.at || '').slice(0, 10))}`).join(' → ')}</p>` : ''}
+  </div>
+  <div class="wide"><table><thead><tr><th>Qty</th><th>Part</th><th>Value</th><th class="hide-s">Footprint</th><th>Each for ${esc(n)} boards</th><th>Watch</th><th class="hide-s">References</th></tr></thead>
+  <tbody>${rows || '<tr><td colspan="7" class="muted">No bill of materials yet.</td></tr>'}</tbody></table></div>`;
 }
 
 function viewStock() {
@@ -203,13 +264,14 @@ function viewPart(id) {
     <h2><span class="mono">${esc(p.mpn)}</span> ${p.preferred ? '<span class="star" title="preferred">★</span>' : ''}</h2>
     <div class="muted">${esc(p.id)} · ${esc(p.maker)}</div>
     <p>${esc(p.description)}</p>
-    <div>${problems(p, qty, needs).map(tag).join('')}</div>
+    <div>${problems(p, qty).map(tag).join('')}</div>
     <dl>
       ${p.package ? `<dt>Package (seller)</dt><dd>${esc(p.package)}</dd>` : ''}
       ${p.lifecycle ? `<dt>Lifecycle</dt><dd>${esc(p.lifecycle)}</dd>` : ''}
       ${p.datasheet && /^https?:\/\//.test(p.datasheet) ? `<dt>Datasheet</dt><dd><a href="${esc(p.datasheet)}" rel="noopener">${esc(p.datasheet)}</a></dd>` : ''}
       ${arr(p.alternates).length ? `<dt>Alternates</dt><dd class="mono">${arr(p.alternates).map(esc).join(', ')}</dd>` : ''}
       <dt>Shelf</dt><dd>${esc(p.on_shelf || 0)}${lots.length ? ` in ${lots.map((l) => `${esc(l.id)} <span class="mono">${esc(l.place || '?')}</span> (${esc(l.left)})`).join(', ')}` : ''}</dd>
+      ${usedBy(p.id).length ? `<dt>Products</dt><dd>${usedBy(p.id).map(({ p: pr, l }) => `<a href="#product/${esc(pr.id)}">${esc(pr.id)}</a> <span class="tag info">${esc(pr.state)}</span> ${esc(l.qty)} × <span class="muted">${esc(l.refs)}</span>`).join('<br>')}</dd>` : ''}
       ${needs.length ? `<dt>Needed by</dt><dd>${needs.map((n) => `${esc(n.project)} ${esc(n.qty)}`).join(', ')}</dd>` : ''}
     </dl>
     ${p.facts ? factCard(p.facts) : '<p class="muted">Not checked against its datasheet yet: no public facts for this number.</p>'}
@@ -276,21 +338,21 @@ function csvOf(t) {
 
 // ---------------------------------------------------------------- routing
 
-const VIEWS = { parts: viewParts, watch: viewWatch, stock: viewStock, needs: viewNeeds, facts: viewFacts };
+const VIEWS = { products: viewProducts, parts: viewParts, watch: viewWatch, stock: viewStock, needs: viewNeeds, facts: viewFacts };
 
 function route() {
-  const h = decodeURIComponent(location.hash.slice(1) || 'parts');
+  const h = decodeURIComponent(location.hash.slice(1) || 'watch');
   const [name, arg] = h.split(/\/(.*)/s);
-  for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.getAttribute('href') === `#${name}` || (name === 'part' && a.getAttribute('href') === '#parts') || (name === 'fact' && a.getAttribute('href') === '#facts'));
+  for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.getAttribute('href') === `#${name}` || (name === 'part' && a.getAttribute('href') === '#parts') || (name === 'fact' && a.getAttribute('href') === '#facts') || (name === 'product' && a.getAttribute('href') === '#products'));
   const table = VIEWS[name];
   $('.bar').style.display = table ? '' : 'none';
   $('#qtyl').style.display = ['parts', 'watch'].includes(name) || name === 'part' ? '' : 'none';
   if (table) drawTable(table());
   else {
     current = null;
-    $('#view').innerHTML = name === 'part' ? viewPart(arg) : name === 'fact' ? viewFact(arg) : '<div class="empty">Not here.</div>';
+    $('#view').innerHTML = name === 'part' ? viewPart(arg) : name === 'product' ? viewProduct(arg) : name === 'fact' ? viewFact(arg) : '<div class="empty">Not here.</div>';
   }
-  const w = viewWatch().rows.length;
+  const w = arr(data.watch).filter((x) => x.level === 'bad').length;
   const wa = document.querySelector('nav a[href="#watch"]');
   wa.innerHTML = `Watch${w ? `<span class="n">${w}</span>` : ''}`;
 }

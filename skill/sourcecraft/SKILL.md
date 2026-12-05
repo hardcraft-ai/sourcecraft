@@ -62,7 +62,21 @@ sourcecraft stock [WORD]
 
 A place is the code on the box or drawer the bag is in. A lot whose place is not known shows `?`.
 
-## 5. Facts about a part
+## 5. Products and the watch
+
+```sh
+sourcecraft product add sensor-node --name "Sensor node" --state dev --build 500
+pcbcraft bom BOARD --json -o bom.json && sourcecraft product bom sensor-node bom.json --rev B
+sourcecraft product state sensor-node pilot     # dev, pilot, prod, obsolete
+sourcecraft products
+sourcecraft watch                               # parts at risk, the worst first
+```
+
+`--build` is boards a year; the watch measures the sellers' stock against a year of building. A product's state is
+the user's decision: never change it unasked. Tell the user what the watch says for products in pilot or prod first,
+with the alternates you find; a part's lifecycle from a seller is a reason to look, read the maker's notice.
+
+## 6. Facts about a part
 
 ```sh
 sourcecraft facts show STM32F072C8T6           # package, marking, footprints, where each was read
@@ -82,6 +96,6 @@ guessed: leave out a marking the datasheet does not give.
 
 ## Not yet
 
-Products and their states, watching and warnings, preferred parts, the web view, Mouser, Farnell and LCSC offers (their links are recorded with the code), symbols, footprints and 3D models for a
+Preferred parts and approved alternates as commands, Mouser, Farnell and LCSC offers (their links are recorded with the code), symbols, footprints and 3D models for a
 part, the KiCad library made from the catalogue and the `PCBCraft` field that ties a schematic symbol to a part,
 and what a board needs set against what is on the shelf.

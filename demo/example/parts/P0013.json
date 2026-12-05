@@ -8,6 +8,7 @@
   "lifecycle": "",
   "datasheet": "",
   "preferred": true,
+  "generic": true,
   "alternates": [
     "RC0603FR-0710KL",
     "0603WAF1002T5E"

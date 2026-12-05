@@ -40,7 +40,7 @@ for i, (mpn, maker, desc, pkg, life, ss, pref, alt) in enumerate(P, 1):
     pid = f"P{i:04d}"
     sources = [src(s[0], i, s[1], s[2], *(s[3:] or [1])) for s in ss]
     j = {"id": pid, "mpn": mpn, "maker": maker, "description": desc, "package": pkg, "category": "", "lifecycle": life,
-         "datasheet": "", "preferred": pref, "alternates": alt, "links": [], "sources": sources, "cad": {}, "added": "2026-11-20T10:00:00Z"}
+         "datasheet": "", "preferred": pref, **({"generic": True} if mpn.startswith("Generic") else {}), "alternates": alt, "links": [], "sources": sources, "cad": {}, "added": "2026-11-20T10:00:00Z"}
     json.dump(j, open(os.path.join(here, "parts", pid + ".json"), "w"), indent=2, ensure_ascii=False)
 
 places = ["A1-03", "A1-07", "A2-01", "B1-04", "B2-02", "C1-01"]
@@ -51,10 +51,31 @@ for l in lots:
     l.pop("price")
 json.dump({"lots": lots}, open(os.path.join(here, "stock.json"), "w"), indent=2)
 
-needs = [("sensor-node-b", 1, 100), ("sensor-node-b", 2, 200), ("sensor-node-b", 4, 300), ("sensor-node-b", 11, 100),
-         ("sensor-node-b", 6, 100), ("usb-programmer", 1, 50), ("usb-programmer", 9, 40), ("usb-programmer", 12, 50),
-         ("usb-programmer", 7, 50)]
+needs = [("sensor-node run 26/1", 1, 100), ("sensor-node run 26/1", 6, 100), ("usb-programmer pilot", 7, 50), ("usb-programmer pilot", 9, 50)]
 json.dump({"needs": [{"id": f"N{k:04d}", "project": pr, "part": f"P{p:04d}", "qty": q, "added": "2026-12-01T09:00:00Z"} for k, (pr, p, q) in enumerate(needs, 1)],
            "orders": []}, open(os.path.join(here, "needs.json"), "w"), indent=2)
+def bom(*lines):
+    return [{"part": f"P{p:04d}", "qty": q, "refs": r, "value": v, "footprint": fp} for p, q, r, v, fp in lines]
+
+products = [
+  {"id": "sensor-node", "name": "Sensor node", "state": "prod", "rev": "B", "build": 2000,
+   "bom": bom((1, 1, "U1", "STM32F072C8T6", "LQFP-48"), (2, 1, "U4", "USBLC6-4SC6", "SOT-23-6"), (5, 1, "U6", "AZ1117-3.3", "SOT-223"),
+              (6, 1, "U2", "FXMA108", "WQFN-20"), (11, 1, "U9", "EXS-1024", "MSOP-8"), (13, 12, "R1-R12", "10k", "R_0603"),
+              (14, 18, "C1-C18", "100n", "C_0603"), (15, 4, "C19-C22", "4u7", "C_0603"))
+          + [{"part": "", "qty": 1, "refs": "J1", "value": "USB-C receptacle", "footprint": "USB_C_Receptacle"}],
+   "states": [{"state": "dev", "at": "2025-03-02T09:00:00Z"}, {"state": "pilot", "at": "2025-09-15T09:00:00Z"}, {"state": "prod", "at": "2026-01-20T09:00:00Z"}]},
+  {"id": "usb-programmer", "name": "USB programmer", "state": "pilot", "rev": "A", "build": 300,
+   "bom": bom((1, 1, "U1", "STM32F072C8T6", "LQFP-48"), (3, 2, "D1,D2", "ESDA6V1BC6", "SOT-23-6"), (4, 2, "Q1,Q2", "BSS123", "SOT-23"),
+              (7, 1, "U3", "TPS63810", "DSBGA-15"), (9, 1, "K1", "EE2-5NU", "Relay"), (10, 1, "SW1", "PTS647", "SW_SMD"),
+              (13, 6, "R1-R6", "10k", "R_0603"), (14, 9, "C1-C9", "100n", "C_0603")),
+   "states": [{"state": "dev", "at": "2026-05-10T09:00:00Z"}, {"state": "pilot", "at": "2026-11-02T09:00:00Z"}]},
+  {"id": "analog-front-end", "name": "Analog front end", "state": "dev", "rev": "", "build": 0,
+   "bom": bom((12, 1, "U1", "EXS-7700A", "QFN-24"), (8, 1, "D1", "BZV55B3V6", "MiniMELF"), (14, 6, "C1-C6", "100n", "C_0603")),
+   "states": [{"state": "dev", "at": "2026-10-01T09:00:00Z"}]},
+  {"id": "relay-board", "name": "Relay board", "state": "obsolete", "rev": "C", "build": 0,
+   "bom": bom((9, 4, "K1-K4", "EE2-5NU", "Relay")),
+   "states": [{"state": "prod", "at": "2019-04-01T09:00:00Z"}, {"state": "obsolete", "at": "2024-06-30T09:00:00Z"}]},
+]
+json.dump({"products": products}, open(os.path.join(here, "products.json"), "w"), indent=2, ensure_ascii=False)
 json.dump({"name": "Example Instruments (demo)", "currency": "EUR", "rates": {"EUR": 1, "USD": 0.95}}, open(os.path.join(here, "catalogue.json"), "w"), indent=2)
 print("demo catalogue in", here)

@@ -22,7 +22,7 @@ A part with a maker's number (an STM32F072C8T6, a USBLC6-4SC6) is one file.
 
 Generic parts are not handled one by one: a 10 kΩ 1 % 0603 resistor is one generic part (kind, value, tolerance,
 package, rating) with the makers' numbers that are fit for it. Any of them may be fitted; the cheapest in stock is
-bought.
+bought. Such a part says `"generic": true`; it has no datasheet of its own to check.
 
 ## Preferred
 

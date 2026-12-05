@@ -8,6 +8,7 @@
   "lifecycle": "",
   "datasheet": "",
   "preferred": true,
+  "generic": true,
   "alternates": [
     "CL10A475KP8NNNC"
   ],

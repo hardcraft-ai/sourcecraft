@@ -26,6 +26,18 @@ The catalogue (one per organisation, a git repository in ~/SourceCraft/<org>, SO
   sourcecraft needs [PROJECT] [--all]          what projects need, with the shelf and the best offer
   Every command takes --org ORG when there are several catalogues (else SOURCECRAFT_ORG).
 
+Products (the boards made, each in a state: dev, pilot, prod, obsolete)
+  sourcecraft products [--json]                every product, its state and its warnings
+  sourcecraft product add ID [--name N] [--state S] [--build N]
+                                               --build: boards a year, what the sellers' stock is measured against
+  sourcecraft product state ID dev|pilot|prod|obsolete
+  sourcecraft product set ID [--name N] [--build N]
+  sourcecraft product bom ID FILE.json [--rev R]
+                                               the bill of materials from pcbcraft bom --json; new parts are added
+  sourcecraft product show ID [--json]
+  sourcecraft watch [--json] [--keep]          parts at risk, the worst first; --keep stores the watch in the
+                                               catalogue and says what is new since the last time
+
 Public facts (package, marking, footprints, lifecycle, each with where it was read)
   sourcecraft facts [check] [--facts DIR]      check every fact file
   sourcecraft facts show NUMBER [--json]       the facts of one part
@@ -79,6 +91,14 @@ impl Args {
 }
 
 fn main() {
+    // Output cut short by a reader that stopped (sourcecraft list | head) is no fault.
+    let quiet = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |p| {
+        if p.to_string().contains("Broken pipe") {
+            std::process::exit(0);
+        }
+        quiet(p);
+    }));
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let cmd = argv.first().map(|s| s.as_str()).unwrap_or("help");
     let r = match cmd {
@@ -92,6 +112,8 @@ fn main() {
         }
         "facts" => facts_cmd(&argv[1..]),
         "serve" | "web" => web_cmd(cmd, &argv[1..]),
+        "product" | "products" => product_cmd(cmd, &argv[1..]),
+        "watch" => watch_cmd(&argv[1..]),
         sub => catalogue_cmd(sub, &argv[1..]),
     };
     match r {
@@ -118,6 +140,111 @@ fn web_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
     }
     let port = a.num("port")?.unwrap_or(8780.0) as u16;
     sourcecraft::web::serve(port, || Ok(sourcecraft::web::bundle(&cat, &facts_dir, demo)), |s| println!("serving    {} at {s}", cat.org))?;
+    Ok(true)
+}
+
+fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
+    use sourcecraft::products;
+    let a = Args::parse(argv, &["json"])?;
+    let cat = Catalog::open(a.get("org"))?;
+    let sub = if cmd == "products" { "list" } else { a.pos.first().map(|s| s.as_str()).unwrap_or("list") };
+    let arg = |i: usize, what: &str| a.pos.get(i).map(|s| s.as_str()).ok_or_else(|| format!("sourcecraft product {sub} {what}"));
+    match sub {
+        "list" | "ls" => {
+            let all = products::load(&cat);
+            let facts: Vec<Json> = facts::load(&facts::dir()).into_iter().filter_map(|(_, j)| j.ok()).collect();
+            let w = products::watch(&cat, &facts);
+            if a.has("json") {
+                println!("{}", Json::Arr(all).pretty());
+                return Ok(true);
+            }
+            println!("products   {}  {}", cat.org, all.len());
+            for p in &all {
+                let id = text(p, "id");
+                let mine: Vec<&products::Warning> = w.iter().filter(|x| x.used_by.iter().any(|u| u == &id || u.starts_with(&format!("{id} ")))).collect();
+                let bad = mine.iter().filter(|x| x.level == "bad").count();
+                let warn = mine.iter().filter(|x| x.level == "warn").count();
+                println!("  {:<20} {:<9} rev {:<4} {:>4} lines  {:>6}/year  {}", id, text(p, "state"), text(p, "rev"), p.get("bom").map(|b| b.as_arr().len()).unwrap_or(0), num(p, "build"), if bad + warn == 0 { "ok".to_string() } else { format!("{bad} bad, {warn} warnings") });
+            }
+            Ok(true)
+        }
+        "add" => {
+            let p = products::add(&cat, arg(1, "ID")?, a.get("name"), a.get("state"), a.num("build")?)?;
+            println!("product    {} ({})", text(&p, "id"), text(&p, "state"));
+            Ok(true)
+        }
+        "state" => {
+            let (id, st) = (arg(1, "ID STATE")?, arg(2, "ID STATE")?);
+            let was = products::set_state(&cat, id, st)?;
+            println!("product    {id}: {was} -> {st}");
+            Ok(true)
+        }
+        "set" => {
+            products::set(&cat, arg(1, "ID")?, a.get("name"), a.num("build")?)?;
+            println!("product    {} changed", arg(1, "ID")?);
+            Ok(true)
+        }
+        "bom" => {
+            let (id, f) = (arg(1, "ID FILE.json")?, arg(2, "ID FILE.json")?);
+            let r = products::take_bom(&cat, id, Path::new(f), a.get("rev"))?;
+            println!("bom        {id}: {} lines, {} parts new to {}{}", r.lines, r.new_parts, cat.org, if r.without_number > 0 { format!(", {} without a number to buy by", r.without_number) } else { String::new() });
+            if r.new_parts > 0 {
+                println!("           sourcecraft refresh asks the sellers about the new parts");
+            }
+            Ok(true)
+        }
+        "show" => {
+            let id = arg(1, "ID")?;
+            let p = products::load(&cat).into_iter().find(|p| text(p, "id").eq_ignore_ascii_case(id)).ok_or_else(|| format!("no product {id}"))?;
+            if a.has("json") {
+                println!("{}", p.pretty());
+                return Ok(true);
+            }
+            println!("{}  {}  {}  rev {}  {}/year", text(&p, "id"), text(&p, "name"), text(&p, "state"), text(&p, "rev"), num(&p, "build"));
+            let parts = cat.parts();
+            for l in p.get("bom").map(|b| b.as_arr()).unwrap_or(&[]) {
+                let part = parts.iter().find(|x| text(x, "id") == text(l, "part"));
+                println!("  {:>5} {:<6} {:<22} {:<14} {}", num(l, "qty"), text(l, "part"), part.map(|x| text(x, "mpn")).unwrap_or_else(|| format!("{} {}", text(l, "value"), text(l, "footprint"))), text(l, "value"), text(l, "refs").chars().take(50).collect::<String>());
+            }
+            Ok(true)
+        }
+        other => Err(format!("sourcecraft product: add, state, set, bom, show or list, not '{other}'")),
+    }
+}
+
+fn watch_cmd(argv: &[String]) -> Result<bool, String> {
+    use sourcecraft::products;
+    let a = Args::parse(argv, &["json", "keep"])?;
+    let cat = Catalog::open(a.get("org"))?;
+    let dir = a.get("facts").map(std::path::PathBuf::from).unwrap_or_else(facts::dir);
+    let facts: Vec<Json> = facts::load(&dir).into_iter().filter_map(|(_, j)| j.ok()).collect();
+    let w = products::watch(&cat, &facts);
+    let parts = cat.parts();
+    let mpn = |id: &str| parts.iter().find(|p| text(p, "id") == id).map(|p| text(p, "mpn")).unwrap_or_default();
+    let line = |x: &products::Warning| format!("{:<5} {} {:<22} {}{}", x.level, if x.part.is_empty() { "     " } else { &x.part }, mpn(&x.part), x.what, if x.used_by.is_empty() { String::new() } else { format!("  [{}]", x.used_by.join(", ")) });
+    if a.has("keep") {
+        let (new, gone) = products::keep_watch(&cat, &w)?;
+        if a.has("json") {
+            println!("{}", Json::obj(vec![("new", Json::Arr(new.iter().map(|x| x.to_json()).collect())), ("gone", Json::Arr(gone.iter().map(|g| g.as_str().into()).collect())), ("all", w.len().into())]).pretty());
+            return Ok(true);
+        }
+        println!("watch      {}: {} warnings, {} new, {} gone", cat.org, w.len(), new.len(), gone.len());
+        for x in &new {
+            println!("  new  {}", line(x));
+        }
+        for g in &gone {
+            println!("  gone {g}");
+        }
+        return Ok(true);
+    }
+    if a.has("json") {
+        println!("{}", Json::Arr(w.iter().map(|x| x.to_json()).collect()).pretty());
+        return Ok(true);
+    }
+    println!("watch      {}: {} warnings", cat.org, w.len());
+    for x in &w {
+        println!("  {}", line(x));
+    }
     Ok(true)
 }
 

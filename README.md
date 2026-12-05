@@ -9,9 +9,9 @@ Part of [Hardcraft](https://hardcraft.ai): open bench tools for embedded develop
 
 > **Demo:** [sourcecraft.hardcraft.ai](https://sourcecraft.hardcraft.ai), a made-up organisation.
 >
-> **Status:** early. The catalogue, the sellers (DigiKey and JLCPCB), stock and needs work from the command line, and
-> the public facts have their first parts. Products and their states, watching, preferred parts and the web view are
-> being built in this order; the plan is in [docs/catalogue.md](docs/catalogue.md).
+> **Status:** early. The catalogue, the sellers (DigiKey and JLCPCB), stock and needs, products with their states and
+> bills of materials, the watch and the web view work; the public facts have their first parts. Preferred parts and
+> alternates come next; the plan is in [docs/catalogue.md](docs/catalogue.md).
 
 ## Two layers
 
@@ -25,6 +25,11 @@ copied from a datasheet. Format: [docs/facts.md](docs/facts.md).
 sellers' offers and how they changed, stock on your shelves and where it is, what your projects need and what has
 been ordered. It never leaves your hands unless you push it somewhere.
 
+**Products** are the boards you make, each in a state: dev, pilot, prod or obsolete. What a product in pilot or
+production uses is what must not be lost: the watch measures the sellers' stock against a year of building, and
+tells end of life, last-time-buy, a single source and a short shelf, the worst first. Run `sourcecraft refresh` and
+`sourcecraft watch --keep` every night and it tells you what is new.
+
 ## Use
 
 ```sh
@@ -35,6 +40,9 @@ sourcecraft list --qty 100                  # cheapest offer in stock for 100 pi
 sourcecraft refresh                         # ask the sellers again; changes go to each part's history
 sourcecraft stock PART --add 100 --place A3
 sourcecraft facts show STM32F072C8T6        # the public facts of a part
+sourcecraft product add sensor-node --state prod --build 2000
+sourcecraft product bom sensor-node bom.json --rev B   # from pcbcraft bom --json
+sourcecraft watch                           # parts at risk, the worst first
 sourcecraft serve                           # the web view on this machine: parts, watch, shelf, needs, facts
 sourcecraft help
 ```

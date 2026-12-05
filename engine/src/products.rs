@@ -1,0 +1,373 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Products: the boards an organisation makes, each with its state and the bill of materials of its
+//! revision, and the watch over the parts they use.
+//!
+//! The state is the product's, not a single board's: **dev** (being designed), **pilot** (a first
+//! run), **prod** (built and sold), **obsolete** (no longer built). What a product in pilot or prod
+//! uses is what must not be lost. `products.json` in the catalogue keeps them:
+//!
+//! ```json
+//! { "products": [ { "id": "sensor-node", "name": "Sensor node", "state": "prod", "rev": "B", "build": 500,
+//!     "bom": [ { "part": "P0001", "qty": 1, "refs": "U1" } ], "states": [ { "state": "prod", "at": "…" } ] } ] }
+//! ```
+//!
+//! `build` is how many boards a year are planned: a year of building is what the sellers' stock is
+//! measured against.
+
+use crate::catalog::{self, num, numbers, text, Catalog};
+use crate::json::Json;
+use crate::time::now_iso;
+use std::collections::BTreeMap;
+use std::path::Path;
+
+pub const STATES: &[&str] = &["dev", "pilot", "prod", "obsolete"];
+
+pub fn load(cat: &Catalog) -> Vec<Json> {
+    std::fs::read_to_string(cat.dir.join("products.json")).ok().and_then(|t| Json::parse(&t).ok()).and_then(|j| j.get("products").map(|p| p.as_arr().to_vec())).unwrap_or_default()
+}
+
+pub fn save(cat: &Catalog, products: &[Json]) -> Result<(), String> {
+    let f = cat.dir.join("products.json");
+    std::fs::write(&f, Json::obj(vec![("products", Json::Arr(products.to_vec()))]).pretty() + "\n").map_err(|e| format!("{}: {e}", f.display()))
+}
+
+fn valid_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 60 && id.chars().all(|c| c.is_alphanumeric() || "-_.".contains(c))
+}
+
+fn check_state(s: &str) -> Result<(), String> {
+    if STATES.contains(&s) {
+        Ok(())
+    } else {
+        Err(format!("state '{s}': one of {}", STATES.join(", ")))
+    }
+}
+
+/// A new product, in dev unless said.
+pub fn add(cat: &Catalog, id: &str, name: Option<&str>, state: Option<&str>, build: Option<f64>) -> Result<Json, String> {
+    if !valid_id(id) {
+        return Err(format!("'{id}': a product's id is letters, digits, - _ and ."));
+    }
+    let mut all = load(cat);
+    if all.iter().any(|p| text(p, "id") == id) {
+        return Err(format!("the product {id} is there already"));
+    }
+    let state = state.unwrap_or("dev");
+    check_state(state)?;
+    let p = Json::obj(vec![
+        ("id", id.into()),
+        ("name", name.unwrap_or(id).into()),
+        ("state", state.into()),
+        ("rev", "".into()),
+        ("build", build.unwrap_or(0.0).into()),
+        ("bom", Json::Arr(vec![])),
+        ("states", Json::Arr(vec![Json::obj(vec![("state", state.into()), ("at", now_iso().into())])])),
+    ]);
+    all.push(p.clone());
+    save(cat, &all)?;
+    cat.commit(&format!("Product {id} ({state})"))?;
+    Ok(p)
+}
+
+fn find_mut<'a>(all: &'a mut [Json], id: &str) -> Result<&'a mut Json, String> {
+    all.iter_mut().find(|p| text(p, "id").eq_ignore_ascii_case(id)).ok_or_else(|| format!("no product {id}: sourcecraft products"))
+}
+
+/// A product's state changed; the change is kept with its time.
+pub fn set_state(cat: &Catalog, id: &str, state: &str) -> Result<String, String> {
+    check_state(state)?;
+    let mut all = load(cat);
+    let p = find_mut(&mut all, id)?;
+    let was = text(p, "state");
+    if was == state {
+        return Ok(was);
+    }
+    p.set("state", state.into());
+    let mut st: Vec<Json> = p.get("states").map(|s| s.as_arr().to_vec()).unwrap_or_default();
+    st.push(Json::obj(vec![("state", state.into()), ("at", now_iso().into())]));
+    p.set("states", Json::Arr(st));
+    let pid = text(p, "id");
+    save(cat, &all)?;
+    cat.commit(&format!("Product {pid}: {was} -> {state}"))?;
+    Ok(was)
+}
+
+pub fn set(cat: &Catalog, id: &str, name: Option<&str>, build: Option<f64>) -> Result<(), String> {
+    let mut all = load(cat);
+    let p = find_mut(&mut all, id)?;
+    if let Some(n) = name {
+        p.set("name", n.into());
+    }
+    if let Some(b) = build {
+        p.set("build", b.into());
+    }
+    let pid = text(p, "id");
+    save(cat, &all)?;
+    cat.commit(&format!("Product {pid} changed"))
+}
+
+/// What taking a bill of materials in did.
+#[derive(Debug, Default)]
+pub struct BomTaken {
+    pub lines: usize,
+    pub new_parts: usize,
+    pub without_number: usize,
+}
+
+/// The bill of materials of a revision, from `pcbcraft bom --json` (or the same shape: `lines` with
+/// qty, references, value, footprint, supplier, number, manufacturer_number). Each line is tied to a
+/// catalogue part by the maker's number or the seller's code; a part not in the catalogue yet is
+/// added (not preferred), to be refreshed. A line without any number stays a line, and is a warning.
+pub fn take_bom(cat: &Catalog, id: &str, file: &Path, rev: Option<&str>) -> Result<BomTaken, String> {
+    let t = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let j = Json::parse(&t)?;
+    let boards = j.get("boards").and_then(|b| b.as_f64()).unwrap_or(1.0).max(1.0);
+    let lines = j.get("lines").map(|l| l.as_arr().to_vec()).ok_or("no lines: a file from pcbcraft bom --json")?;
+    let mut all = load(cat);
+    find_mut(&mut all, id)?;
+    let mut parts = cat.parts();
+    let (mut changed, mut made) = (Vec::new(), 0usize);
+    let mut r = BomTaken::default();
+    let mut bom = Vec::new();
+    let s = |l: &Json, k: &str| l.get(k).map(|v| v.as_str().map(String::from).unwrap_or_else(|| v.as_f64().map(|n| n.to_string()).unwrap_or_default())).unwrap_or_default();
+    for l in &lines {
+        let qty = s(l, "qty").parse::<f64>().unwrap_or(0.0) / boards;
+        let (mpn, code) = (s(l, "manufacturer_number"), s(l, "number"));
+        let seller = s(l, "supplier").to_lowercase();
+        let mut line = Json::obj(vec![("qty", qty.into()), ("refs", s(l, "references").into()), ("value", s(l, "value").into()), ("footprint", s(l, "footprint").into())]);
+        if mpn.is_empty() && code.is_empty() {
+            r.without_number += 1;
+            line.set("part", "".into());
+        } else {
+            let rec = Json::obj(vec![
+                ("mpn", mpn.as_str().into()),
+                ("code", code.as_str().into()),
+                ("seller", if seller.is_empty() { Json::from("") } else { seller.as_str().into() }),
+                ("description", format!("{} {}", s(l, "value"), s(l, "footprint")).trim().into()),
+                ("package", s(l, "footprint").into()),
+            ]);
+            let i = catalog::part_for(&mut parts, &rec, &mut changed, &mut made);
+            line.set("part", text(&parts[i], "id").into());
+        }
+        bom.push(line);
+        r.lines += 1;
+    }
+    changed.sort();
+    changed.dedup();
+    for i in changed {
+        cat.save(&parts[i])?;
+    }
+    r.new_parts = made;
+    let p = find_mut(&mut all, id)?;
+    p.set("bom", Json::Arr(bom));
+    if let Some(v) = rev {
+        p.set("rev", v.into());
+    }
+    p.set("bom_from", Json::obj(vec![("file", file.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default().into()), ("at", now_iso().into())]));
+    let pid = text(p, "id");
+    save(cat, &all)?;
+    cat.commit(&format!("Product {pid}: bill of materials{}, {} lines, {} new parts", rev.map(|r| format!(" of rev {r}")).unwrap_or_default(), r.lines, made))?;
+    Ok(r)
+}
+
+/// One warning of the watch.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Warning {
+    /// bad (a product cannot be built), warn (act soon), info (good to know).
+    pub level: &'static str,
+    pub part: String,
+    pub what: String,
+    /// The products in pilot or prod (or dev, said so) and projects that use the part.
+    pub used_by: Vec<String>,
+}
+
+impl Warning {
+    pub fn to_json(&self) -> Json {
+        Json::obj(vec![("level", self.level.into()), ("part", self.part.as_str().into()), ("what", self.what.as_str().into()), ("used_by", Json::Arr(self.used_by.iter().map(|u| u.as_str().into()).collect()))])
+    }
+}
+
+fn life_level(life: &str) -> Option<&'static str> {
+    let l = life.to_lowercase();
+    if l.contains("obsolete") || l.contains("discontinued") {
+        Some("bad")
+    } else if l.contains("last time") || l.contains("last-time") || l.contains("nrnd") || l.contains("not recommended") {
+        Some("warn")
+    } else {
+        None
+    }
+}
+
+/// The parts at risk: those of products in pilot or prod first, then those in dev, then what the
+/// projects need and the preferred parts. The worst first.
+pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
+    let parts = cat.parts();
+    let products = load(cat);
+    let (needs, orders) = catalog::needs_of(cat);
+    let closed: Vec<String> = orders.iter().filter(|o| matches!(text(o, "state").to_lowercase().as_str(), "received" | "saatu" | "cancelled" | "peruttu")).map(|o| text(o, "id")).collect();
+    // Per part: who uses it, and a year of building.
+    #[derive(Default)]
+    struct Use {
+        live: Vec<String>,
+        dev: Vec<String>,
+        projects: Vec<String>,
+        year: f64,
+        need: f64,
+    }
+    let mut uses: BTreeMap<String, Use> = BTreeMap::new();
+    let mut out = Vec::new();
+    for p in &products {
+        let state = text(p, "state");
+        if state == "obsolete" {
+            continue;
+        }
+        let pid = text(p, "id");
+        for l in p.get("bom").map(|b| b.as_arr()).unwrap_or(&[]) {
+            let part = text(l, "part");
+            if part.is_empty() {
+                if state != "dev" {
+                    out.push(Warning { level: "warn", part: String::new(), what: format!("{} {} ({}) has no number to buy by", text(l, "value"), text(l, "footprint"), text(l, "refs")), used_by: vec![format!("{pid} ({state})")] });
+                }
+                continue;
+            }
+            let u = uses.entry(part).or_default();
+            if state == "dev" {
+                u.dev.push(pid.clone());
+            } else {
+                u.live.push(format!("{pid} ({state})"));
+                u.year += num(l, "qty") * num(p, "build");
+            }
+        }
+    }
+    for n in &needs {
+        if closed.contains(&text(n, "order")) || text(n, "part").is_empty() {
+            continue;
+        }
+        let u = uses.entry(text(n, "part")).or_default();
+        u.projects.push(text(n, "project"));
+        u.need += num(n, "qty");
+    }
+    for p in &parts {
+        let id = text(p, "id");
+        let preferred = p.get("preferred").and_then(|v| v.as_bool()).unwrap_or(false);
+        let Some(u) = uses.get(&id) else {
+            if !preferred {
+                continue;
+            }
+            if let Some(level) = life_level(&text(p, "lifecycle")) {
+                out.push(Warning { level, part: id.clone(), what: format!("preferred, but {}", text(p, "lifecycle")), used_by: vec![] });
+            }
+            continue;
+        };
+        let live = !u.live.is_empty();
+        let mut by: Vec<String> = u.live.clone();
+        by.extend(u.dev.iter().map(|d| format!("{d} (dev)")));
+        let mut projects = u.projects.clone();
+        projects.sort();
+        projects.dedup();
+        by.extend(projects);
+        // In dev a lost part is a redesign, not a stop: one step milder.
+        let soften = |l: &'static str| if live { l } else if l == "bad" { "warn" } else { "info" };
+        let mut warn = |level: &'static str, what: String| out.push(Warning { level, part: id.clone(), what, used_by: by.clone() });
+        let fact = facts.iter().find(|f| numbers(p).iter().any(|n| n.eq_ignore_ascii_case(&text(f, "mpn"))));
+        let life = if text(p, "lifecycle").is_empty() { fact.map(|f| text(f, "lifecycle")).unwrap_or_default() } else { text(p, "lifecycle") };
+        if let Some(level) = life_level(&life) {
+            warn(soften(level), life.clone());
+        }
+        let sources = p.get("sources").map(|s| s.as_arr().to_vec()).unwrap_or_default();
+        let stock: f64 = sources.iter().map(|s| num(s, "stock")).sum();
+        let stocked = sources.iter().filter(|s| num(s, "stock") > 0.0).count();
+        let alternates = p.get("alternates").map(|a| !a.as_arr().is_empty()).unwrap_or(false);
+        if sources.is_empty() {
+            warn(soften("warn"), "no seller known".into());
+        } else if stock <= 0.0 {
+            warn(soften("bad"), "no seller has any".into());
+        } else if u.year > 0.0 && stock < u.year {
+            warn("warn", format!("sellers have {stock}, a year of building needs {}", u.year));
+        }
+        if live && stocked == 1 && !alternates {
+            warn("warn", "single source, no approved alternate".into());
+        }
+        let shelf = cat.on_shelf(&id);
+        if u.need > shelf {
+            let short = u.need - shelf;
+            warn(if stock >= short { "warn" } else { "bad" }, format!("short {short} on the shelf for {}{}", u.projects.join(", "), if stock >= short { "" } else { ", no seller has them" }));
+        }
+        // A generic part (a 10 kΩ 0603 resistor, any approved maker) has no datasheet of its own.
+        let generic = p.get("generic").and_then(|v| v.as_bool()).unwrap_or(false);
+        if live && fact.is_none() && !generic && !text(p, "mpn").is_empty() {
+            warn("info", "not checked against its datasheet (no public facts)".into());
+        }
+    }
+    let rank = |l: &str| match l {
+        "bad" => 0,
+        "warn" => 1,
+        _ => 2,
+    };
+    out.sort_by(|a, b| rank(a.level).cmp(&rank(b.level)).then(b.used_by.iter().any(|u| u.contains("(prod)")).cmp(&a.used_by.iter().any(|u| u.contains("(prod)")))).then(a.part.cmp(&b.part)));
+    out
+}
+
+/// The watch kept in the catalogue (`watch.json`): the warnings that are new since the last time,
+/// and those that went away.
+pub fn keep_watch(cat: &Catalog, now: &[Warning]) -> Result<(Vec<Warning>, Vec<String>), String> {
+    let f = cat.dir.join("watch.json");
+    let key = |part: &str, what: &str| format!("{part}: {what}");
+    let before: Vec<String> = std::fs::read_to_string(&f)
+        .ok()
+        .and_then(|t| Json::parse(&t).ok())
+        .and_then(|j| j.get("warnings").map(|w| w.as_arr().iter().map(|w| key(&text(w, "part"), &text(w, "what"))).collect()))
+        .unwrap_or_default();
+    let new: Vec<Warning> = now.iter().filter(|w| !before.contains(&key(&w.part, &w.what))).cloned().collect();
+    let keys: Vec<String> = now.iter().map(|w| key(&w.part, &w.what)).collect();
+    let gone: Vec<String> = before.into_iter().filter(|b| !keys.contains(b)).collect();
+    std::fs::write(&f, Json::obj(vec![("at", now_iso().into()), ("warnings", Json::Arr(now.iter().map(|w| w.to_json()).collect()))]).pretty() + "\n").map_err(|e| format!("{}: {e}", f.display()))?;
+    cat.commit(&format!("Watch: {} warnings, {} new, {} gone", now.len(), new.len(), gone.len()))?;
+    Ok((new, gone))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cat_with(parts: &[&str], products: &str, needs: &str) -> Catalog {
+        let dir = std::env::temp_dir().join(format!("sourcecraft-products-{}-{}", std::process::id(), parts.len()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("parts")).unwrap();
+        for p in parts {
+            let j = Json::parse(p).unwrap();
+            std::fs::write(dir.join("parts").join(format!("{}.json", text(&j, "id"))), p).unwrap();
+        }
+        std::fs::write(dir.join("products.json"), products).unwrap();
+        std::fs::write(dir.join("needs.json"), needs).unwrap();
+        std::fs::write(dir.join("stock.json"), r#"{"lots":[]}"#).unwrap();
+        Catalog { org: "t".into(), dir }
+    }
+
+    #[test]
+    fn the_watch_puts_what_stops_production_first() {
+        let c = cat_with(
+            &[
+                r#"{"id":"P0001","mpn":"OLD1","lifecycle":"Obsolete","sources":[{"seller":"digikey","code":"a","stock":10}]}"#,
+                r#"{"id":"P0002","mpn":"ONE","lifecycle":"Active","sources":[{"seller":"digikey","code":"b","stock":100}]}"#,
+                r#"{"id":"P0003","mpn":"DEVONLY","lifecycle":"Obsolete","sources":[{"seller":"digikey","code":"c","stock":5}]}"#,
+                r#"{"id":"P0004","mpn":"SHELFOLD","lifecycle":"Obsolete","sources":[]}"#,
+            ],
+            r#"{"products":[{"id":"node","state":"prod","build":500,"bom":[{"part":"P0001","qty":1},{"part":"P0002","qty":2},{"part":"","value":"10k","footprint":"R_0603","refs":"R1"}]},
+                           {"id":"next","state":"dev","build":0,"bom":[{"part":"P0003","qty":1}]}]}"#,
+            r#"{"needs":[],"orders":[]}"#,
+        );
+        let w = watch(&c, &[]);
+        let said: Vec<String> = w.iter().map(|w| format!("{} {} {}", w.level, w.part, w.what)).collect();
+        assert_eq!(said[0], "bad P0001 Obsolete", "{said:?}");
+        assert!(said.iter().any(|s| s == "warn P0002 sellers have 100, a year of building needs 1000"), "{said:?}");
+        assert!(said.iter().any(|s| s == "warn P0002 single source, no approved alternate"), "{said:?}");
+        assert!(said.iter().any(|s| s.starts_with("warn  10k R_0603 (R1) has no number")), "{said:?}");
+        assert!(said.iter().any(|s| s == "warn P0003 Obsolete"), "in dev one step milder: {said:?}");
+        assert!(!said.iter().any(|s| s.contains("P0004")), "nobody uses it: {said:?}");
+        let (new, gone) = keep_watch(&c, &w).unwrap_or_else(|_| (w.clone(), vec![]));
+        assert_eq!(new.len(), w.len());
+        assert!(gone.is_empty());
+        let _ = std::fs::remove_dir_all(&c.dir);
+    }
+}

@@ -741,7 +741,7 @@ pub fn best(part: &Json, qty: f64) -> Option<(String, String, f64, String)> {
 /// (not preferred) and pushed to them. A seller's code new to a known part becomes one more source,
 /// and an offer the record carries (`offer`: breaks, stock, seen) is kept on that source when the
 /// part has none newer. Indices of parts to save go to `changed`.
-fn part_for(parts: &mut Vec<Json>, l: &Json, changed: &mut Vec<usize>, made: &mut usize) -> usize {
+pub fn part_for(parts: &mut Vec<Json>, l: &Json, changed: &mut Vec<usize>, made: &mut usize) -> usize {
     let (mpn, code, seller) = (text(l, "mpn"), text(l, "code"), text(l, "seller"));
     let find = |parts: &[Json], w: &str| {
         let w = w.to_lowercase();

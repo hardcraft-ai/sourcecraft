@@ -8,6 +8,7 @@
   "lifecycle": "",
   "datasheet": "",
   "preferred": true,
+  "generic": true,
   "alternates": [
     "CL10B104KB8NNNC",
     "0603B104K500NT"
