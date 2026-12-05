@@ -1,0 +1,31 @@
+{
+  "mpn": "FXMA108BQX",
+  "maker": "onsemi",
+  "description": "Eight-bit dual-supply voltage translator, both directions without a direction pin",
+  "package": {
+    "name": "WQFN-20",
+    "pins": 20,
+    "pitch": 0.5,
+    "body": [
+      2.5,
+      4.5
+    ],
+    "exposed_pad": true
+  },
+  "marking": "{Z}{2}{K} | FXMA108",
+  "footprints": [
+    "Package_DFN_QFN:WQFN-20-1EP_2.5x4.5mm_P0.5mm_EP1x2.9mm"
+  ],
+  "read": [
+    {
+      "facts": [
+        "package",
+        "marking",
+        "footprints"
+      ],
+      "doc": "http://www.onsemi.com/pub/Collateral/FXMA108-D.pdf",
+      "where": "package, pin-out and marking sections",
+      "on": "2026-12-05"
+    }
+  ]
+}

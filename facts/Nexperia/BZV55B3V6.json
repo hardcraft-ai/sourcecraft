@@ -1,0 +1,23 @@
+{
+  "mpn": "BZV55B3V6",
+  "maker": "Nexperia",
+  "description": "Zener diode, 3.6 V, 2 % tolerance, glass MiniMELF package; marked only with the cathode band",
+  "package": {
+    "name": "SOD-80C (MiniMELF)",
+    "pins": 2
+  },
+  "footprints": [
+    "Diode_SMD:D_MiniMELF"
+  ],
+  "read": [
+    {
+      "facts": [
+        "package",
+        "footprints"
+      ],
+      "doc": "https://assets.nexperia.com/documents/data-sheet/BZV55_SER.pdf",
+      "where": "package, pin-out and marking sections",
+      "on": "2026-12-05"
+    }
+  ]
+}

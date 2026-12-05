@@ -1,0 +1,25 @@
+{
+  "mpn": "AZ1117CH-3.3TRG1",
+  "maker": "Diodes",
+  "description": "Low-dropout linear regulator, 1 A, fixed 3.3 V output",
+  "package": {
+    "name": "SOT-223",
+    "pins": 3
+  },
+  "marking": "EH16A | {Y}{WW}{A}{XX}",
+  "footprints": [
+    "Package_TO_SOT_SMD:SOT-223-3_TabPin2"
+  ],
+  "read": [
+    {
+      "facts": [
+        "package",
+        "marking",
+        "footprints"
+      ],
+      "doc": "https://www.diodes.com/assets/Datasheets/AZ1117.pdf",
+      "where": "package, pin-out and marking sections",
+      "on": "2026-12-05"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "mpn": "ESDA6V1BC6",
+  "maker": "STMicroelectronics",
+  "description": "Four-line bidirectional transient voltage suppressor array, 6.1 V breakdown, for protecting signal lines",
+  "package": {
+    "name": "SOT-23-6",
+    "pins": 6,
+    "pitch": 0.95
+  },
+  "marking": "BS55",
+  "footprints": [
+    "Package_TO_SOT_SMD:SOT-23-6"
+  ],
+  "read": [
+    {
+      "facts": [
+        "package",
+        "marking",
+        "footprints"
+      ],
+      "doc": "http://www.st.com/content/ccc/resource/technical/document/datasheet/21/07/21/e3/a8/df/42/a2/CD00001906.pdf/files/CD00001906.pdf/jcr:content/translations/en.CD00001906.pdf",
+      "where": "package, pin-out and marking sections",
+      "on": "2026-12-05"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "mpn": "EE2-5NU",
+  "maker": "KEMET",
+  "description": "Signal relay, two changeover contacts, 5 V coil, non-latching, surface mount",
+  "package": {
+    "name": "EE2 surface-mount relay"
+  },
+  "footprints": [
+    "Relay_SMD:Relay_DPDT_Kemet_EE2_NU"
+  ],
+  "read": [
+    {
+      "facts": [
+        "package",
+        "footprints"
+      ],
+      "doc": "https://content.kemet.com/datasheets/KEM_R7002_EC2_EE2.pdf",
+      "where": "package, pin-out and marking sections",
+      "on": "2026-12-05"
+    }
+  ]
+}

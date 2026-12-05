@@ -1,0 +1,26 @@
+{
+  "mpn": "USBLC6-4SC6",
+  "maker": "STMicroelectronics",
+  "description": "Four-line low-capacitance ESD protection for high-speed lines such as USB",
+  "package": {
+    "name": "SOT-23-6",
+    "pins": 6,
+    "pitch": 0.95
+  },
+  "marking": "UL46",
+  "footprints": [
+    "Package_TO_SOT_SMD:SOT-23-6"
+  ],
+  "read": [
+    {
+      "facts": [
+        "package",
+        "marking",
+        "footprints"
+      ],
+      "doc": "https://www.st.com/resource/en/datasheet/usblc6-4.pdf",
+      "where": "package, pin-out and marking sections",
+      "on": "2026-12-05"
+    }
+  ]
+}

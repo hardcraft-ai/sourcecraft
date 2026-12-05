@@ -1,0 +1,22 @@
+{
+  "mpn": "PTS647SN50SMTR2LFS",
+  "maker": "C-and-K",
+  "description": "Tactile switch, 4.5 × 4.5 mm, surface mount, 5.0 mm tall",
+  "package": {
+    "name": "PTS647 SMT",
+    "body": [
+      4.5,
+      4.5
+    ]
+  },
+  "read": [
+    {
+      "facts": [
+        "package"
+      ],
+      "doc": "http://www.apem.com/int/index.php?controller=attachment&id_attachment=1371",
+      "where": "package, pin-out and marking sections",
+      "on": "2026-12-05"
+    }
+  ]
+}

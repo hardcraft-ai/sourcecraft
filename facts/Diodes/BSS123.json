@@ -1,0 +1,26 @@
+{
+  "mpn": "BSS123",
+  "maker": "Diodes",
+  "description": "N-channel enhancement MOSFET, 100 V, small signal",
+  "package": {
+    "name": "SOT-23",
+    "pins": 3,
+    "pitch": 0.95
+  },
+  "marking": "K23 | {Y}{M}",
+  "footprints": [
+    "Package_TO_SOT_SMD:SOT-23"
+  ],
+  "read": [
+    {
+      "facts": [
+        "package",
+        "marking",
+        "footprints"
+      ],
+      "doc": "http://www.diodes.com/assets/Datasheets/ds30366.pdf",
+      "where": "package, pin-out and marking sections",
+      "on": "2026-12-05"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+[package]
+name = "sourcecraft"
+version = "0.0.1"
+edition = "2021"
+description = "Component watch: an organisation's parts catalogue, public part facts, sellers' offers, stock on the shelf, lifecycle warnings"
+license = "Apache-2.0"
+repository = "https://github.com/hardcraft-ai/sourcecraft"
+
+[lib]
+name = "sourcecraft"
+path = "src/lib.rs"
+
+[[bin]]
+name = "sourcecraft"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3

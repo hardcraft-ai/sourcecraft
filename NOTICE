@@ -1,0 +1,19 @@
+SourceCraft
+Copyright 2026 the SourceCraft contributors (hardcraft.ai)
+
+This repository contains original work only, under the licences named in README.md.
+
+Command line tool (engine/)
+  No third-party components: Rust standard library only.
+
+Used on the user's machine, not distributed
+  git                                   GPL-2.0; called as a separate program, each catalogue is a git repository.
+  curl                                  curl licence; called as a separate program to ask the sellers.
+
+Sellers
+  JLCPCB's public part search is asked one request every few seconds, DigiKey through its Product Information API
+  with the user's own key. Answers are cached on the user's disk. No seller data and no keys are included here.
+
+Public facts (facts/)
+  Facts about parts (package, marking, footprints, lifecycle) are read from the makers' public datasheets and written
+  in our own words; each names the datasheet it was read from. No datasheet content is copied.

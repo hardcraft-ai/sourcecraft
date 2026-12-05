@@ -1,0 +1,30 @@
+{
+  "mpn": "STM32F072C8T6",
+  "maker": "STMicroelectronics",
+  "description": "32-bit Arm Cortex-M0 microcontroller, 48 MHz, 64 KB flash, 16 KB RAM, USB device and CAN, USB without a crystal",
+  "package": {
+    "name": "LQFP-48",
+    "pins": 48,
+    "pitch": 0.5,
+    "body": [
+      7,
+      7
+    ]
+  },
+  "marking": "STM32 | F072C8T6 | {Y}{WW} | {R}",
+  "footprints": [
+    "Package_QFP:LQFP-48_7x7mm_P0.5mm"
+  ],
+  "read": [
+    {
+      "facts": [
+        "package",
+        "marking",
+        "footprints"
+      ],
+      "doc": "http://www.st.com/st-web-ui/static/active/en/resource/technical/document/datasheet/DM00090510.pdf",
+      "where": "package, pin-out and marking sections",
+      "on": "2026-12-05"
+    }
+  ]
+}

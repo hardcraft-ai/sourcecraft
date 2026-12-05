@@ -1,0 +1,22 @@
+{
+  "mpn": "TPS63810YFFR",
+  "maker": "Texas-Instruments",
+  "description": "Buck-boost converter, output voltage set over I2C, 2.5 A, chip-scale ball package",
+  "package": {
+    "name": "DSBGA-15 (YFF)",
+    "pins": 15,
+    "pitch": 0.4
+  },
+  "marking": "TPS63810",
+  "read": [
+    {
+      "facts": [
+        "package",
+        "marking"
+      ],
+      "doc": "https://www.ti.com/lit/ds/symlink/tps63810.pdf",
+      "where": "package, pin-out and marking sections",
+      "on": "2026-12-05"
+    }
+  ]
+}
