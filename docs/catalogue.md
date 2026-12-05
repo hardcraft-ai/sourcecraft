@@ -65,5 +65,5 @@ own catalogue, with a public demo on a made-up organisation.
 
 The board's bill of materials as a view of its own in VS Code: a table of the lines (references, value, package,
 part, marking, sources with price and stock for the number of boards, preferred and lifecycle marks), sortable and
-filtered, the problems first. Buttons export it as CSV, the assembly house's files and JSON, the same as
-`pcbcraft bom` writes.
+filtered, the problems first. Buttons export it as CSV, the assembly house's BOM and JSON. Built: PCBCraft's VS Code
+extension shows it (PCBCraft: Bill of materials), from `pcbcraft bom --json` seen through `sourcecraft bom`.
