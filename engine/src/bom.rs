@@ -39,12 +39,13 @@ pub fn enrich(bom: &Json, cat: Option<&Catalog>, facts: &[Json], watch: &[Warnin
                 j.set("on_shelf", cat.map(|c| c.on_shelf(&id)).unwrap_or(0.0).into());
                 line.set("part", j);
                 line.set("warnings", Json::Arr(watch.iter().filter(|w| w.part == id).map(|w| w.to_json()).collect()));
-                line.set("facts", fact_for(&numbers(p)).unwrap_or(Json::Null));
+                line.set("facts", fact_for(&numbers(p)).or_else(|| fact_for(&[s(l, "value")])).unwrap_or(Json::Null));
             }
             None => {
                 line.set("part", Json::Null);
                 line.set("warnings", Json::Arr(vec![]));
-                line.set("facts", fact_for(&[mpn, code]).unwrap_or(Json::Null));
+                // A part valued by its own number (USBLC6-4SC6) is found by its value.
+                line.set("facts", fact_for(&[mpn, code, s(l, "value")]).unwrap_or(Json::Null));
             }
         }
         lines.push(line);
@@ -64,12 +65,13 @@ mod tests {
 
     #[test]
     fn a_line_finds_its_part_by_a_sellers_code_and_its_facts_without_a_catalogue() {
-        let bom = Json::parse(r#"{"boards":10,"lines":[{"qty":"1","number":"C80488","manufacturer_number":"STM32F072C8T6","supplier":"JLCPCB"},{"qty":"2","number":"","manufacturer_number":""}]}"#).unwrap();
+        let bom = Json::parse(r#"{"boards":10,"lines":[{"qty":"1","number":"C80488","manufacturer_number":"STM32F072C8T6","supplier":"JLCPCB"},{"qty":"2","number":"","manufacturer_number":""},{"qty":"3","value":"stm32f072c8t6","number":""}]}"#).unwrap();
         let facts = vec![Json::parse(r#"{"mpn":"STM32F072C8T6","marking":"STM32 | F072C8T6"}"#).unwrap()];
         let out = enrich(&bom, None, &facts, &[]);
         let lines = out.get("lines").unwrap().as_arr();
         assert_eq!(text(lines[0].get("facts").unwrap(), "marking"), "STM32 | F072C8T6");
         assert_eq!(lines[1].get("facts"), Some(&Json::Null));
+        assert_eq!(text(lines[2].get("facts").unwrap(), "mpn"), "STM32F072C8T6", "found by its value");
         assert_eq!(out.get("boards").and_then(|b| b.as_f64()), Some(10.0));
     }
 }
