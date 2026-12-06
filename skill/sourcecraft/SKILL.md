@@ -88,14 +88,31 @@ from the maker's datasheet: the package, the marking for that very number, the f
 your own words with the datasheet's address and where in it; never copy its text, tables or figures. Nothing
 guessed: leave out a marking the datasheet does not give.
 
+## 7. Preferred parts and alternates
+
+```sh
+sourcecraft preferred                           # the wished parts: ★ nothing missing, ☆ something, and what
+sourcecraft prefer PART                         # the user's wish; it says what the facts still miss
+sourcecraft prefer PART --no
+sourcecraft alternate PART MPN --kind drop-in --note "same pins, 30 V"   # drop-in, pin-compatible, functional
+sourcecraft alternate PART MPN --remove
+```
+
+A part is preferred when the user wishes it and the facts let it: package checked against its datasheet without a
+conflict (write its public facts, section 6), lifecycle active, two sellers with stock or a drop-in alternate. Work
+on what `preferred` says is missing: read the datasheet, look for a second source. Propose alternates from the
+datasheets with their kind and why (`--note`); the user approves each. Drop-in means same package, same pins and
+ratings as good: it may be fitted on a product in production without a review, so say it only when that holds.
+Choosing parts for a schematic, look at the ★ parts first.
+
 ## Never without asking
 
-- Changing which part is preferred, or removing a part.
+- Changing which part is preferred, approving or removing an alternate, or removing a part.
 - Copying a part from an organisation's catalogue anywhere else.
 - Taking pieces off the shelf for a board nobody said is being built.
 
 ## Not yet
 
-Preferred parts and approved alternates as commands, Mouser, Farnell and LCSC offers (their links are recorded with the code), symbols, footprints and 3D models for a
+Mouser, Farnell and LCSC offers (their links are recorded with the code), symbols, footprints and 3D models for a
 part, the KiCad library made from the catalogue and the `PCBCraft` field that ties a schematic symbol to a part,
 and what a board needs set against what is on the shelf.

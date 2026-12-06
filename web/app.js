@@ -81,7 +81,7 @@ function needsByPart() {
 
 function partColumns(qty) {
   return [
-    { key: 'id', label: 'Part', get: (p) => p.id, html: (p) => `<a href="#part/${esc(p.id)}" class="mono">${esc(p.id)}</a>${p.preferred ? ' <span class="star" title="preferred">★</span>' : ''}` },
+    { key: 'id', label: 'Part', get: (p) => p.id, html: (p) => `<a href="#part/${esc(p.id)}" class="mono">${esc(p.id)}</a>${p.preferred ? (arr(p.gaps).length ? ` <span class="muted" title="preferred, but: ${esc(arr(p.gaps).join('; '))}">☆</span>` : ' <span class="star" title="preferred">★</span>') : ''}` },
     { key: 'mpn', label: 'Number', get: (p) => p.mpn, html: (p) => `<span class="mono">${esc(p.mpn)}</span>` },
     { key: 'maker', label: 'Maker', get: (p) => p.maker, cls: 'hide-s' },
     { key: 'description', label: 'Description', get: (p) => p.description, html: (p) => `<div class="clip" title="${esc(p.description)}">${esc(p.description)}</div>`, cls: 'hide-s' },
@@ -261,7 +261,7 @@ function viewPart(id) {
       <td class="hide-s">${arr(s.breaks).map((b) => `${esc(b[0])}: ${esc(b[1])}`).join(' · ')}</td>
       <td class="muted hide-s">${esc(String(s.seen || '').slice(0, 10))}</td></tr>`).join('');
   return `<div class="card">
-    <h2><span class="mono">${esc(p.mpn)}</span> ${p.preferred ? '<span class="star" title="preferred">★</span>' : ''}</h2>
+    <h2><span class="mono">${esc(p.mpn)}</span> ${p.preferred ? (arr(p.gaps).length ? `<span class="muted" title="preferred, but: ${esc(arr(p.gaps).join('; '))}">☆</span>` : '<span class="star" title="preferred">★</span>') : ''}</h2>
     <div class="muted">${esc(p.id)} · ${esc(p.maker)}</div>
     <p>${esc(p.description)}</p>
     <div>${problems(p, qty).map(tag).join('')}</div>
@@ -269,7 +269,8 @@ function viewPart(id) {
       ${p.package ? `<dt>Package (seller)</dt><dd>${esc(p.package)}</dd>` : ''}
       ${p.lifecycle ? `<dt>Lifecycle</dt><dd>${esc(p.lifecycle)}</dd>` : ''}
       ${p.datasheet && /^https?:\/\//.test(p.datasheet) ? `<dt>Datasheet</dt><dd><a href="${esc(p.datasheet)}" rel="noopener">${esc(p.datasheet)}</a></dd>` : ''}
-      ${arr(p.alternates).length ? `<dt>Alternates</dt><dd class="mono">${arr(p.alternates).map(esc).join(', ')}</dd>` : ''}
+      ${arr(p.alternates).length ? `<dt>Alternates</dt><dd class="mono">${arr(p.alternates).map((a) => typeof a === 'string' ? esc(a) : esc(a.mpn) + (a.kind ? ` <span class="muted">${esc(a.kind)}</span>` : '')).join(', ')}</dd>` : ''}
+      ${p.preferred && arr(p.gaps).length ? `<dt>Not yet preferred</dt><dd>${arr(p.gaps).map(esc).join('; ')}</dd>` : ''}
       <dt>Shelf</dt><dd>${esc(p.on_shelf || 0)}${lots.length ? ` in ${lots.map((l) => `${esc(l.id)} <span class="mono">${esc(l.place || '?')}</span> (${esc(l.left)})`).join(', ')}` : ''}</dd>
       ${usedBy(p.id).length ? `<dt>Products</dt><dd>${usedBy(p.id).map(({ p: pr, l }) => `<a href="#product/${esc(pr.id)}">${esc(pr.id)}</a> <span class="tag info">${esc(pr.state)}</span> ${esc(l.qty)} × <span class="muted">${esc(l.refs)}</span>`).join('<br>')}</dd>` : ''}
       ${needs.length ? `<dt>Needed by</dt><dd>${needs.map((n) => `${esc(n.project)} ${esc(n.qty)}`).join(', ')}</dd>` : ''}

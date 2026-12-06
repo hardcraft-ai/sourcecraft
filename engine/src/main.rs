@@ -22,6 +22,11 @@ The catalogue (one per organisation, a git repository in ~/SourceCraft/<org>, SO
   sourcecraft stock PART --take N              used, oldest lot first
   sourcecraft stock LOT --place P              a lot moved
   sourcecraft stock --import FILE              lots, needs and orders from another record
+  sourcecraft prefer PART [--no]               preferred, as the organisation wishes; says what the facts still miss
+  sourcecraft preferred [--json]               the wished parts and what each misses (★ nothing, ☆ something)
+  sourcecraft alternate PART MPN --kind K [--note T]
+                                               an approved alternate: drop-in, pin-compatible or functional
+  sourcecraft alternate PART MPN --remove
   sourcecraft need PART|\"WHAT\" --project P [--qty N]
   sourcecraft needs [PROJECT] [--all]          what projects need, with the shelf and the best offer
   Every command takes --org ORG when there are several catalogues (else SOURCECRAFT_ORG).
@@ -119,6 +124,7 @@ fn main() {
         "product" | "products" => product_cmd(cmd, &argv[1..]),
         "watch" => watch_cmd(&argv[1..]),
         "bom" => bom_cmd(&argv[1..]),
+        "prefer" | "preferred" | "alternate" => preferred_cmd(cmd, &argv[1..]),
         sub => catalogue_cmd(sub, &argv[1..]),
     };
     match r {
@@ -129,6 +135,64 @@ fn main() {
             std::process::exit(2);
         }
     }
+}
+
+fn preferred_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
+    use sourcecraft::preferred;
+    let a = Args::parse(argv, &["json", "no", "remove"])?;
+    let cat = Catalog::open(a.get("org"))?;
+    let facts: Vec<Json> = facts::load(&facts::dir()).into_iter().filter_map(|(_, j)| j.ok()).collect();
+    let tell = |p: &Json| {
+        let gaps = preferred::gaps(p, &facts);
+        let alts: Vec<String> = preferred::alternates(p).iter().map(|x| if x.kind.is_empty() { x.mpn.clone() } else { format!("{} ({})", x.mpn, x.kind) }).collect();
+        println!("{} {}  {}  {}", preferred::mark(p, &facts), text(p, "id"), text(p, "mpn"), text(p, "maker"));
+        if !alts.is_empty() {
+            println!("    alternates  {}", alts.join(", "));
+        }
+        if !gaps.is_empty() {
+            println!("    {}  {}", if preferred::wished(p) { "missing   " } else { "would miss" }, gaps.join("; "));
+        }
+    };
+    match cmd {
+        "prefer" => {
+            let w = a.pos.first().ok_or("sourcecraft prefer PART [--no]")?;
+            let p = preferred::set_wish(&cat, w, !a.has("no"))?;
+            cat.commit(&format!("{} {}", if a.has("no") { "Not preferred:" } else { "Preferred:" }, text(&p, "id")))?;
+            tell(&p);
+        }
+        "preferred" => {
+            let parts: Vec<Json> = cat.parts().into_iter().filter(preferred::wished).collect();
+            if a.has("json") {
+                let rows: Vec<Json> = parts
+                    .iter()
+                    .map(|p| {
+                        let mut j = Json::obj(vec![("id", text(p, "id").into()), ("mpn", text(p, "mpn").into()), ("maker", text(p, "maker").into())]);
+                        j.set("gaps", Json::Arr(preferred::gaps(p, &facts).into_iter().map(Json::from).collect()));
+                        j.set("alternates", p.get("alternates").cloned().unwrap_or(Json::Arr(vec![])));
+                        j
+                    })
+                    .collect();
+                println!("{}", Json::Arr(rows).pretty());
+                return Ok(true);
+            }
+            let fit = parts.iter().filter(|p| preferred::gaps(p, &facts).is_empty()).count();
+            println!("preferred  {} parts of {}: {fit} with nothing missing", parts.len(), cat.org);
+            for p in &parts {
+                tell(p);
+            }
+        }
+        _ => {
+            let (w, mpn) = match (a.pos.first(), a.pos.get(1)) {
+                (Some(w), Some(m)) => (w, m),
+                _ => return Err("sourcecraft alternate PART MPN --kind drop-in|pin-compatible|functional | --remove".into()),
+            };
+            let kind = if a.has("remove") { None } else { Some(a.get("kind").ok_or("--kind drop-in|pin-compatible|functional (or --remove)")?) };
+            let p = preferred::set_alternate(&cat, w, mpn, kind, a.get("note"))?;
+            cat.commit(&format!("Alternate of {}: {mpn} {}", text(&p, "id"), kind.unwrap_or("removed")))?;
+            tell(&p);
+        }
+    }
+    Ok(true)
 }
 
 fn web_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
@@ -392,6 +456,7 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
                 println!("{}", Json::Arr(rows).pretty());
                 return Ok(true);
             }
+            let facts: Vec<Json> = facts::load(&facts::dir()).into_iter().filter_map(|(_, j)| j.ok()).collect();
             println!("catalogue  {}  {} parts{}", cat.org, parts.len(), if qty > 1.0 { format!(", prices for {qty}") } else { String::new() });
             for p in &parts {
                 let id = text(p, "id");
@@ -400,7 +465,7 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
                 let life = text(p, "lifecycle");
                 println!(
                     "  {id} {}{:<22} {:<14} {:<36} {}{}",
-                    if p.get("preferred").and_then(|v| v.as_bool()).unwrap_or(false) { "*" } else { " " },
+                    sourcecraft::preferred::mark(p, &facts),
                     text(p, "mpn"),
                     text(p, "maker").chars().take(14).collect::<String>(),
                     best,
@@ -423,7 +488,10 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
                 println!("{}", j.pretty());
                 return Ok(true);
             }
-            println!("{id}  {}  {}{}", text(&p, "mpn"), text(&p, "maker"), if p.get("preferred").and_then(|v| v.as_bool()).unwrap_or(false) { "  (preferred)" } else { "" });
+            let facts: Vec<Json> = facts::load(&facts::dir()).into_iter().filter_map(|(_, j)| j.ok()).collect();
+            let gaps = sourcecraft::preferred::gaps(&p, &facts);
+            let wished = sourcecraft::preferred::wished(&p);
+            println!("{id}  {}  {}{}", text(&p, "mpn"), text(&p, "maker"), if wished && gaps.is_empty() { "  (preferred)" } else if wished { "  (preferred, something missing)" } else { "" });
             for k in ["description", "package", "category", "lifecycle", "datasheet", "note"] {
                 if !text(&p, k).is_empty() {
                     println!("  {k:<11} {}", text(&p, k));
@@ -431,6 +499,12 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
             }
             for l in p.get("links").map(|l| l.as_arr()).unwrap_or(&[]) {
                 println!("  link        {}", l.as_str().unwrap_or(""));
+            }
+            for x in sourcecraft::preferred::alternates(&p) {
+                println!("  alternate   {}{}{}", x.mpn, if x.kind.is_empty() { String::new() } else { format!(" ({})", x.kind) }, if x.note.is_empty() { String::new() } else { format!("  {}", x.note) });
+            }
+            if wished && !gaps.is_empty() {
+                println!("  missing     {}", gaps.join("; "));
             }
             for s in p.get("sources").map(|l| l.as_arr()).unwrap_or(&[]) {
                 let breaks: Vec<String> = s.get("breaks").map(|b| b.as_arr()).unwrap_or(&[]).iter().filter_map(|b| Some(format!("{}: {}", b.as_arr().first()?.as_f64()?, b.as_arr().get(1)?.as_f64()?))).collect();

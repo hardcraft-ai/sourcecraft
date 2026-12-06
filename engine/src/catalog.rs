@@ -186,7 +186,7 @@ pub fn num(j: &Json, k: &str) -> f64 {
 /// Every number a part is known by: the maker's, its alternatives' and the sellers' codes.
 pub fn numbers(p: &Json) -> Vec<String> {
     let mut v = vec![text(p, "mpn")];
-    v.extend(p.get("alternates").map(|a| a.as_arr()).unwrap_or(&[]).iter().filter_map(|a| a.as_str().map(String::from)));
+    v.extend(p.get("alternates").map(|a| a.as_arr()).unwrap_or(&[]).iter().filter_map(|a| a.as_str().map(String::from).or_else(|| a.get("mpn").and_then(|m| m.as_str()).map(String::from))));
     v.extend(p.get("sources").map(|a| a.as_arr()).unwrap_or(&[]).iter().map(|s| text(s, "code")));
     v.retain(|n| !n.is_empty());
     v

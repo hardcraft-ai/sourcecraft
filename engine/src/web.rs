@@ -36,6 +36,7 @@ pub fn bundle(cat: &Catalog, facts_dir: &Path, demo: bool) -> Json {
             let mut j = p.clone();
             j.set("on_shelf", cat.on_shelf(&text(&p, "id")).into());
             j.set("facts", fact_of(&p));
+            j.set("gaps", Json::Arr(crate::preferred::gaps(&p, &all_facts).into_iter().map(Json::from).collect()));
             j
         })
         .collect();

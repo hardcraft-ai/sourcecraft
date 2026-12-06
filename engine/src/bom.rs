@@ -34,6 +34,7 @@ pub fn enrich(bom: &Json, cat: Option<&Catalog>, facts: &[Json], watch: &[Warnin
                     j.set(k, p.get(k).and_then(|v| v.as_bool()).unwrap_or(false).into());
                 }
                 j.set("alternates", p.get("alternates").cloned().unwrap_or(Json::Arr(vec![])));
+                j.set("gaps", Json::Arr(crate::preferred::gaps(p, facts).into_iter().map(Json::from).collect()));
                 j.set("sources", p.get("sources").cloned().unwrap_or(Json::Arr(vec![])));
                 j.set("on_shelf", cat.map(|c| c.on_shelf(&id)).unwrap_or(0.0).into());
                 line.set("part", j);

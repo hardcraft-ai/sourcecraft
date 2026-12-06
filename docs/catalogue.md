@@ -33,7 +33,10 @@ A part is preferred when the organisation says so and the facts let it:
 - it can be had from two sources at least, or it has a drop-in alternate.
 
 What is missing is said ("single source", "not checked"). Choosing parts for a schematic looks at preferred ones
-first.
+first. Built: `sourcecraft prefer PART [--no]` sets the wish and says what is missing, `sourcecraft preferred` lists
+them (★ nothing missing, ☆ something), and the web view and `sourcecraft bom` carry the same `gaps`. A package is
+in conflict when the catalogue's name and the datasheet's share no reading (`48-LQFP` and `LQFP-48` agree; a bare
+`SMD` says too little to compare). A generic part has no lifecycle of its own.
 
 ## Alternates
 
@@ -41,7 +44,9 @@ first.
 - **pin-compatible**: same package and pins, ratings to be checked.
 - **functional**: does the same job; the board changes.
 
-The AI proposes from datasheets; a person approves.
+The AI proposes from datasheets; a person approves: `sourcecraft alternate PART MPN --kind K [--note T]`, `--remove`
+to take one away. Only a drop-in alternate stands in for a second source; one written before kinds were kept (a
+plain number) counts as drop-in.
 
 ## Products and their state
 

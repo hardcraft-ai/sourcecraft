@@ -10,8 +10,8 @@ Part of [Hardcraft](https://hardcraft.ai): open bench tools for embedded develop
 > **Demo:** [sourcecraft.hardcraft.ai](https://sourcecraft.hardcraft.ai), a made-up organisation.
 >
 > **Status:** early. The catalogue, the sellers (DigiKey and JLCPCB), stock and needs, products with their states and
-> bills of materials, the watch and the web view work; the public facts have their first parts. Preferred parts and
-> alternates come next; the plan is in [docs/catalogue.md](docs/catalogue.md).
+> bills of materials, the watch, the web view, preferred parts and approved alternates work; the public facts have their first parts. The
+> plan is in [docs/catalogue.md](docs/catalogue.md).
 
 ## Two layers
 
@@ -35,11 +35,15 @@ tells end of life, last-time-buy, a single source and a short shelf, the worst f
 ```sh
 cd engine && cargo build --release          # no dependencies: Rust's standard library only
 sourcecraft init myorg
+ln -s "$PWD/../facts" ~/SourceCraft/facts   # the public facts, where SourceCraft looks (or SOURCECRAFT_FACTS)
 sourcecraft add "https://www.digikey.com/en/products/detail/…"   # or a JLCPCB code, or a maker's number
 sourcecraft list --qty 100                  # cheapest offer in stock for 100 pieces, own stock
 sourcecraft refresh                         # ask the sellers again; changes go to each part's history
 sourcecraft stock PART --add 100 --place A3
 sourcecraft facts show STM32F072C8T6        # the public facts of a part
+sourcecraft prefer USBLC6-4SC6              # preferred; says what the facts still miss (unchecked, single source …)
+sourcecraft alternate BSS123 BSS123LT1G --kind drop-in   # an approved alternate: drop-in, pin-compatible, functional
+sourcecraft preferred                       # the preferred parts, ★ nothing missing, ☆ something
 sourcecraft product add sensor-node --state prod --build 2000
 sourcecraft product bom sensor-node bom.json --rev B   # from pcbcraft bom --json
 sourcecraft watch                           # parts at risk, the worst first

@@ -8,6 +8,7 @@ pub mod bom;
 pub mod catalog;
 pub mod facts;
 pub mod json;
+pub mod preferred;
 pub mod products;
 pub mod sellers;
 pub mod time;

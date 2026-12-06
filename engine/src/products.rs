@@ -14,7 +14,7 @@
 //! `build` is how many boards a year are planned: a year of building is what the sellers' stock is
 //! measured against.
 
-use crate::catalog::{self, num, numbers, text, Catalog};
+use crate::catalog::{self, num, text, Catalog};
 use crate::json::Json;
 use crate::time::now_iso;
 use std::collections::BTreeMap;
@@ -187,16 +187,6 @@ impl Warning {
     }
 }
 
-fn life_level(life: &str) -> Option<&'static str> {
-    let l = life.to_lowercase();
-    if l.contains("obsolete") || l.contains("discontinued") {
-        Some("bad")
-    } else if l.contains("last time") || l.contains("last-time") || l.contains("nrnd") || l.contains("not recommended") {
-        Some("warn")
-    } else {
-        None
-    }
-}
 
 /// The parts at risk: those of products in pilot or prod first, then those in dev, then what the
 /// projects need and the preferred parts. The worst first.
@@ -254,7 +244,7 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
             if !preferred {
                 continue;
             }
-            if let Some(level) = life_level(&text(p, "lifecycle")) {
+            if let Some(level) = crate::preferred::life_level(&text(p, "lifecycle")) {
                 out.push(Warning { level, part: id.clone(), what: format!("preferred, but {}", text(p, "lifecycle")), used_by: vec![] });
             }
             continue;
@@ -269,15 +259,15 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
         // In dev a lost part is a redesign, not a stop: one step milder.
         let soften = |l: &'static str| if live { l } else if l == "bad" { "warn" } else { "info" };
         let mut warn = |level: &'static str, what: String| out.push(Warning { level, part: id.clone(), what, used_by: by.clone() });
-        let fact = facts.iter().find(|f| numbers(p).iter().any(|n| n.eq_ignore_ascii_case(&text(f, "mpn"))));
-        let life = if text(p, "lifecycle").is_empty() { fact.map(|f| text(f, "lifecycle")).unwrap_or_default() } else { text(p, "lifecycle") };
-        if let Some(level) = life_level(&life) {
+        let fact = crate::preferred::fact_of(p, facts);
+        let life = crate::preferred::lifecycle(p, fact);
+        if let Some(level) = crate::preferred::life_level(&life) {
             warn(soften(level), life.clone());
         }
         let sources = p.get("sources").map(|s| s.as_arr().to_vec()).unwrap_or_default();
         let stock: f64 = sources.iter().map(|s| num(s, "stock")).sum();
         let stocked = sources.iter().filter(|s| num(s, "stock") > 0.0).count();
-        let alternates = p.get("alternates").map(|a| !a.as_arr().is_empty()).unwrap_or(false);
+        let alternates = crate::preferred::has_drop_in(p);
         if sources.is_empty() {
             warn(soften("warn"), "no seller known".into());
         } else if stock <= 0.0 {
