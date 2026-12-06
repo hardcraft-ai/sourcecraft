@@ -57,7 +57,9 @@ revision in the catalogue, so where each part is used is known without bookkeepi
 
 ## Watching
 
-A scheduled refresh asks the sellers for stock, price and lifecycle (NRND, obsolete, last-time-buy date). The
+A scheduled refresh asks the sellers for stock, price and lifecycle (NRND, obsolete, last-time-buy date). Built:
+DigiKey's last day to order is kept with its offer (`last_buy`); the watch tells it while it is ahead, and half a
+year or less before it is a stop for a product in pilot or prod. The
 risks that matter are those of parts in products in pilot or prod: obsolete or a last-time-buy near, a single
 source, too little stock everywhere for a year of building. Each is a warning with the products it touches and the
 approved alternates.

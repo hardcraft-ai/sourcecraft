@@ -294,6 +294,8 @@ pub struct Offer {
     pub datasheet: String,
     /// Active, NRND, Obsolete … when the seller says.
     pub lifecycle: String,
+    /// The last day it can be ordered (`2027-01-28`), when the seller says.
+    pub last_buy: String,
     pub url: String,
     /// Cut tape, reel …, when the seller sells the part in more than one.
     pub packaging: String,
@@ -329,6 +331,9 @@ impl Offer {
         if !self.packaging.is_empty() {
             j.set("packaging", self.packaging.as_str().into());
         }
+        if !self.last_buy.is_empty() {
+            j.set("last_buy", self.last_buy.as_str().into());
+        }
         j
     }
 }
@@ -357,6 +362,7 @@ fn jlcpcb(key: &str, want_code: bool, fresh: bool) -> Result<Option<Offer>, Stri
         category: text(c, "componentTypeEn"),
         datasheet: text(c, "dataManualUrl"),
         lifecycle: String::new(),
+        last_buy: String::new(),
         packaging: String::new(),
         url: if suffix.is_empty() { String::new() } else { format!("https://jlcpcb.com/partdetail/{suffix}") },
         stock: num(c, "stockCount"),
@@ -397,6 +403,7 @@ fn digikey(key: &str, fresh: bool) -> Result<Option<Offer>, String> {
         category: s(prod.path(&["Category", "Name"])),
         datasheet: { let d = s(prod.get("DatasheetUrl")); if d.starts_with("//") { format!("https:{d}") } else { d } },
         lifecycle: s(prod.path(&["ProductStatus", "Status"])),
+        last_buy: s(prod.get("DateLastBuyChance")).get(..10).unwrap_or("").to_string(),
         packaging: s(var.path(&["PackageType", "Name"])),
         url: s(prod.get("ProductUrl")),
         stock: if vars.is_empty() { n(prod.get("QuantityAvailable")) } else { stock(var) },
@@ -596,6 +603,9 @@ pub fn refresh(cat: &Catalog, only: &[String], mut say: impl FnMut(&str)) -> Res
             let mut what = Vec::new();
             if old_stock != o.stock {
                 what.push(format!("stock {old_stock} -> {}", o.stock));
+            }
+            if text(s, "last_buy") != o.last_buy && !o.last_buy.is_empty() {
+                what.push(format!("last-time buy {}", o.last_buy));
             }
             if Some(&old_breaks) != new.get("breaks") {
                 let p1 = |b: &Json| b.as_arr().first().and_then(|x| x.as_arr().get(1)).and_then(|v| v.as_f64());

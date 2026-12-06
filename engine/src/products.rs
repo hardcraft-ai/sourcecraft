@@ -272,6 +272,11 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
             warn(soften(level), life.clone());
         }
         let sources = p.get("sources").map(|s| s.as_arr().to_vec()).unwrap_or_default();
+        // The seller's last day to order, the earliest one still ahead: half a year or less is a stop
+        // for a product built for someone.
+        if let Some((d, left)) = sources.iter().filter_map(|s| { let d = text(s, "last_buy"); crate::time::days_until(&d).filter(|&n| n >= 0).map(|n| (d, n)) }).min_by_key(|x| x.1) {
+            warn(soften(if left <= 183 { "bad" } else { "warn" }), format!("last-time buy by {d}, {left} days left"));
+        }
         let stock: f64 = sources.iter().map(|s| num(s, "stock")).sum();
         let stocked = sources.iter().filter(|s| num(s, "stock") > 0.0).count();
         let alternates = crate::preferred::has_drop_in(p);
@@ -365,6 +370,25 @@ mod tests {
         let (new, gone) = keep_watch(&c, &w).unwrap_or_else(|_| (w.clone(), vec![]));
         assert_eq!(new.len(), w.len());
         assert!(gone.is_empty());
+        let _ = std::fs::remove_dir_all(&c.dir);
+    }
+
+    #[test]
+    fn a_last_day_to_order_ahead_is_told_and_near_it_stops_production() {
+        let soon = crate::time::iso(std::time::SystemTime::now() + std::time::Duration::from_secs(90 * 86400))[..10].to_string();
+        let c = cat_with(
+            &[
+                &format!(r#"{{"id":"P0001","mpn":"LTB1","lifecycle":"Last Time Buy","sources":[{{"seller":"digikey","code":"a","stock":9000,"last_buy":"{soon}"}},{{"seller":"jlcpcb","code":"b","stock":9000}}]}}"#),
+                r#"{"id":"P0002","mpn":"LTB2","lifecycle":"Active","sources":[{"seller":"digikey","code":"c","stock":9000,"last_buy":"2099-12-31"},{"seller":"jlcpcb","code":"d","stock":9000}]}"#,
+                r#"{"id":"P0003","mpn":"GONE","lifecycle":"Active","sources":[{"seller":"digikey","code":"e","stock":9000,"last_buy":"2001-01-01"},{"seller":"jlcpcb","code":"f","stock":9000}]}"#,
+            ],
+            r#"{"products":[{"id":"node","state":"prod","build":10,"bom":[{"part":"P0001","qty":1},{"part":"P0002","qty":1},{"part":"P0003","qty":1}]}]}"#,
+            r#"{"needs":[],"orders":[]}"#,
+        );
+        let said: Vec<String> = watch(&c, &[]).iter().map(|w| format!("{} {} {}", w.level, w.part, w.what)).collect();
+        assert!(said.iter().any(|s| s.starts_with(&format!("bad P0001 last-time buy by {soon}, "))), "{said:?}");
+        assert!(said.iter().any(|s| s.starts_with("warn P0002 last-time buy by 2099-12-31")), "{said:?}");
+        assert!(!said.iter().any(|s| s.contains("P0003 last-time")), "a day passed is no warning of its own: {said:?}");
         let _ = std::fs::remove_dir_all(&c.dir);
     }
 }
