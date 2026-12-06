@@ -25,7 +25,7 @@ copied from a datasheet. Format: [docs/facts.md](docs/facts.md).
 sellers' offers and how they changed, stock on your shelves and where it is, what your projects need and what has
 been ordered. It never leaves your hands unless you push it somewhere.
 
-**Products** are the boards you make, each in a state: dev, pilot, prod or obsolete. What a product in pilot or
+**Products** are the boards you make, each in a state: poc (proof of concept), dev, pilot, prod or obsolete. What a product in pilot or
 production uses is what must not be lost: the watch measures the sellers' stock against a year of building, and
 tells end of life, last-time-buy, a single source and a short shelf, the worst first. Run `sourcecraft refresh` and
 `sourcecraft watch --keep` every night and it tells you what is new.

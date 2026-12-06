@@ -2,7 +2,7 @@
 //! Products: the boards an organisation makes, each with its state and the bill of materials of its
 //! revision, and the watch over the parts they use.
 //!
-//! The state is the product's, not a single board's: **dev** (being designed), **pilot** (a first
+//! The state is the product's, not a single board's: **poc** (a proof of concept), **dev** (being designed), **pilot** (a first
 //! run), **prod** (built and sold), **obsolete** (no longer built). What a product in pilot or prod
 //! uses is what must not be lost. `products.json` in the catalogue keeps them:
 //!
@@ -20,7 +20,13 @@ use crate::time::now_iso;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-pub const STATES: &[&str] = &["dev", "pilot", "prod", "obsolete"];
+pub const STATES: &[&str] = &["poc", "dev", "pilot", "prod", "obsolete"];
+
+/// Not yet built for anyone: a proof of concept or a design. A part lost there is a redesign, not a
+/// stop.
+pub fn early(state: &str) -> bool {
+    matches!(state, "poc" | "dev")
+}
 
 pub fn load(cat: &Catalog) -> Vec<Json> {
     std::fs::read_to_string(cat.dir.join("products.json")).ok().and_then(|t| Json::parse(&t).ok()).and_then(|j| j.get("products").map(|p| p.as_arr().to_vec())).unwrap_or_default()
@@ -215,14 +221,14 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
         for l in p.get("bom").map(|b| b.as_arr()).unwrap_or(&[]) {
             let part = text(l, "part");
             if part.is_empty() {
-                if state != "dev" {
+                if !early(&state) {
                     out.push(Warning { level: "warn", part: String::new(), what: format!("{} {} ({}) has no number to buy by", text(l, "value"), text(l, "footprint"), text(l, "refs")), used_by: vec![format!("{pid} ({state})")] });
                 }
                 continue;
             }
             let u = uses.entry(part).or_default();
-            if state == "dev" {
-                u.dev.push(pid.clone());
+            if early(&state) {
+                u.dev.push(format!("{pid} ({state})"));
             } else {
                 u.live.push(format!("{pid} ({state})"));
                 u.year += num(l, "qty") * num(p, "build");
@@ -251,7 +257,7 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
         };
         let live = !u.live.is_empty();
         let mut by: Vec<String> = u.live.clone();
-        by.extend(u.dev.iter().map(|d| format!("{d} (dev)")));
+        by.extend(u.dev.iter().cloned());
         let mut projects = u.projects.clone();
         projects.sort();
         projects.dedup();

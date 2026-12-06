@@ -31,11 +31,11 @@ The catalogue (one per organisation, a git repository in ~/SourceCraft/<org>, SO
   sourcecraft needs [PROJECT] [--all]          what projects need, with the shelf and the best offer
   Every command takes --org ORG when there are several catalogues (else SOURCECRAFT_ORG).
 
-Products (the boards made, each in a state: dev, pilot, prod, obsolete)
+Products (the boards made, each in a state: poc, dev, pilot, prod, obsolete)
   sourcecraft products [--json]                every product, its state and its warnings
   sourcecraft product add ID [--name N] [--state S] [--build N]
                                                --build: boards a year, what the sellers' stock is measured against
-  sourcecraft product state ID dev|pilot|prod|obsolete
+  sourcecraft product state ID poc|dev|pilot|prod|obsolete
   sourcecraft product set ID [--name N] [--build N]
   sourcecraft product bom ID FILE.json [--rev R]
                                                the bill of materials from pcbcraft bom --json; new parts are added

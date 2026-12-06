@@ -103,7 +103,7 @@ function viewWatch() {
   return {
     name: 'watch',
     rows: arr(data.watch),
-    intro: 'Parts at risk, the worst first: those of products in pilot or production, then products in development, then what projects need and the preferred parts. End of life, too little stock anywhere for a year of building, a single source, short on the shelf.',
+    intro: 'Parts at risk, the worst first: those of products in pilot or production, then products in development or proof of concept, then what projects need and the preferred parts. End of life, too little stock anywhere for a year of building, a single source, short on the shelf.',
     columns: [
       { key: 'level', label: 'Level', get: (w) => rank[w.level] ?? 3, html: (w) => tag([w.level, w.level]), csv: (w) => w.level },
       { key: 'part', label: 'Part', get: (w) => w.part, html: (w) => (w.part ? `<a href="#part/${esc(w.part)}" class="mono">${esc(w.part)}</a>` : '') },
@@ -115,12 +115,12 @@ function viewWatch() {
 }
 
 function viewProducts() {
-  const order = { prod: 0, pilot: 1, dev: 2, obsolete: 3 };
+  const order = { prod: 0, pilot: 1, dev: 2, poc: 3, obsolete: 4 };
   const count = (p, lvl) => arr(data.watch).filter((w) => w.level === lvl && arr(w.used_by).some((u) => u.startsWith(`${p.id} (`))).length;
   return {
     name: 'products',
     rows: arr(data.products),
-    intro: 'The boards made, each in its state: dev, pilot, prod, obsolete. What a product in pilot or production uses must not be lost; the watch measures it against a year of building.',
+    intro: 'The boards made, each in its state: poc (proof of concept), dev, pilot, prod, obsolete. What a product in pilot or production uses must not be lost; the watch measures it against a year of building.',
     columns: [
       { key: 'id', label: 'Product', get: (p) => p.id, html: (p) => `<a href="#product/${esc(p.id)}">${esc(p.id)}</a>` },
       { key: 'name', label: 'Name', get: (p) => p.name },

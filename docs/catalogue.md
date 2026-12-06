@@ -50,7 +50,7 @@ plain number) counts as drop-in.
 
 ## Products and their state
 
-A product is a board design and its revisions. Its state is the product's, not a single board's: **dev**, **pilot**,
+A product is a board design and its revisions. Its state is the product's, not a single board's: **poc** (proof of concept), **dev**, **pilot**,
 **prod**, **obsolete** (more may come). A release (in PCBCraft, `pcbcraft release`) keeps the bill of materials of that
 revision in the catalogue, so where each part is used is known without bookkeeping.
 

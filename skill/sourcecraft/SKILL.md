@@ -67,7 +67,7 @@ A place is the code on the box or drawer the bag is in. A lot whose place is not
 ```sh
 sourcecraft product add sensor-node --name "Sensor node" --state dev --build 500
 pcbcraft bom BOARD --json -o bom.json && sourcecraft product bom sensor-node bom.json --rev B
-sourcecraft product state sensor-node pilot     # dev, pilot, prod, obsolete
+sourcecraft product state sensor-node pilot     # poc, dev, pilot, prod, obsolete
 sourcecraft products
 sourcecraft watch                               # parts at risk, the worst first
 ```
