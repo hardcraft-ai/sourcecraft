@@ -7,8 +7,13 @@
   "category": "",
   "lifecycle": "Active",
   "datasheet": "",
-  "preferred": false,
-  "alternates": [],
+  "preferred": true,
+  "alternates": [
+    {
+      "mpn": "USBLC6-4SC6",
+      "kind": "functional"
+    }
+  ],
   "links": [],
   "sources": [
     {

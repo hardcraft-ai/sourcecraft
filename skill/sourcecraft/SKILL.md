@@ -73,7 +73,8 @@ sourcecraft watch                               # parts at risk, the worst first
 ```
 
 `--build` is boards a year; the watch measures the sellers' stock against a year of building. A product's state is
-the user's decision: never change it unasked. Tell the user what the watch says for products in pilot or prod first,
+the user's decision: never change it unasked. poc lasts until the board exists and its firmware can be worked on;
+when that works, the product is in dev. Tell the user what the watch says for products in pilot or prod first,
 with the alternates you find; a part's lifecycle from a seller is a reason to look, read the maker's notice.
 
 ## 6. Facts about a part

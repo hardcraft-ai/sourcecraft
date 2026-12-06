@@ -9,7 +9,10 @@
   "datasheet": "",
   "preferred": true,
   "alternates": [
-    "BSS123LT1G"
+    {
+      "mpn": "BSS123LT1G",
+      "kind": "drop-in"
+    }
   ],
   "links": [],
   "sources": [

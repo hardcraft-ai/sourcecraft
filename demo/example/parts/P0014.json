@@ -10,8 +10,14 @@
   "preferred": true,
   "generic": true,
   "alternates": [
-    "CL10B104KB8NNNC",
-    "0603B104K500NT"
+    {
+      "mpn": "CL10B104KB8NNNC",
+      "kind": "drop-in"
+    },
+    {
+      "mpn": "0603B104K500NT",
+      "kind": "drop-in"
+    }
   ],
   "links": [],
   "sources": [

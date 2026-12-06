@@ -2,7 +2,8 @@
 //! Products: the boards an organisation makes, each with its state and the bill of materials of its
 //! revision, and the watch over the parts they use.
 //!
-//! The state is the product's, not a single board's: **poc** (a proof of concept), **dev** (being designed), **pilot** (a first
+//! The state is the product's, not a single board's: **poc** (a proof of concept, until the board exists
+//! and its firmware can be worked on), **dev** (the firmware is being worked on on the board), **pilot** (a first
 //! run), **prod** (built and sold), **obsolete** (no longer built). What a product in pilot or prod
 //! uses is what must not be lost. `products.json` in the catalogue keeps them:
 //!

@@ -10,8 +10,14 @@
   "preferred": true,
   "generic": true,
   "alternates": [
-    "RC0603FR-0710KL",
-    "0603WAF1002T5E"
+    {
+      "mpn": "RC0603FR-0710KL",
+      "kind": "drop-in"
+    },
+    {
+      "mpn": "0603WAF1002T5E",
+      "kind": "drop-in"
+    }
   ],
   "links": [],
   "sources": [

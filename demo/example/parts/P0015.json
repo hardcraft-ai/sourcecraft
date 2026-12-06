@@ -10,7 +10,10 @@
   "preferred": true,
   "generic": true,
   "alternates": [
-    "CL10A475KP8NNNC"
+    {
+      "mpn": "CL10A475KP8NNNC",
+      "kind": "drop-in"
+    }
   ],
   "links": [],
   "sources": [
