@@ -3,7 +3,7 @@
 //! many the seller has, and the pieces on one's own shelf.
 //!
 //! The parts live in catalogues, one per organisation (`<home>/<org>/`, home `~/SourceCraft`), each a git
-//! repository of its own: a part copied from one organisation's catalogue to another's keeps a
+//! repository of its own (or, when the store is a database, rows of its tables: `store`): a part copied from one organisation's catalogue to another's keeps a
 //! record of where it came from, and nothing goes the other way unless the person says so. A
 //! catalogue holds
 //!
@@ -16,6 +16,7 @@
 
 use crate::json::Json;
 use crate::sellers;
+use crate::store;
 use crate::time::now_iso;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -33,9 +34,7 @@ pub fn root() -> PathBuf {
 
 /// The organisations that have a catalogue.
 pub fn orgs() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir(root())
-        .map(|r| r.filter_map(|e| e.ok()).filter(|e| e.path().join("parts").is_dir()).map(|e| e.file_name().to_string_lossy().to_string()).collect())
-        .unwrap_or_default();
+    let mut v: Vec<String> = store::subdirs(&root()).into_iter().filter(|d| store::is_dir(&d.join("parts"))).filter_map(|d| d.file_name().map(|n| n.to_string_lossy().to_string())).collect();
     v.sort();
     v
 }
@@ -72,7 +71,7 @@ impl Catalog {
             },
         };
         let dir = root().join(&org);
-        if !dir.join("parts").is_dir() {
+        if !store::is_dir(&dir.join("parts")) {
             return Err(format!("no catalogue {org}: sourcecraft init {org}"));
         }
         Ok(Catalog { org, dir })
@@ -84,23 +83,30 @@ impl Catalog {
             return Err(format!("'{org}': a catalogue's name is letters, digits, - and _"));
         }
         let dir = root().join(org);
-        if dir.join("parts").is_dir() {
+        if store::is_dir(&dir.join("parts")) {
             return Err(format!("the catalogue {org} is there already"));
         }
         for sub in ["parts", "prices"] {
-            std::fs::create_dir_all(dir.join(sub)).map_err(|e| format!("{}: {e}", dir.display()))?;
+            store::make_dir(&dir.join(sub))?;
         }
         let c = Catalog { org: org.to_string(), dir };
         c.write_stock(&[])?;
-        std::fs::write(c.dir.join(".gitignore"), ".DS_Store\n").map_err(|e| e.to_string())?;
-        if !c.dir.join(".git").exists() {
-            git(&c.dir, &["init", "-q"])?;
+        if !store::in_db(&c.dir) {
+            std::fs::write(c.dir.join(".gitignore"), ".DS_Store\n").map_err(|e| e.to_string())?;
+            if !c.dir.join(".git").exists() {
+                git(&c.dir, &["init", "-q"])?;
+            }
         }
         c.commit(&format!("Catalogue {org}"))?;
         Ok(c)
     }
 
+    /// What was written belongs together, and why: a commit of the catalogue's repository, or a
+    /// line in the database's record of changes.
     pub fn commit(&self, msg: &str) -> Result<(), String> {
+        if store::in_db(&self.dir) {
+            return store::note_change(Some(&self.org), msg);
+        }
         git(&self.dir, &["add", "-A"])?;
         if git(&self.dir, &["status", "--porcelain"])?.trim().is_empty() {
             return Ok(());
@@ -114,13 +120,11 @@ impl Catalog {
 
     /// Every part, by id.
     pub fn parts(&self) -> Vec<Json> {
-        let mut files: Vec<PathBuf> = std::fs::read_dir(self.dir.join("parts")).map(|r| r.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect()).unwrap_or_default();
-        files.sort();
-        files.iter().filter_map(|f| std::fs::read_to_string(f).ok().and_then(|t| Json::parse(&t).ok())).collect()
+        store::read_all(&self.dir.join("parts"), "json").into_iter().filter_map(|(_, t)| Json::parse(&t).ok()).collect()
     }
 
     pub fn get(&self, id: &str) -> Option<Json> {
-        std::fs::read_to_string(self.part_file(id)).ok().and_then(|t| Json::parse(&t).ok())
+        store::read(&self.part_file(id)).and_then(|t| Json::parse(&t).ok())
     }
 
     pub fn save(&self, part: &Json) -> Result<(), String> {
@@ -128,8 +132,7 @@ impl Catalog {
         if id.is_empty() {
             return Err("a part without an id".into());
         }
-        let f = self.part_file(&id);
-        std::fs::write(&f, part.pretty() + "\n").map_err(|e| format!("{}: {e}", f.display()))
+        store::write(&self.part_file(&id), &(part.pretty() + "\n"))
     }
 
     fn next_id(&self) -> String {
@@ -148,13 +151,22 @@ impl Catalog {
         parts.iter().find(|p| text(p, "id").to_lowercase() == w).or_else(|| parts.iter().find(|p| numbers(p).iter().any(|n| n.to_lowercase() == w))).cloned()
     }
 
+    /// One of the catalogue's whole documents (`stock`, `needs`, `products`, `watch`, and
+    /// `catalogue` for its settings), when it is there.
+    pub fn doc(&self, name: &str) -> Option<Json> {
+        store::read(&self.dir.join(format!("{name}.json"))).and_then(|t| Json::parse(&t).ok())
+    }
+
+    pub fn put_doc(&self, name: &str, body: &Json) -> Result<(), String> {
+        store::write(&self.dir.join(format!("{name}.json")), &(body.pretty() + "\n"))
+    }
+
     pub fn stock(&self) -> Vec<Json> {
-        std::fs::read_to_string(self.dir.join("stock.json")).ok().and_then(|t| Json::parse(&t).ok()).and_then(|j| j.get("lots").map(|l| l.as_arr().to_vec())).unwrap_or_default()
+        self.doc("stock").and_then(|j| j.get("lots").map(|l| l.as_arr().to_vec())).unwrap_or_default()
     }
 
     pub fn write_stock(&self, lots: &[Json]) -> Result<(), String> {
-        let f = self.dir.join("stock.json");
-        std::fs::write(&f, Json::obj(vec![("lots", Json::Arr(lots.to_vec()))]).pretty() + "\n").map_err(|e| format!("{}: {e}", f.display()))
+        self.put_doc("stock", &Json::obj(vec![("lots", Json::Arr(lots.to_vec()))]))
     }
 
     /// Pieces left on the shelf of one part.
@@ -164,14 +176,11 @@ impl Catalog {
 
     /// The price and stock changes of a part, oldest first.
     pub fn history(&self, id: &str) -> Vec<Json> {
-        std::fs::read_to_string(self.dir.join("prices").join(format!("{id}.jsonl"))).map(|t| t.lines().filter_map(|l| Json::parse(l).ok()).collect()).unwrap_or_default()
+        store::read(&self.dir.join("prices").join(format!("{id}.jsonl"))).map(|t| t.lines().filter_map(|l| Json::parse(l).ok()).collect()).unwrap_or_default()
     }
 
     fn note_history(&self, id: &str, line: &Json) -> Result<(), String> {
-        use std::io::Write;
-        let f = self.dir.join("prices").join(format!("{id}.jsonl"));
-        let mut w = std::fs::OpenOptions::new().create(true).append(true).open(&f).map_err(|e| format!("{}: {e}", f.display()))?;
-        writeln!(w, "{}", line.write()).map_err(|e| e.to_string())
+        store::append(&self.dir.join("prices").join(format!("{id}.jsonl")), &line.write())
     }
 }
 
@@ -828,14 +837,13 @@ pub struct NeedsImported {
 }
 
 pub fn needs_of(cat: &Catalog) -> (Vec<Json>, Vec<Json>) {
-    let j = std::fs::read_to_string(cat.dir.join("needs.json")).ok().and_then(|t| Json::parse(&t).ok());
+    let j = cat.doc("needs");
     let get = |k: &str| j.as_ref().and_then(|j| j.get(k)).map(|l| l.as_arr().to_vec()).unwrap_or_default();
     (get("needs"), get("orders"))
 }
 
 pub fn write_needs(cat: &Catalog, needs: &[Json], orders: &[Json]) -> Result<(), String> {
-    let f = cat.dir.join("needs.json");
-    std::fs::write(&f, Json::obj(vec![("needs", Json::Arr(needs.to_vec())), ("orders", Json::Arr(orders.to_vec()))]).pretty() + "\n").map_err(|e| format!("{}: {e}", f.display()))
+    cat.put_doc("needs", &Json::obj(vec![("needs", Json::Arr(needs.to_vec())), ("orders", Json::Arr(orders.to_vec()))]))
 }
 
 fn next(list: &[Json], prefix: char) -> String {

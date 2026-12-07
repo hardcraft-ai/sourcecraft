@@ -41,7 +41,7 @@ pub fn bundle(cat: &Catalog, facts_dir: &Path, demo: bool) -> Json {
         })
         .collect();
     let (needs, orders) = catalog::needs_of(cat);
-    let settings = std::fs::read_to_string(cat.dir.join("catalogue.json")).ok().and_then(|t| Json::parse(&t).ok());
+    let settings = cat.doc("catalogue");
     let name = settings.as_ref().and_then(|s| s.get("name")).and_then(|v| v.as_str()).unwrap_or(&cat.org).to_string();
     Json::obj(vec![
         ("org", cat.org.as_str().into()),

@@ -82,7 +82,8 @@ with the alternates you find; a part's lifecycle from a seller is a reason to lo
 ```sh
 sourcecraft lookup STM32F072C8T6               # catalogue and facts in one answer, and what is missing
 sourcecraft facts show STM32F072C8T6           # package, marking, footprints, symbols, where each was read
-sourcecraft facts check                         # every fact file
+sourcecraft facts check                         # every fact
+sourcecraft facts put FILE.json                 # take a part's facts in from a file: checked, then kept
 sourcecraft digest STM32F072C8T6               # its datasheet, read once and written down (read this first)
 sourcecraft cad PART --symbol MyLib:NAME --footprint MyLib:NAME   # the organisation's own, not a public fact
 ```
@@ -112,11 +113,23 @@ datasheets with their kind and why (`--note`); the user approves each. Drop-in m
 ratings as good: it may be fitted on a product in production without a review, so say it only when that holds.
 Choosing parts for a schematic, look at the ★ parts first.
 
+## Where it is all kept
+
+Files under `~/SourceCraft` by default (each catalogue a git repository of its own), or the organisation's
+PostgreSQL database when one is set (`sourcecraft db` says which and what it holds). The commands are the same
+either way. With a database, do not read or edit the files under `~/SourceCraft/<org>`: they are what was there
+before and are no longer used. `sourcecraft db log` shows the last changes, `sourcecraft db export DIR` writes
+everything out as files. Setting a database up, and its tables for asking in SQL: docs/database.md of the
+SourceCraft repository. When a command says another session changed something meanwhile, nothing was written:
+run it again.
+
 ## Never without asking
 
 - Changing which part is preferred, approving or removing an alternate, or removing a part.
 - Copying a part from an organisation's catalogue anywhere else.
 - Taking pieces off the shelf for a board nobody said is being built.
+- `sourcecraft db import --replace`: the files then write over what the database has.
+- Publishing facts (`sourcecraft facts dump` into the public repository and what follows it).
 
 ## Not yet
 

@@ -16,4 +16,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The machine's own PostgreSQL, with a user and a database for the test of the database as the store.
+      - name: A database to test in
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role sc login password 'sc'" -c "create database sourcecraft_test owner sc"
       - run: sh rakenna.sh ci
+        env:
+          SOURCECRAFT_TEST_DB: postgresql://sc@localhost/sourcecraft_test
+          PGPASSWORD: sc

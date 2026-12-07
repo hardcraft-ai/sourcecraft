@@ -30,12 +30,11 @@ pub fn early(state: &str) -> bool {
 }
 
 pub fn load(cat: &Catalog) -> Vec<Json> {
-    std::fs::read_to_string(cat.dir.join("products.json")).ok().and_then(|t| Json::parse(&t).ok()).and_then(|j| j.get("products").map(|p| p.as_arr().to_vec())).unwrap_or_default()
+    cat.doc("products").and_then(|j| j.get("products").map(|p| p.as_arr().to_vec())).unwrap_or_default()
 }
 
 pub fn save(cat: &Catalog, products: &[Json]) -> Result<(), String> {
-    let f = cat.dir.join("products.json");
-    std::fs::write(&f, Json::obj(vec![("products", Json::Arr(products.to_vec()))]).pretty() + "\n").map_err(|e| format!("{}: {e}", f.display()))
+    cat.put_doc("products", &Json::obj(vec![("products", Json::Arr(products.to_vec()))]))
 }
 
 fn valid_id(id: &str) -> bool {
@@ -313,17 +312,15 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
 /// The watch kept in the catalogue (`watch.json`): the warnings that are new since the last time,
 /// and those that went away.
 pub fn keep_watch(cat: &Catalog, now: &[Warning]) -> Result<(Vec<Warning>, Vec<String>), String> {
-    let f = cat.dir.join("watch.json");
     let key = |part: &str, what: &str| format!("{part}: {what}");
-    let before: Vec<String> = std::fs::read_to_string(&f)
-        .ok()
-        .and_then(|t| Json::parse(&t).ok())
+    let before: Vec<String> = cat
+        .doc("watch")
         .and_then(|j| j.get("warnings").map(|w| w.as_arr().iter().map(|w| key(&text(w, "part"), &text(w, "what"))).collect()))
         .unwrap_or_default();
     let new: Vec<Warning> = now.iter().filter(|w| !before.contains(&key(&w.part, &w.what))).cloned().collect();
     let keys: Vec<String> = now.iter().map(|w| key(&w.part, &w.what)).collect();
     let gone: Vec<String> = before.into_iter().filter(|b| !keys.contains(b)).collect();
-    std::fs::write(&f, Json::obj(vec![("at", now_iso().into()), ("warnings", Json::Arr(now.iter().map(|w| w.to_json()).collect()))]).pretty() + "\n").map_err(|e| format!("{}: {e}", f.display()))?;
+    cat.put_doc("watch", &Json::obj(vec![("at", now_iso().into()), ("warnings", Json::Arr(now.iter().map(|w| w.to_json()).collect()))]))?;
     cat.commit(&format!("Watch: {} warnings, {} new, {} gone", now.len(), new.len(), gone.len()))?;
     Ok((new, gone))
 }

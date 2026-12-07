@@ -9,11 +9,12 @@ Finding a part's symbol in KiCad's libraries, its footprint, its datasheet and t
 the same work every time, and its result is the same for everyone. So it is done once: the first board that
 considers a part writes what it found into SourceCraft, and every board after it asks there first.
 
-Three places hold it (the `sourcecraft` skill tells more of the first two):
+Three places hold it. They are files beside the catalogues, or tables of the organisation's database: the
+commands are the same, and you never need to know which (`sourcecraft db` tells).
 
-- **The digest** (`digests/<Maker>/<NUMBER>.md`): the datasheet read once and written down in the reader's own
+- **The digest**: the datasheet read once and written down in the reader's own
   words, so that nobody takes the PDF apart a second time. The user's own notes, beside the catalogues.
-- **The public facts** (`facts/<Maker>/<NUMBER>.json`): what is the same for everyone. Package, marking,
+- **The public facts**: what is the same for everyone. Package, marking,
   footprints and symbols of KiCad's own libraries, what a designer must know, lifecycle, and where each was read.
 - **The organisation's catalogue**: what is the organisation's own. The sellers' codes and offers, the shelf, why
   the part was considered, and a symbol or footprint of the organisation's own library.
@@ -33,7 +34,8 @@ data.
 
 A question about the part itself (which pin does what, what a mode needs, a register, a limit) is answered from
 the digest: `sourcecraft digest NUMBER`. Open the datasheet only for what the digest lists as not covered, and
-when you had to, add what you read to the digest.
+when you had to, add what you read to the digest (`sourcecraft digest NUMBER > f.md`, add to the file,
+`sourcecraft digest put f.md`).
 
 Choosing among several parts of a kind: look every candidate up, the preferred (★) ones first.
 
@@ -60,8 +62,9 @@ board will consider it too. Tell the user in a line or two what you are doing, n
    document can (the same document number and revision), read the copy, keep the maker's address as the
    datasheet, and say on the digest's `Read:` line which copy it was.
 3. **The digest**: read the datasheet once, all of it that a designer or a firmware writer will need, and write
-   it down. `sourcecraft digest NUMBER --path` says where (`--maker NAME` when nobody knows the maker yet). The
-   first three lines are fixed, the sections are these, leaving out what the part does not have:
+   it down in a file of your own (anywhere outside the project, a temporary folder will do); `sourcecraft
+   digest put FILE.md` checks it and keeps it where the digests are. The first three lines are fixed (the
+   title names the part and its maker), the sections are these, leaving out what the part does not have:
 
    ```markdown
    # TPS62840DLCR (Texas Instruments)
@@ -82,11 +85,11 @@ board will consider it too. Tell the user in a line or two what you are doing, n
    as they are; sentences, whole tables and figures of the datasheet are not copied. Say the section or page a
    value came from where a reader may want to check it (`(sec. 7.3)`). A long datasheet (a microcontroller) gets
    what a board needs (supply, pins by function, clocks, boot, programming) and names the rest under "Not
-   covered". Then `sourcecraft digest check`.
-4. **The facts**, distilled from the digest, written to the file `lookup` names (`facts/<Maker>/<NUMBER>.json`;
-   a maker has one folder whatever a seller calls it, and `lookup` picks the one that is there).
-   `sourcecraft facts show STM32F072C8T6 --json` shows the form; `docs/facts.md` of the SourceCraft repository
-   has every field:
+   covered". Then `sourcecraft digest put FILE.md`: it says what is wrong when it does not keep it.
+4. **The facts**, distilled from the digest, written as JSON in a file of your own and taken in with
+   `sourcecraft facts put FILE.json` (checked first; it says what is wrong). `mpn` and `maker` name the part,
+   the maker spelled as the maker spells it. `sourcecraft facts show STM32F072C8T6 --json` shows the form;
+   `docs/facts.md` of the SourceCraft repository has every field:
    - `package`: its name as the datasheet calls it, pins, pitch, body, for this very number.
    - `footprints`: the footprint of KiCad's libraries that fits (`pcbcraft schematic symbols WORDS` lists
      symbols with their footprints; KiCad's footprint libraries are named by the package). Compare pitch, body
@@ -123,13 +126,12 @@ matter (a shunt, a crystal's load capacitors, an inductor of a converter).
 
 ## 4. Keeping it for everyone
 
-- The catalogue commits by itself (it is a git repository of the organisation).
-- The digests are the user's own notes. When their folder is a git repository, commit the new or changed digest
-  there (`git -C "$(dirname "$(sourcecraft digest NUMBER --path)")" add -A && git … commit`). They are not sent
-  to the public facts.
-- The facts folder is part of a git repository (the SourceCraft repository or the user's copy of it): commit a
-  new or changed fact file there with a message that names the part. Sending it on (a push, a pull request to
-  the public facts) publishes it: ask the user once, and do it only when they say so.
+- The catalogue keeps its own record of changes (a git repository of the organisation, or the database's).
+- The digests are the user's own notes, and may hold the organisation's own conclusions: `digest put` keeps
+  them with the catalogues. They are never sent to the public facts or anywhere else.
+- The facts `facts put` keeps are the organisation's copy. Publishing them (writing them into the public
+  SourceCraft repository with `sourcecraft facts dump DIR`, a commit there, a push, a pull request) is the
+  user's decision: say that there are new facts, and do it only when they say so.
 - The public facts never say which board or organisation uses a part, what it costs or why it was chosen: that
   is the catalogue's note.
 

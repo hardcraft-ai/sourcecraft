@@ -47,7 +47,7 @@ pub fn lookup(cat: Option<&Catalog>, facts_dir: &Path, digests: &Path, word: &st
         missing.push("no datasheet address: find the maker's own document".into());
     }
     match &fact {
-        None => missing.push(format!("no public facts: read the datasheet and write {}", facts_dir.join(part.as_ref().map(|p| text(p, "maker")).filter(|m| !m.is_empty()).map(|m| facts::maker_folder(&[facts_dir], &m)).unwrap_or_else(|| "MAKER".into())).join(format!("{}.json", facts::slug(&mpn))).display())),
+        None => missing.push("no public facts: read the datasheet, write them in a file and sourcecraft facts put FILE.json".into()),
         Some(f) => {
             if f.get("design").map(|d| d.as_arr().is_empty()).unwrap_or(true) {
                 missing.push("the facts say nothing for a designer (design): supply, pins that need something, the parts it needs around it".into());
@@ -55,13 +55,9 @@ pub fn lookup(cat: Option<&Catalog>, facts_dir: &Path, digests: &Path, word: &st
         }
     }
     // The datasheet read once and written down, for whoever needs more than the facts say.
-    let maker = fact.as_ref().map(|f| text(f, "maker")).filter(|m| !m.is_empty()).or_else(|| part.as_ref().map(|p| text(p, "maker")).filter(|m| !m.is_empty()));
     let digest = crate::digest::find(digests, &mpn);
     if digest.is_none() {
-        missing.push(match &maker {
-            Some(m) => format!("no digest of the datasheet: read it once and write {}", crate::digest::path(digests, m, &mpn).display()),
-            None => format!("no digest of the datasheet: read it once and write it where sourcecraft digest {mpn} --path --maker NAME says"),
-        });
+        missing.push("no digest of the datasheet: read it once, write it down in a file and sourcecraft digest put FILE.md".into());
     }
     if symbol.is_empty() {
         missing.push("no symbol: a symbol of KiCad's libraries into the facts (symbols), or the organisation's own with sourcecraft cad".into());
@@ -100,8 +96,8 @@ pub fn lookup(cat: Option<&Catalog>, facts_dir: &Path, digests: &Path, word: &st
         j.set("facts", f);
     }
     if let Some(d) = &digest {
-        let t = std::fs::read_to_string(d).unwrap_or_default();
-        j.set("digest", Json::obj(vec![("file", d.to_string_lossy().to_string().into()), ("lines", t.lines().count().into()), ("read", crate::digest::head(&t, "Read").into()), ("datasheet", crate::digest::head(&t, "Datasheet").into())]));
+        let t = crate::store::read(d).unwrap_or_default();
+        j.set("digest", Json::obj(vec![("file", crate::store::where_is(d).into()), ("lines", t.lines().count().into()), ("read", crate::digest::head(&t, "Read").into()), ("datasheet", crate::digest::head(&t, "Datasheet").into())]));
     }
     // The part as a schematic takes it, when a symbol is known: nothing more to look for.
     if !symbol.is_empty() {
@@ -178,6 +174,6 @@ mod tests {
         // A part nobody looked up: everything is missing, and nothing is made up.
         let j = lookup(None, &d.join("facts"), &digests, "NOPE1");
         let missing: Vec<String> = j.get("missing").unwrap().as_arr().iter().map(|m| m.as_str().unwrap().to_string()).collect();
-        assert!(j.get("use").is_none() && missing.len() == 5 && missing[1].contains("MAKER/NOPE1.json") && missing[2].contains("digest NOPE1 --path --maker"), "{missing:?}");
+        assert!(j.get("use").is_none() && missing.len() == 5 && missing[1].contains("facts put") && missing[2].contains("digest put"), "{missing:?}");
     }
 }

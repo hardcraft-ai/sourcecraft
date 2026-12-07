@@ -6,6 +6,7 @@
 
 pub mod bom;
 pub mod catalog;
+pub mod db;
 pub mod digest;
 pub mod facts;
 pub mod json;
@@ -13,7 +14,9 @@ pub mod lookup;
 pub mod preferred;
 pub mod products;
 pub mod sellers;
+pub mod store;
 pub mod time;
+pub mod transfer;
 pub mod web;
 
 use std::path::PathBuf;

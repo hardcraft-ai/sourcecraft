@@ -50,8 +50,8 @@ the marking paired, symbols and footprints named `LIBRARY:NAME`, the design line
 each reading with its address and date.
 
 A **digest** is not a public fact either: the datasheet read once and written down at length, one Markdown file per
-part (`<home>/digests/<Maker>/<NUMBER>.md`, `sourcecraft digest NUMBER`), so that the PDF is not taken apart again for
-every board. It is the reader's own notes and stays with the user; the facts are what was distilled from it for
+part (`<home>/digests/<Maker>/<NUMBER>.md`, `sourcecraft digest NUMBER`, taken in with `sourcecraft digest put FILE.md`),
+so that the PDF is not taken apart again for every board. It is the reader's own notes and stays with the user; the facts are what was distilled from it for
 everyone.
 
 `sourcecraft lookup NUMBER` answers with the facts and the organisation's catalogue together, the line that puts the

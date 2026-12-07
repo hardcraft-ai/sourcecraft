@@ -318,20 +318,6 @@ fn value(b: &[u8], i: &mut usize) -> Result<Json, String> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn round_trip() {
-        let j = Json::parse(r#"{"a": [1, 2.5, "x\ny"], "b": {"c": true, "d": null}}"#).unwrap();
-        assert_eq!(j.path(&["b", "c"]), Some(&Json::Bool(true)));
-        assert_eq!(j.get("a").unwrap().as_arr()[1].as_f64(), Some(2.5));
-        assert_eq!(Json::parse(&j.write()).unwrap(), j);
-        assert_eq!(Json::parse(&j.pretty()).unwrap(), j);
-    }
-}
-
 /// A number as short as it can be written, six decimals at most.
 fn fmt_num(v: f64) -> String {
     let mut s = format!("{:.6}", v);
@@ -347,4 +333,18 @@ fn fmt_num(v: f64) -> String {
         s = "0".into();
     }
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trip() {
+        let j = Json::parse(r#"{"a": [1, 2.5, "x\ny"], "b": {"c": true, "d": null}}"#).unwrap();
+        assert_eq!(j.path(&["b", "c"]), Some(&Json::Bool(true)));
+        assert_eq!(j.get("a").unwrap().as_arr()[1].as_f64(), Some(2.5));
+        assert_eq!(Json::parse(&j.write()).unwrap(), j);
+        assert_eq!(Json::parse(&j.pretty()).unwrap(), j);
+    }
 }

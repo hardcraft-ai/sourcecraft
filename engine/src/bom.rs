@@ -50,7 +50,7 @@ pub fn enrich(bom: &Json, cat: Option<&Catalog>, facts: &[Json], watch: &[Warnin
         }
         lines.push(line);
     }
-    let settings = cat.and_then(|c| std::fs::read_to_string(c.dir.join("catalogue.json")).ok()).and_then(|t| Json::parse(&t).ok());
+    let settings = cat.and_then(|c| c.doc("catalogue"));
     let mut out = bom.clone();
     out.set("lines", Json::Arr(lines));
     out.set("org", cat.map(|c| Json::from(c.org.as_str())).unwrap_or(Json::Null));

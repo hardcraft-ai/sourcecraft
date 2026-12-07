@@ -25,6 +25,11 @@ copied from a datasheet. Format: [docs/facts.md](docs/facts.md).
 sellers' offers and how they changed, stock on your shelves and where it is, what your projects need and what has
 been ordered. It never leaves your hands unless you push it somewhere.
 
+**Files or a database.** Files need nothing installed and are where to begin. An organisation with several
+machines, people and assistants writing at once can keep the same things in its own PostgreSQL instead: one store
+for all, no writer overwriting another unseen, the catalogue open to SQL, and a record of every change. The
+commands do not change. [docs/database.md](docs/database.md).
+
 **Products** are the boards you make, each in a state: poc (proof of concept), dev, pilot, prod or obsolete. What a product in pilot or
 production uses is what must not be lost: the watch measures the sellers' stock against a year of building, and
 tells end of life, last-time-buy, a single source and a short shelf, the worst first. Run `sourcecraft refresh` and
@@ -50,6 +55,7 @@ sourcecraft product add sensor-node --state prod --build 2000
 sourcecraft product bom sensor-node bom.json --rev B   # from pcbcraft bom --json
 sourcecraft watch                           # parts at risk, the worst first
 sourcecraft serve                           # the web view on this machine: parts, watch, shelf, needs, facts
+sourcecraft db                              # where the store is: files, or your database (docs/database.md)
 sourcecraft help
 ```
 

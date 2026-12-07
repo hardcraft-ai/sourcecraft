@@ -8,13 +8,23 @@ judging (which part, whether a second source really is the same, what a datashee
 1. [README.md](README.md): the two layers and the commands.
 2. [docs/catalogue.md](docs/catalogue.md): the plan, and the rule behind each part of it.
 3. [docs/facts.md](docs/facts.md): the format of a fact file and how one is checked.
-4. [skill/sourcecraft/SKILL.md](skill/sourcecraft/SKILL.md): how to drive the command for a person.
-5. `sourcecraft help`: every command, always up to date with the code.
+4. [docs/database.md](docs/database.md): a PostgreSQL database as the store instead of files, its tables.
+5. [skill/sourcecraft/SKILL.md](skill/sourcecraft/SKILL.md): how to drive the command for a person.
+6. `sourcecraft help`: every command, always up to date with the code.
 
 ## Build and check
 
 ```sh
 sh rakenna.sh ci        # build, tests, clippy, every fact file checked
+```
+
+The store is reached only through `engine/src/store.rs` (a path under the home is a file, or a row of the
+database): no other module opens the catalogue's, the facts' or the digests' files itself. The test of the
+database (`engine/tests/db.rs`) runs when `SOURCECRAFT_TEST_DB` names a database it may make a schema in and
+drop it, and is skipped otherwise:
+
+```sh
+SOURCECRAFT_TEST_DB=postgresql://user@host/sourcecraft_test sh rakenna.sh ci
 ```
 
 ## Rules

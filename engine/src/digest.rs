@@ -32,13 +32,9 @@ pub fn path(dir: &Path, maker: &str, mpn: &str) -> PathBuf {
 
 /// Every digest under a directory.
 pub fn all(dir: &Path) -> Vec<PathBuf> {
-    let mut makers: Vec<PathBuf> = std::fs::read_dir(dir).map(|r| r.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_dir()).collect()).unwrap_or_default();
-    makers.sort();
     let mut out = Vec::new();
-    for m in makers {
-        let mut files: Vec<PathBuf> = std::fs::read_dir(&m).map(|r| r.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "md")).collect()).unwrap_or_default();
-        files.sort();
-        out.extend(files);
+    for m in crate::store::subdirs(dir) {
+        out.extend(crate::store::files(&m, "md"));
     }
     out
 }

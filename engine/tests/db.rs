@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The database as the store, against a real PostgreSQL. Run when `SOURCECRAFT_TEST_DB` names a
+//! database in which the test may make a schema of its own and drop it
+//! (`postgresql://user@host/sourcecraft_test`); skipped otherwise.
+
+use sourcecraft::json::Json;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+struct Ran {
+    code: i32,
+    out: String,
+    err: String,
+}
+
+/// The command with a home and a store of its own.
+fn run(home: &Path, db: &str, schema: &str, args: &[&str]) -> Ran {
+    let o = Command::new(env!("CARGO_BIN_EXE_sourcecraft"))
+        .args(args)
+        .env("SOURCECRAFT_HOME", home)
+        .env("SOURCECRAFT_DB", db)
+        .env("SOURCECRAFT_SCHEMA", schema)
+        .env_remove("SOURCECRAFT_FACTS")
+        .env_remove("SOURCECRAFT_DIGESTS")
+        .env_remove("SOURCECRAFT_ORG")
+        .output()
+        .expect("the sourcecraft command runs");
+    Ran { code: o.status.code().unwrap_or(-1), out: String::from_utf8_lossy(&o.stdout).to_string(), err: String::from_utf8_lossy(&o.stderr).to_string() }
+}
+
+fn write(f: &Path, text: &str) {
+    std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+    std::fs::write(f, text).unwrap();
+}
+
+/// Every file under a folder with what it holds, by its path in the folder.
+fn tree(dir: &Path) -> Vec<(PathBuf, String)> {
+    let mut out = Vec::new();
+    let mut todo = vec![dir.to_path_buf()];
+    while let Some(d) = todo.pop() {
+        for e in std::fs::read_dir(&d).unwrap().filter_map(|e| e.ok()) {
+            let p = e.path();
+            if p.is_dir() {
+                todo.push(p);
+            } else {
+                out.push((p.strip_prefix(dir).unwrap().to_path_buf(), std::fs::read_to_string(&p).unwrap()));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+const PART: &str = r#"{"id":"P0001","mpn":"REG33","maker":"Acme","description":"Regulator, 3.3 V","package":"SOT-23-5","category":"","lifecycle":"Active","datasheet":"https://acme.example/reg33.pdf","preferred":false,"alternates":[],"links":[],"sources":[{"seller":"digikey","code":"ACME-REG33-ND","stock":120,"moq":1,"currency":"USD","breaks":[[1,0.42],[10,0.35]],"seen":"2026-12-01T06:00:00Z"}],"cad":{},"added":"2026-12-01T06:00:00Z"}"#;
+const FACT: &str = r#"{"mpn":"REG33","maker":"Acme","description":"Low-dropout regulator, 3.3 V, 300 mA","package":{"name":"SOT-23-5","pins":5},"footprints":["Package_TO_SOT_SMD:SOT-23-5"],"read":[{"doc":"https://acme.example/reg33.pdf","where":"page 1","facts":["package"],"on":"2026-12-07"}]}"#;
+const DIGEST: &str = "# REG33 (Acme)\nDatasheet: https://acme.example/reg33.pdf\nRead: 2026-12-07\n\n## What it is\nA regulator, with an 'apostrophe' and a \\backslash.\n\n## Using it\nA capacitor at each end.\n";
+
+#[test]
+fn a_home_of_files_goes_into_the_database_is_used_there_and_comes_back() {
+    let Ok(db) = std::env::var("SOURCECRAFT_TEST_DB") else {
+        eprintln!("skipped: SOURCECRAFT_TEST_DB names no database to test against");
+        return;
+    };
+    let schema = format!("sc_test_{}", std::process::id());
+    let base = std::env::temp_dir().join(format!("sourcecraft-db-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let (files, home, out) = (base.join("files"), base.join("home"), base.join("out"));
+    std::fs::create_dir_all(&home).unwrap();
+
+    // A home kept in files: one catalogue with two parts, a price history and a shelf; a fact; a digest.
+    let part = Json::parse(PART).unwrap();
+    write(&files.join("acme/parts/P0001.json"), &(part.pretty() + "\n"));
+    let mut second = part.clone();
+    second.set("id", "P0002".into());
+    second.set("mpn", "REG50".into());
+    write(&files.join("acme/parts/P0002.json"), &(second.pretty() + "\n"));
+    write(&files.join("acme/prices/P0001.jsonl"), "{\"at\":\"2026-12-01T06:00:00Z\",\"seller\":\"digikey\",\"code\":\"ACME-REG33-ND\",\"stock\":120,\"currency\":\"USD\",\"breaks\":[[1,0.42]]}\n{\"at\":\"2026-12-02T06:00:00Z\",\"seller\":\"digikey\",\"code\":\"ACME-REG33-ND\",\"stock\":90,\"currency\":\"USD\",\"breaks\":[[1,0.44]]}\n");
+    write(&files.join("acme/stock.json"), &(Json::parse(r#"{"lots":[{"id":"L0001","part":"P0001","qty":10,"left":10,"place":"A1"}]}"#).unwrap().pretty() + "\n"));
+    write(&files.join("facts/Acme/REG33.json"), &Json::parse(FACT).unwrap().pretty());
+    write(&files.join("digests/Acme/REG33.md"), DIGEST);
+
+    let sc = |args: &[&str]| run(&home, &db, &schema, args);
+    let ok = |args: &[&str]| {
+        let r = sc(args);
+        assert_eq!(r.code, 0, "sourcecraft {args:?}: {}{}", r.out, r.err);
+        r.out
+    };
+
+    // Before the tables are made every command says what to do, and nothing else.
+    let r = sc(&["list"]);
+    assert!(r.code == 2 && r.err.contains("sourcecraft db init"), "{}{}", r.out, r.err);
+    ok(&["db", "init"]);
+    ok(&["db", "init"]);
+
+    // The files go in; a second time what is there is left alone.
+    let files_arg = files.to_string_lossy().to_string();
+    let took = ok(&["db", "import", "--from", &files_arg]);
+    assert!(took.contains("2 parts") && took.contains("2 lines of price history") && took.contains("facts      1 taken in") && took.contains("digests    1 taken in"), "{took}");
+    let again = ok(&["db", "import", "--from", &files_arg]);
+    assert!(again.contains("there already") && again.contains("facts      0 taken in, 1 there already"), "{again}");
+
+    // The same commands answer the same from the database as from the files.
+    for args in [vec!["list"], vec!["show", "P0001", "--json"], vec!["show", "P0001", "--history"], vec!["stock"], vec!["facts", "show", "REG33", "--json"], vec!["digest", "REG33"]] {
+        let (from_files, from_db) = (run(&files, "files", &schema, &args), sc(&args));
+        assert_eq!((from_files.code, from_files.out), (from_db.code, from_db.out), "sourcecraft {args:?}");
+    }
+    let known = Json::parse(&sc(&["lookup", "REG33", "--json"]).out).unwrap();
+    assert_eq!(known.path(&["digest", "read"]).and_then(|r| r.as_str()), Some("2026-12-07"));
+    assert_eq!(known.path(&["catalogue", "id"]).and_then(|r| r.as_str()), Some("P0001"));
+    assert_eq!(ok(&["digest", "REG33"]), DIGEST);
+
+    // Written out again, the files are the ones that went in.
+    let out_arg = out.to_string_lossy().to_string();
+    ok(&["db", "export", &out_arg]);
+    assert_eq!(tree(&files), tree(&out));
+
+    // Changes are written with who made them and why, and what a row was before is kept.
+    ok(&["prefer", "P0001"]);
+    ok(&["stock", "P0001", "--add", "5", "--place", "B2"]);
+    ok(&["init", "other"]);
+    let log = ok(&["db", "log"]);
+    assert!(log.contains("Preferred: P0001") && log.contains("Lot for P0001: 5") && log.contains("Catalogue other"), "{log}");
+    assert!(ok(&["stock", "--org", "acme"]).contains("B2"));
+    assert_eq!(ok(&["orgs"]), "acme\nother\n");
+
+    // A fact and a digest are taken in from a file of one's own: checked first, then kept.
+    let bad = base.join("bad.json");
+    write(&bad, r#"{"mpn":"REG50","maker":"Acme"}"#);
+    let r = sc(&["facts", "put", &bad.to_string_lossy()]);
+    assert!(r.code == 1 && r.out.contains("not kept"), "{}{}", r.out, r.err);
+    let good = base.join("good.json");
+    write(&good, &FACT.replace("REG33", "REG50").replace("reg33", "reg50"));
+    assert!(ok(&["facts", "put", &good.to_string_lossy()]).contains("REG50 (Acme) kept"));
+    assert!(ok(&["facts", "put", &good.to_string_lossy()]).contains("brought up to date"));
+    let d = base.join("d.md");
+    write(&d, &DIGEST.replace("REG33", "REG50").replace("reg33", "reg50"));
+    assert!(ok(&["digest", "put", &d.to_string_lossy()]).contains("REG50 (Acme), 9 lines, kept"));
+    assert!(ok(&["facts", "check"]).contains("2 parts") && ok(&["digest", "check"]).contains("2 parts"));
+    let dumped = base.join("dump");
+    assert!(ok(&["facts", "dump", &dumped.to_string_lossy()]).contains("2 parts written"));
+    assert!(dumped.join("Acme/REG50.json").is_file() && ok(&["facts", "dump", &dumped.to_string_lossy()]).contains("0 new or changed"));
+
+    // Two sessions cannot write over each other unseen: this one reads the shelf, another changes
+    // it, and this one's write is refused.
+    std::env::set_var("SOURCECRAFT_HOME", &home);
+    std::env::set_var("SOURCECRAFT_DB", &db);
+    std::env::set_var("SOURCECRAFT_SCHEMA", &schema);
+    let cat = sourcecraft::catalog::Catalog::open(Some("acme")).unwrap();
+    let mut lots = cat.stock();
+    assert_eq!(lots.len(), 2);
+    ok(&["stock", "P0002", "--add", "1", "--org", "acme"]);
+    lots.pop();
+    let refused = cat.write_stock(&lots).unwrap_err();
+    assert!(refused.contains("changed by another session"), "{refused}");
+    assert!(sourcecraft::store::fault().is_none());
+    // Read again, it goes through.
+    std::thread::sleep(std::time::Duration::from_millis(2100));
+    let lots = cat.stock();
+    assert_eq!(lots.len(), 3);
+    cat.write_stock(&lots[..2]).unwrap();
+    assert_eq!(cat.stock().len(), 2);
+    let d = sourcecraft::db::get().unwrap();
+    let was = d.ask("select json_agg(version order by n) from history where tbl = 'doc' and k1 = 'acme' and k2 = 'stock'").unwrap().unwrap();
+    assert_eq!(was.as_arr().len(), 3, "{}", was.write());
+
+    d.run(&format!("drop schema \"{schema}\" cascade")).unwrap();
+    let _ = std::fs::remove_dir_all(&base);
+}

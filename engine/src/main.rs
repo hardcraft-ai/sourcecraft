@@ -9,7 +9,8 @@ use std::path::Path;
 
 const USAGE: &str = "sourcecraft: component watch, an organisation's parts catalogue and public part facts
 
-The catalogue (one per organisation, a git repository in ~/SourceCraft/<org>, SOURCECRAFT_HOME to move it)
+The catalogue (one per organisation, a git repository in ~/SourceCraft/<org>, SOURCECRAFT_HOME to move it;
+or the tables of a database, see below)
   sourcecraft init ORG                         a new catalogue
   sourcecraft orgs                             the catalogues there are
   sourcecraft add LINK|NUMBER [--mpn N --maker M --note T --datasheet URL] [--candidate]
@@ -52,6 +53,10 @@ A board's bill of materials through the catalogue (for PCBCraft's view of it)
 Public facts (package, marking, footprints, symbols, what a designer must know, each with where it was read)
   sourcecraft facts [check] [--facts DIR]      check every fact file
   sourcecraft facts show NUMBER [--json]       the facts of one part
+  sourcecraft facts put FILE.json              take a part's facts in: checked, then kept where the facts are
+                                               (facts/<Maker>/<NUMBER>.json, or the database)
+  sourcecraft facts dump DIR                   write every fact as a file into DIR (the public repository's
+                                               facts folder): what changed, and files there the store has not
 
 A part looked up once (before a symbol, a footprint or a datasheet is searched for anywhere else)
   sourcecraft lookup NUMBER [--org ORG] [--json]
@@ -62,13 +67,28 @@ A part looked up once (before a symbol, a footprint or a datasheet is searched f
   sourcecraft digest NUMBER                    the part's datasheet as it was read once and written down
                                                (Markdown, in the reader's own words): read this before the
                                                datasheet itself. Exit 1 when nobody has written one yet
-  sourcecraft digest NUMBER --path [--maker M] where its file is, or is to be written
+  sourcecraft digest put FILE.md               take a digest in: its first line names the part and the maker
+                                               (# NUMBER (Maker)); checked, then kept where the digests are.
+                                               To add to one: sourcecraft digest NUMBER > f.md, edit, put
+  sourcecraft digest NUMBER --path [--maker M] with files: where its file is, or is to be written
                                                (<home>/digests/<Maker>/<NUMBER>.md, SOURCECRAFT_DIGESTS to move)
   sourcecraft digest check                     check every digest: its title, the datasheet's address, the date
   sourcecraft cad PART [--symbol LIB:NAME] [--footprint LIB:NAME] [--model NAME]
                                                the organisation's own symbol, footprint and 3D model of a
                                                part, where KiCad's libraries have none; an empty value
                                                takes one away. Those of KiCad's libraries go in the facts
+
+A database as the store (PostgreSQL, asked with its psql command), for every machine and session to share
+  Set its address in SOURCECRAFT_DB or as \"db\" in ~/SourceCraft/settings.json
+  (postgresql://user@host/database?sslmode=verify-full); the password comes from PGPASSWORD, ~/.pgpass
+  or on a Mac the Keychain entry sourcecraft-pg. Every command then works on the database's tables.
+  sourcecraft db                               where the store is and what it holds
+  sourcecraft db init                          make the tables (schema sourcecraft); safe to run again
+  sourcecraft db import [--from HOME] [--replace]
+                                               take the catalogues, facts and digests kept in files into the
+                                               database; what it has already stays unless --replace
+  sourcecraft db export DIR                    write everything out as a home of files (a copy, or the way back)
+  sourcecraft db log [N] [--org ORG]           the last changes: when, who, what
 
 The web view (catalogue, shelf, needs, watch, facts)
   sourcecraft serve [--port 8780] [--org ORG]  in a browser on this machine, always up to date
@@ -131,6 +151,15 @@ fn main() {
     let cmd = argv.first().map(|s| s.as_str()).unwrap_or("help");
     // Help asked for after a command is the same help: one page says it all.
     let cmd = if argv.iter().skip(1).any(|w| w == "--help" || w == "-h") { "help" } else { cmd };
+    // With a database as the store, say at once when it cannot be reached or has no tables.
+    if !matches!(cmd, "help" | "-h" | "--help" | "version" | "--version" | "db") {
+        if let Some(d) = sourcecraft::db::get() {
+            if let Err(e) = d.hello() {
+                eprintln!("sourcecraft: {e}");
+                std::process::exit(2);
+            }
+        }
+    }
     let r = match cmd {
         "help" | "-h" | "--help" => {
             print!("{USAGE}");
@@ -144,12 +173,18 @@ fn main() {
         "lookup" => lookup_cmd(&argv[1..]),
         "cad" => cad_cmd(&argv[1..]),
         "digest" => digest_cmd(&argv[1..]),
+        "db" => db_cmd(&argv[1..]),
         "serve" | "web" => web_cmd(cmd, &argv[1..]),
         "product" | "products" => product_cmd(cmd, &argv[1..]),
         "watch" => watch_cmd(&argv[1..]),
         "bom" => bom_cmd(&argv[1..]),
         "prefer" | "preferred" | "alternate" => preferred_cmd(cmd, &argv[1..]),
         sub => catalogue_cmd(sub, &argv[1..]),
+    };
+    // A read that failed because the database did is a fault, whatever the command made of it.
+    let r = match sourcecraft::store::fault() {
+        Some(e) => Err(e),
+        None => r,
     };
     match r {
         Ok(true) => {}
@@ -381,12 +416,12 @@ fn facts_cmd(argv: &[String]) -> Result<bool, String> {
                     }
                 }
             }
-            println!("facts      {} parts in {}, {}", all.len(), dir.display(), if bad == 0 { "all good".to_string() } else { format!("{bad} with faults") });
+            println!("facts      {} parts in {}, {}", all.len(), sourcecraft::store::where_is(&dir), if bad == 0 { "all good".to_string() } else { format!("{bad} with faults") });
             Ok(bad == 0)
         }
         "show" => {
             let mpn = a.pos.get(1).ok_or("sourcecraft facts show NUMBER")?;
-            let j = facts::find(&dir, mpn).ok_or_else(|| format!("no facts for {mpn} in {}", dir.display()))?;
+            let j = facts::find(&dir, mpn).ok_or_else(|| format!("no facts for {mpn} in {}", sourcecraft::store::where_is(&dir)))?;
             if a.has("json") {
                 println!("{}", j.pretty());
                 return Ok(true);
@@ -426,7 +461,41 @@ fn facts_cmd(argv: &[String]) -> Result<bool, String> {
             }
             Ok(true)
         }
-        other => Err(format!("sourcecraft facts: check or show, not '{other}'")),
+        "put" => {
+            let f = a.pos.get(1).ok_or("sourcecraft facts put FILE.json")?;
+            let j = Json::parse(&std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))?).map_err(|e| format!("{f}: not JSON ({e})"))?;
+            let (maker, mpn) = (text(&j, "maker"), text(&j, "mpn"));
+            if maker.is_empty() || mpn.is_empty() {
+                return Err(format!("{f}: the facts name the part (mpn) and its maker (maker)"));
+            }
+            let to = dir.join(facts::slug(&maker)).join(format!("{}.json", facts::slug(&mpn)));
+            let why = facts::check(&to, &j);
+            if !why.is_empty() {
+                println!("{f}");
+                for w in why {
+                    println!("  {w}");
+                }
+                println!("facts      not kept: {mpn} has faults");
+                return Ok(false);
+            }
+            // Read first: what is written replaces what was read, not what someone wrote meanwhile.
+            let was = sourcecraft::store::read(&to);
+            sourcecraft::store::make_dir(to.parent().unwrap_or(&dir))?;
+            sourcecraft::store::write(&to, &j.pretty())?;
+            sourcecraft::store::note_change(None, &format!("Facts of {mpn} ({maker})"))?;
+            println!("facts      {mpn} ({maker}) {} in {}", if was.is_some() { "brought up to date" } else { "kept" }, sourcecraft::store::where_is(&to));
+            Ok(true)
+        }
+        "dump" => {
+            let to = a.pos.get(1).ok_or("sourcecraft facts dump DIR")?;
+            let (all, changed, extra) = sourcecraft::transfer::dump(&dir, Path::new(to), "json")?;
+            println!("facts      {all} parts written to {to}, {changed} new or changed");
+            for f in &extra {
+                println!("  only in {to}: {}", f.display());
+            }
+            Ok(true)
+        }
+        other => Err(format!("sourcecraft facts: check, show, put or dump, not '{other}'")),
     }
 }
 
@@ -510,12 +579,39 @@ fn digest_cmd(argv: &[String]) -> Result<bool, String> {
     use sourcecraft::digest;
     let a = Args::parse(argv, &["path"])?;
     let dir = a.get("digests").map(std::path::PathBuf::from).unwrap_or_else(digest::dir);
-    let word = a.pos.first().ok_or("sourcecraft digest NUMBER [--path [--maker M]] | sourcecraft digest check")?;
+    let word = a.pos.first().ok_or("sourcecraft digest NUMBER | sourcecraft digest put FILE.md | sourcecraft digest check")?;
+    if word == "put" {
+        let f = a.pos.get(1).ok_or("sourcecraft digest put FILE.md")?;
+        let body = std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))?;
+        // The first line names the part and its maker: # NUMBER (Maker).
+        let title = body.lines().next().unwrap_or("").strip_prefix("# ").unwrap_or("").trim();
+        let number = title.split_whitespace().next().unwrap_or("");
+        let maker = a.get("maker").map(String::from).or_else(|| title.find('(').and_then(|i| title.rfind(')').filter(|j| *j > i).map(|j| title[i + 1..j].trim().to_string()))).unwrap_or_default();
+        if number.is_empty() || maker.is_empty() {
+            return Err(format!("{f}: the first line of a digest is '# NUMBER (Maker)'"));
+        }
+        let to = digest::path(&dir, &maker, number);
+        let why = digest::check(&to, &body);
+        if !why.is_empty() {
+            println!("{f}");
+            for w in why {
+                println!("  {w}");
+            }
+            println!("digests    not kept: {number} has faults");
+            return Ok(false);
+        }
+        let was = sourcecraft::store::read(&to);
+        sourcecraft::store::make_dir(to.parent().unwrap_or(&dir))?;
+        sourcecraft::store::write(&to, &body)?;
+        sourcecraft::store::note_change(None, &format!("Digest of {number} ({maker})"))?;
+        println!("digests    {number} ({maker}), {} lines, {} in {}", body.lines().count(), if was.is_some() { "brought up to date" } else { "kept" }, sourcecraft::store::where_is(&to));
+        return Ok(true);
+    }
     if word == "check" {
         let all = digest::all(&dir);
         let mut bad = 0;
         for f in &all {
-            let why = digest::check(f, &std::fs::read_to_string(f).unwrap_or_default());
+            let why = digest::check(f, &sourcecraft::store::read(f).unwrap_or_default());
             if !why.is_empty() {
                 bad += 1;
                 println!("{}", f.display());
@@ -524,11 +620,14 @@ fn digest_cmd(argv: &[String]) -> Result<bool, String> {
                 }
             }
         }
-        println!("digests    {} parts in {}, {}", all.len(), dir.display(), if bad == 0 { "all good".to_string() } else { format!("{bad} with faults") });
+        println!("digests    {} parts in {}, {}", all.len(), sourcecraft::store::where_is(&dir), if bad == 0 { "all good".to_string() } else { format!("{bad} with faults") });
         return Ok(bad == 0);
     }
     let found = digest::find(&dir, word);
     if a.has("path") {
+        if sourcecraft::store::in_db(&dir) {
+            return Err("the digests are kept in the database, not in files: write the digest to a file of your own and sourcecraft digest put FILE.md".into());
+        }
         // Where it is, or where to write it: the maker's folder is made ready.
         let f = match found {
             Some(f) => f,
@@ -545,13 +644,98 @@ fn digest_cmd(argv: &[String]) -> Result<bool, String> {
     }
     match found {
         Some(f) => {
-            print!("{}", std::fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?);
+            print!("{}", sourcecraft::store::read(&f).ok_or_else(|| format!("{}: cannot be read", f.display()))?);
             Ok(true)
         }
         None => {
-            eprintln!("sourcecraft: nobody has written down the datasheet of {word} yet; sourcecraft digest {word} --path says where to write it");
+            eprintln!("sourcecraft: nobody has written down the datasheet of {word} yet; write it to a file and sourcecraft digest put FILE.md");
             Ok(false)
         }
+    }
+}
+
+/// `sourcecraft db`: the database as the store: where it is and what it holds, its tables made,
+/// a home of files taken in, everything written out as files, the last changes.
+fn db_cmd(argv: &[String]) -> Result<bool, String> {
+    use sourcecraft::transfer;
+    let a = Args::parse(argv, &["json", "replace"])?;
+    let sub = a.pos.first().map(|s| s.as_str()).unwrap_or("status");
+    let Some(d) = sourcecraft::db::get() else {
+        println!("store      files in {}", sourcecraft::home().display());
+        println!("           no database is set: SOURCECRAFT_DB, or \"db\" in {}", sourcecraft::home().join("settings.json").display());
+        return Ok(sub == "status");
+    };
+    match sub {
+        "status" => {
+            println!("store      database {}", d.place());
+            d.hello()?;
+            let s = transfer::status(d)?;
+            if a.has("json") {
+                println!("{}", s.pretty());
+                return Ok(true);
+            }
+            println!("tables     version {}", text(&s, "version"));
+            for o in s.get("orgs").map(|o| o.as_arr()).unwrap_or(&[]) {
+                println!("  {:<14} {:>5} parts  {:>7} lines of price history  {} documents", text(o, "org"), num(o, "parts"), num(o, "prices"), num(o, "docs"));
+            }
+            println!("facts      {}", num(&s, "facts"));
+            println!("digests    {}", num(&s, "digests"));
+            if let Some(l) = s.get("last").filter(|l| !text(l, "at").is_empty()) {
+                println!("changes    {}, the last {} {} {}: {}", num(&s, "changes"), text(l, "at"), text(l, "org"), text(l, "who"), text(l, "message"));
+            }
+            Ok(true)
+        }
+        "init" => {
+            d.init()?;
+            println!("database   tables of version {} in {}", d.hello()?, d.place());
+            Ok(true)
+        }
+        "import" => {
+            d.hello()?;
+            let home = a.get("from").map(std::path::PathBuf::from).unwrap_or_else(sourcecraft::home);
+            let facts_dir = a.get("facts").map(std::path::PathBuf::from).unwrap_or_else(|| home.join("facts"));
+            let digests = a.get("digests").map(std::path::PathBuf::from).unwrap_or_else(|| home.join("digests"));
+            let m = transfer::import(d, &home, &facts_dir, &digests, a.has("replace"))?;
+            println!("import     {} into {}", home.display(), d.place());
+            for (org, parts, lines, docs) in &m.orgs {
+                println!("  {org:<14} {parts:>5} parts  {lines:>7} lines of price history  {docs} documents");
+            }
+            for org in &m.there {
+                println!("  {org:<14} there already, left as it is (--replace: the files win)");
+            }
+            println!("  facts      {} taken in, {} there already", m.facts, m.facts_there);
+            println!("  digests    {} taken in, {} there already", m.digests, m.digests_there);
+            for f in &m.faults {
+                println!("  not taken  {f}");
+            }
+            Ok(m.faults.is_empty())
+        }
+        "export" => {
+            d.hello()?;
+            let to = a.pos.get(1).ok_or("sourcecraft db export DIR")?;
+            let m = transfer::export(&sourcecraft::home(), Path::new(to))?;
+            println!("export     {} into {to}", d.place());
+            for (org, parts, lines, docs) in &m.orgs {
+                println!("  {org:<14} {parts:>5} parts  {lines:>7} lines of price history  {docs} documents");
+            }
+            println!("  facts      {}", m.facts);
+            println!("  digests    {}", m.digests);
+            Ok(true)
+        }
+        "log" => {
+            d.hello()?;
+            let n = a.pos.get(1).and_then(|n| n.parse::<usize>().ok()).unwrap_or(20);
+            let rows = transfer::log(d, a.get("org"), n)?;
+            if a.has("json") {
+                println!("{}", Json::Arr(rows).pretty());
+                return Ok(true);
+            }
+            for r in &rows {
+                println!("{}  {:<12} {:<22} {}", text(r, "at"), text(r, "org"), text(r, "who"), text(r, "message"));
+            }
+            Ok(true)
+        }
+        other => Err(format!("sourcecraft db: status, init, import, export or log, not '{other}'")),
     }
 }
 
@@ -590,7 +774,7 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
         "init" => {
             let org = words.first().ok_or("sourcecraft init ORG")?;
             let c = Catalog::init(org)?;
-            println!("catalogue  {} in {}", c.org, c.dir.display());
+            println!("catalogue  {} in {}", c.org, sourcecraft::store::where_is(&c.dir));
             if sourcecraft::default_org().is_none() && catalog::orgs().len() == 1 {
                 println!("           the only one, so used when none is named (SOURCECRAFT_ORG or settings.json to change)");
             }

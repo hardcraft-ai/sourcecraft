@@ -48,8 +48,7 @@ pub fn maker_folder(dirs: &[&Path], maker: &str) -> String {
     let want = slug(maker);
     let low = want.to_lowercase();
     for d in dirs {
-        let mut names: Vec<String> = std::fs::read_dir(d).map(|r| r.filter_map(|e| e.ok()).filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().to_string()).collect()).unwrap_or_default();
-        names.sort();
+        let names: Vec<String> = crate::store::subdirs(d).into_iter().filter_map(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).collect();
         // The same name, or one that is the other's first words.
         let same = |n: &String| {
             let n = n.to_lowercase();
@@ -65,13 +64,9 @@ pub fn maker_folder(dirs: &[&Path], maker: &str) -> String {
 /// Every fact file under a directory, with what was read from it.
 pub fn load(dir: &Path) -> Vec<(PathBuf, Result<Json, String>)> {
     let mut out = Vec::new();
-    let mut makers: Vec<PathBuf> = std::fs::read_dir(dir).map(|r| r.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_dir()).collect()).unwrap_or_default();
-    makers.sort();
-    for m in makers {
-        let mut files: Vec<PathBuf> = std::fs::read_dir(&m).map(|r| r.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect()).unwrap_or_default();
-        files.sort();
-        for f in files {
-            let j = std::fs::read_to_string(&f).map_err(|e| e.to_string()).and_then(|t| Json::parse(&t));
+    for m in crate::store::subdirs(dir) {
+        for (f, t) in crate::store::read_all(&m, "json") {
+            let j = Json::parse(&t);
             out.push((f, j));
         }
     }
