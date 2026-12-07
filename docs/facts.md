@@ -12,6 +12,12 @@ anything else written as `-` (`Texas Instruments` → `Texas-Instruments`).
   "package": { "name": "LQFP-48", "pins": 48, "pitch": 0.5, "body": [7, 7] },
   "marking": "STM32 | F072C8T6 | {Y}{WW} | {R}",
   "footprints": ["Package_QFP:LQFP-48_7x7mm_P0.5mm"],
+  "symbols": ["MCU_ST_STM32F0:STM32F072C8Tx"],
+  "design": [
+    "2.0 to 3.6 V supply; 100 nF at every VDD pin and 4.7 µF for the lot, 1 µF and 10 nF at VDDA",
+    "USB needs no crystal: the internal 48 MHz oscillator trims itself to the bus",
+    "BOOT0 high at reset starts the built-in bootloader (USB DFU, USART): tie it low to start from flash"
+  ],
   "lifecycle": "active",
   "read": [
     { "facts": ["package", "marking", "footprints"], "doc": "https://…", "where": "package and marking sections", "on": "2026-12-05" }
@@ -26,6 +32,8 @@ anything else written as `-` (`Texas Instruments` → `Texas-Instruments`).
 | `package` | `name` as the datasheet calls it; `pins`, `pitch` and `body` (width, length) in millimetres when given; `exposed_pad` when there is one. |
 | `marking` | Its lines from top to bottom with ` \| ` between them. What changes from piece to piece (date code, lot, plant, assembly site) is in braces with a letter for it: `{Y}{WW}`. Left out when the datasheet gives none. |
 | `footprints` | KiCad library footprints that fit, by their library name. Only KiCad's own libraries, not anyone's private one. |
+| `symbols` | KiCad library symbols that fit: the same pins by number and name as the datasheet's pin table for this package. Only KiCad's own libraries. |
+| `design` | What a designer must know to put the part on a board, at most 16 short lines of our own: the supply range, pins that need something (a pull-up, a level, never left open), the parts it needs around it with their values, limits that bite. Not the datasheet retold: what one would otherwise open it for. |
 | `lifecycle` | `active`, `nrnd`, `last-time-buy`, `obsolete` or `preview`, when known, with where it was read. |
 | `read` | For each reading: which facts, the document's address, where in it, and the date. |
 
@@ -38,7 +46,12 @@ anything else written as `-` (`Texas Instruments` → `Texas-Instruments`).
   organisation and stay in its own catalogue.
 
 `sourcecraft facts check` checks every file: the fields there, the names matching the file and folder, the braces of
-the marking paired, the lifecycle word known, each reading with its address and date.
+the marking paired, symbols and footprints named `LIBRARY:NAME`, the design lines short, the lifecycle word known,
+each reading with its address and date.
+
+`sourcecraft lookup NUMBER` answers with the facts and the organisation's catalogue together, the line that puts the
+part on a schematic, and what is still missing. An organisation's own symbol or footprint (a library of its own) is
+not a public fact: it is kept in the catalogue (`sourcecraft cad`).
 
 ## What they are for
 
@@ -46,3 +59,5 @@ the marking paired, the lifecycle word known, each reading with its address and 
   gives for the number ordered. A mismatch blocks manufacturing until a person decides.
 - **The 3D view and the camera**: the marking drawn on the part, and a photo of an assembled board checked against it.
 - **Harmonising**: the same part checked once, for every project and organisation that uses it.
+- **Looking a part up once**: the symbol, the footprint, the datasheet's address and what a designer must know are
+  found by the first board that considers the part, also when it does not choose it, and are there for the next.

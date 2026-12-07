@@ -12,7 +12,7 @@ const USAGE: &str = "sourcecraft: component watch, an organisation's parts catal
 The catalogue (one per organisation, a git repository in ~/SourceCraft/<org>, SOURCECRAFT_HOME to move it)
   sourcecraft init ORG                         a new catalogue
   sourcecraft orgs                             the catalogues there are
-  sourcecraft add LINK|NUMBER [--mpn N --maker M --note T]
+  sourcecraft add LINK|NUMBER [--mpn N --maker M --note T --datasheet URL]
                                                a part from a seller's link or a number; the sellers are asked
   sourcecraft list [WORD] [--qty N] [--json]   parts, the cheapest offer in stock for N, own stock
   sourcecraft show PART [--history] [--json]   one part: links, offers and price breaks, lots on the shelf
@@ -47,9 +47,20 @@ A board's bill of materials through the catalogue (for PCBCraft's view of it)
   sourcecraft bom FILE.json|- [--org ORG]      pcbcraft bom --json with each line's part, offers, shelf,
                                                warnings and facts, as JSON; nothing is written
 
-Public facts (package, marking, footprints, lifecycle, each with where it was read)
+Public facts (package, marking, footprints, symbols, what a designer must know, each with where it was read)
   sourcecraft facts [check] [--facts DIR]      check every fact file
   sourcecraft facts show NUMBER [--json]       the facts of one part
+
+A part looked up once (before a symbol, a footprint or a datasheet is searched for anywhere else)
+  sourcecraft lookup NUMBER [--org ORG] [--json]
+                                               everything known about a part in one answer: the catalogue's
+                                               sellers and codes, the shelf, the datasheet's address, package,
+                                               symbol and footprint, what a designer must know, the line that
+                                               puts it on a schematic, and what is still missing (exit 1)
+  sourcecraft cad PART [--symbol LIB:NAME] [--footprint LIB:NAME] [--model NAME]
+                                               the organisation's own symbol, footprint and 3D model of a
+                                               part, where KiCad's libraries have none; an empty value
+                                               takes one away. Those of KiCad's libraries go in the facts
 
 The web view (catalogue, shelf, needs, watch, facts)
   sourcecraft serve [--port 8780] [--org ORG]  in a browser on this machine, always up to date
@@ -120,6 +131,8 @@ fn main() {
             Ok(true)
         }
         "facts" => facts_cmd(&argv[1..]),
+        "lookup" => lookup_cmd(&argv[1..]),
+        "cad" => cad_cmd(&argv[1..]),
         "serve" | "web" => web_cmd(cmd, &argv[1..]),
         "product" | "products" => product_cmd(cmd, &argv[1..]),
         "watch" => watch_cmd(&argv[1..]),
@@ -390,6 +403,12 @@ fn facts_cmd(argv: &[String]) -> Result<bool, String> {
             for f in j.get("footprints").map(|f| f.as_arr()).unwrap_or(&[]) {
                 println!("  footprint  {}", f.as_str().unwrap_or(""));
             }
+            for f in j.get("symbols").map(|f| f.as_arr()).unwrap_or(&[]) {
+                println!("  symbol     {}", f.as_str().unwrap_or(""));
+            }
+            for d in j.get("design").map(|f| f.as_arr()).unwrap_or(&[]) {
+                println!("  design     {}", d.as_str().unwrap_or(""));
+            }
             for r in j.get("read").map(|r| r.as_arr()).unwrap_or(&[]) {
                 let what: Vec<&str> = r.get("facts").map(|f| f.as_arr()).unwrap_or(&[]).iter().filter_map(|f| f.as_str()).collect();
                 println!("  read       {} {}: {} ({})", text(r, "on"), what.join(", "), text(r, "doc"), text(r, "where"));
@@ -398,6 +417,103 @@ fn facts_cmd(argv: &[String]) -> Result<bool, String> {
         }
         other => Err(format!("sourcecraft facts: check or show, not '{other}'")),
     }
+}
+
+/// `sourcecraft lookup NUMBER`: everything known about a part, and what is still missing. False
+/// (exit 1) when something is: the part is to be looked up, once, and what is found written down.
+fn lookup_cmd(argv: &[String]) -> Result<bool, String> {
+    let a = Args::parse(argv, &["json"])?;
+    let word = a.pos.first().ok_or("sourcecraft lookup NUMBER [--org ORG] [--json]")?;
+    let dir = a.get("facts").map(std::path::PathBuf::from).unwrap_or_else(facts::dir);
+    // Without a catalogue to look in (none yet, or several and none named) the facts still answer.
+    let (cat, why) = match Catalog::open(a.get("org")) {
+        Ok(c) => (Some(c), String::new()),
+        Err(e) if a.get("org").is_some() => return Err(e),
+        Err(e) => (None, e),
+    };
+    let j = sourcecraft::lookup::lookup(cat.as_ref(), &dir, word);
+    let complete = j.get("missing").map(|m| m.as_arr().is_empty()).unwrap_or(false);
+    if a.has("json") {
+        println!("{}", j.pretty());
+        return Ok(complete);
+    }
+    let fact = j.get("facts");
+    let k = j.get("catalogue");
+    println!("{}  {}", text(&j, "number"), fact.map(|f| text(f, "maker")).filter(|m| !m.is_empty()).or_else(|| k.map(|k| text(k, "maker"))).unwrap_or_default());
+    let what = fact.map(|f| text(f, "description")).filter(|d| !d.is_empty()).or_else(|| k.map(|k| text(k, "description"))).unwrap_or_default();
+    if !what.is_empty() {
+        println!("  {what}");
+    }
+    match k {
+        Some(k) => {
+            println!("  catalogue  {} {}{}{}", text(k, "org"), text(k, "id"), if k.get("preferred").and_then(|v| v.as_bool()) == Some(true) { ", preferred" } else { "" }, if num(k, "shelf") > 0.0 { format!(", {} on the shelf", num(k, "shelf")) } else { String::new() });
+            for s in k.get("sellers").map(|s| s.as_arr()).unwrap_or(&[]) {
+                println!("  {:<10} {:<24} stock {:<9} {} {}", text(s, "seller"), text(s, "code"), num(s, "stock"), num(s, "price"), text(s, "currency"));
+            }
+            for x in k.get("alternates").map(|s| s.as_arr()).unwrap_or(&[]) {
+                println!("  alternate  {} {}", x.as_str().map(String::from).unwrap_or_else(|| text(x, "mpn")), text(x, "kind"));
+            }
+            for f in ["lifecycle", "note"] {
+                if !text(k, f).is_empty() {
+                    println!("  {f:<10} {}", text(k, f));
+                }
+            }
+        }
+        None if cat.is_none() => println!("  catalogue  not looked in ({why})"),
+        None => {}
+    }
+    if let Some(f) = fact {
+        if let Some(p) = f.get("package") {
+            println!("  package    {}{}", text(p, "name"), p.get("pins").and_then(|v| v.as_f64()).map(|n| format!(", {n} pins")).unwrap_or_default());
+        }
+        if !text(f, "marking").is_empty() {
+            println!("  marking    {}", text(f, "marking"));
+        }
+        for d in f.get("design").map(|d| d.as_arr()).unwrap_or(&[]) {
+            println!("  design     {}", d.as_str().unwrap_or(""));
+        }
+    }
+    for f in ["symbol", "footprint", "datasheet"] {
+        if !text(&j, f).is_empty() {
+            println!("  {f:<10} {}", text(&j, f));
+        }
+    }
+    if !text(&j, "use").is_empty() {
+        println!("  use        {}", text(&j, "use"));
+    }
+    for m in j.get("missing").map(|m| m.as_arr()).unwrap_or(&[]) {
+        println!("  missing    {}", m.as_str().unwrap_or(""));
+    }
+    if complete {
+        println!("  nothing missing: no need to look this part up again");
+    }
+    Ok(complete)
+}
+
+/// `sourcecraft cad PART [--symbol LIB:NAME] [--footprint LIB:NAME] [--model NAME]`: the
+/// organisation's own symbol, footprint and 3D model of a part, where KiCad's libraries have none
+/// that fits or the organisation draws its own.
+fn cad_cmd(argv: &[String]) -> Result<bool, String> {
+    let a = Args::parse(argv, &["json"])?;
+    let cat = Catalog::open(a.get("org"))?;
+    let word = a.pos.first().ok_or("sourcecraft cad PART [--symbol LIB:NAME] [--footprint LIB:NAME] [--model NAME]")?;
+    let values: Vec<(&str, &str)> = sourcecraft::lookup::CAD.iter().filter_map(|k| a.get(k).map(|v| (*k, v))).collect();
+    let p = if values.is_empty() { cat.find(word).ok_or_else(|| format!("no part {word} in {}", cat.org))? } else { sourcecraft::lookup::set_cad(&cat, word, &values)? };
+    let cad = p.get("cad").cloned().unwrap_or_else(|| Json::obj(vec![]));
+    if a.has("json") {
+        println!("{}", cad.pretty());
+        return Ok(true);
+    }
+    println!("{}  {}", text(&p, "id"), text(&p, "mpn"));
+    for k in sourcecraft::lookup::CAD {
+        if !text(&cad, k).is_empty() {
+            println!("  {k:<10} {}", text(&cad, k));
+        }
+    }
+    if sourcecraft::lookup::CAD.iter().all(|k| text(&cad, k).is_empty()) {
+        println!("  no symbol or footprint of the organisation's own: those of KiCad's libraries are in the public facts");
+    }
+    Ok(true)
 }
 
 fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
@@ -424,7 +540,16 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
         "add" => {
             let cat = Catalog::open(a.get("org"))?;
             let input = words.first().ok_or("sourcecraft add LINK|NUMBER")?;
-            let r = catalog::add(&cat, input, a.get("mpn"), a.get("maker"), a.get("note"))?;
+            let mut r = catalog::add(&cat, input, a.get("mpn"), a.get("maker"), a.get("note"))?;
+            // The maker's own datasheet, when no seller gave its address or gave another's.
+            if let Some(d) = a.get("datasheet") {
+                if !d.starts_with("http") {
+                    return Err(format!("--datasheet {d}: the document's address (https://…)"));
+                }
+                r.part.set("datasheet", d.into());
+                cat.save(&r.part)?;
+                cat.commit(&format!("Datasheet of {}", text(&r.part, "id")))?;
+            }
             if json {
                 let mut j = r.part.clone();
                 j.set("existing", r.existing.into());

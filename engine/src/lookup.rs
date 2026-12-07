@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Everything known about one part in one answer: what the organisation's catalogue holds (the
+//! sellers and their codes, the datasheet's address, the shelf, the organisation's own symbol and
+//! footprint) and what the public facts hold (package, footprints and symbols of KiCad's
+//! libraries, what a designer must know), and what is still missing. A part looked up once is
+//! looked up for every board after it.
+
+use crate::catalog::{self, num, text, Catalog};
+use crate::facts;
+use crate::json::Json;
+use std::path::Path;
+
+/// The fields of a part's own CAD choice in the catalogue (`cad`), by their names.
+pub const CAD: &[&str] = &["symbol", "footprint", "model"];
+
+fn first(j: Option<&Json>, list: &str) -> String {
+    j.and_then(|j| j.get(list)).and_then(|l| l.as_arr().first()).and_then(|v| v.as_str()).unwrap_or("").to_string()
+}
+
+/// What is known of the part `word` stands for: an id, a maker's number or a seller's code of the
+/// catalogue, or a maker's number the facts know. `cat` is the catalogue looked in, when there is
+/// one to look in.
+pub fn lookup(cat: Option<&Catalog>, facts_dir: &Path, word: &str) -> Json {
+    let part = cat.and_then(|c| c.find(word));
+    let mpn = part.as_ref().map(|p| text(p, "mpn")).filter(|m| !m.is_empty()).unwrap_or_else(|| word.trim().to_string());
+    let fact = facts::find(facts_dir, &mpn);
+    // The number as its maker writes it, whatever was typed.
+    let mpn = fact.as_ref().map(|f| text(f, "mpn")).filter(|m| !m.is_empty()).unwrap_or(mpn);
+    let cad = |k: &str| part.as_ref().and_then(|p| p.get("cad")).map(|c| text(c, k)).unwrap_or_default();
+    // The organisation's own choice first, then KiCad's libraries as the facts name them.
+    let pick = |own: String, public: String| if own.is_empty() { public } else { own };
+    let symbol = pick(cad("symbol"), first(fact.as_ref(), "symbols"));
+    let footprint = pick(cad("footprint"), first(fact.as_ref(), "footprints"));
+    // The datasheet: where the facts were read, else what a seller gave.
+    let read = fact.as_ref().and_then(|f| f.get("read")).and_then(|r| r.as_arr().last()).map(|r| text(r, "doc")).unwrap_or_default();
+    let datasheet = pick(read, part.as_ref().map(|p| text(p, "datasheet")).unwrap_or_default());
+    let sources: Vec<&Json> = part.as_ref().and_then(|p| p.get("sources")).map(|s| s.as_arr().iter().collect()).unwrap_or_default();
+    let lcsc = sources.iter().find(|s| matches!(text(s, "seller").as_str(), "jlcpcb" | "lcsc")).map(|s| text(s, "code")).unwrap_or_default();
+
+    let mut missing: Vec<String> = Vec::new();
+    match (cat, &part) {
+        (Some(c), None) => missing.push(format!("not in the catalogue of {}: sourcecraft add {mpn}", c.org)),
+        (Some(_), Some(p)) if sources.is_empty() => missing.push(format!("no seller's offer: sourcecraft refresh {}", text(p, "id"))),
+        _ => {}
+    }
+    if datasheet.is_empty() {
+        missing.push("no datasheet address: find the maker's own document".into());
+    }
+    match &fact {
+        None => missing.push(format!("no public facts: read the datasheet and write facts/{}/{}.json", facts::slug(&part.as_ref().map(|p| text(p, "maker")).filter(|m| !m.is_empty()).unwrap_or_else(|| "MAKER".into())), facts::slug(&mpn))),
+        Some(f) => {
+            if f.get("design").map(|d| d.as_arr().is_empty()).unwrap_or(true) {
+                missing.push("the facts say nothing for a designer (design): supply, pins that need something, the parts it needs around it".into());
+            }
+        }
+    }
+    if symbol.is_empty() {
+        missing.push("no symbol: a symbol of KiCad's libraries into the facts (symbols), or the organisation's own with sourcecraft cad".into());
+    }
+    if footprint.is_empty() {
+        missing.push("no footprint: a footprint of KiCad's libraries into the facts (footprints), or the organisation's own with sourcecraft cad".into());
+    }
+
+    let mut j = Json::obj(vec![("number", mpn.as_str().into()), ("symbol", symbol.as_str().into()), ("footprint", footprint.as_str().into()), ("datasheet", datasheet.as_str().into()), ("lcsc", lcsc.as_str().into())]);
+    if let (Some(c), Some(p)) = (cat, &part) {
+        let id = text(p, "id");
+        let mut k = Json::obj(vec![("org", c.org.as_str().into()), ("shelf", c.on_shelf(&id).into()), ("preferred", crate::preferred::wished(p).into())]);
+        for f in ["id", "mpn", "maker", "description", "lifecycle", "note"] {
+            k.set(f, text(p, f).into());
+        }
+        k.set("cad", p.get("cad").cloned().unwrap_or_else(|| Json::obj(vec![])));
+        k.set("alternates", p.get("alternates").cloned().unwrap_or(Json::Arr(Vec::new())));
+        k.set(
+            "sellers",
+            Json::Arr(
+                sources
+                    .iter()
+                    .map(|s| {
+                        let one = s.get("breaks").and_then(|b| b.as_arr().first()).and_then(|b| b.as_arr().get(1)).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                        Json::obj(vec![("seller", text(s, "seller").into()), ("code", text(s, "code").into()), ("stock", num(s, "stock").into()), ("price", one.into()), ("currency", text(s, "currency").into())])
+                    })
+                    .collect(),
+            ),
+        );
+        if let Some((seller, code, price, cur)) = catalog::best(p, 1.0) {
+            k.set("best", Json::obj(vec![("seller", seller.into()), ("code", code.into()), ("price", price.into()), ("currency", cur.into())]));
+        }
+        j.set("catalogue", k);
+    }
+    if let Some(f) = fact {
+        j.set("facts", f);
+    }
+    // The part as a schematic takes it, when a symbol is known: nothing more to look for.
+    if !symbol.is_empty() {
+        let mut line = format!("pcbcraft schematic add FILE {symbol}");
+        if !footprint.is_empty() {
+            line += &format!(" --footprint {footprint}");
+        }
+        line += &format!(" --field MPN={mpn}");
+        if !lcsc.is_empty() {
+            line += &format!(" --field LCSC={lcsc}");
+        }
+        if !datasheet.is_empty() {
+            line += &format!(" --field Datasheet={datasheet}");
+        }
+        j.set("use", line.into());
+    }
+    j.set("missing", Json::Arr(missing.into_iter().map(Json::Str).collect()));
+    j
+}
+
+/// Set the organisation's own symbol, footprint or 3D model of a part (`cad`); an empty value
+/// takes one away. The part as it is after.
+pub fn set_cad(cat: &Catalog, word: &str, values: &[(&str, &str)]) -> Result<Json, String> {
+    let mut p = cat.find(word).ok_or_else(|| format!("no part {word} in {}", cat.org))?;
+    let mut cad = p.get("cad").cloned().filter(|c| matches!(c, Json::Obj(_))).unwrap_or_else(|| Json::obj(vec![]));
+    for (k, v) in values {
+        if !CAD.contains(k) {
+            return Err(format!("cad: symbol, footprint or model, not {k}"));
+        }
+        let v = v.trim();
+        if matches!(*k, "symbol" | "footprint") && !v.is_empty() && !v.split_once(':').is_some_and(|(l, n)| !l.is_empty() && !n.is_empty()) {
+            return Err(format!("--{k} {v}: a library and a name, LIBRARY:NAME"));
+        }
+        if let Json::Obj(kv) = &mut cad {
+            kv.retain(|(name, _)| name.as_str() != *k);
+        }
+        if !v.is_empty() {
+            cad.set(k, v.into());
+        }
+    }
+    p.set("cad", cad);
+    cat.save(&p)?;
+    cat.commit(&format!("Symbol and footprint of {}", text(&p, "id")))?;
+    Ok(p)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn home(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("sourcecraft-lookup-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("facts/Acme")).unwrap();
+        d
+    }
+
+    #[test]
+    fn a_part_known_in_full_needs_no_more_looking_and_one_half_known_says_what() {
+        let d = home("full");
+        std::fs::write(
+            d.join("facts/Acme/REG33.json"),
+            r#"{"mpn":"REG33","maker":"Acme","description":"3.3 V regulator","package":{"name":"SOT-23-5","pins":5},"footprints":["Package_TO_SOT_SMD:SOT-23-5"],"symbols":["Regulator_Linear:AP2112K-3.3"],"design":["1 µF on the output, close"],"read":[{"facts":["package","design"],"doc":"https://acme.example/reg33.pdf","on":"2026-12-07"}]}"#,
+        )
+        .unwrap();
+        let j = lookup(None, &d.join("facts"), "reg33");
+        assert_eq!(j.get("missing").unwrap().as_arr().len(), 0, "{}", j.pretty());
+        assert_eq!(text(&j, "use"), "pcbcraft schematic add FILE Regulator_Linear:AP2112K-3.3 --footprint Package_TO_SOT_SMD:SOT-23-5 --field MPN=REG33 --field Datasheet=https://acme.example/reg33.pdf");
+        // A part nobody looked up: everything is missing, and nothing is made up.
+        let j = lookup(None, &d.join("facts"), "NOPE1");
+        let missing: Vec<String> = j.get("missing").unwrap().as_arr().iter().map(|m| m.as_str().unwrap().to_string()).collect();
+        assert!(j.get("use").is_none() && missing.len() == 4 && missing[1].contains("facts/MAKER/NOPE1.json"), "{missing:?}");
+    }
+}

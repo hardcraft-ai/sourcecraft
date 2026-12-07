@@ -12,6 +12,8 @@
 //!   "package": { "name": "LQFP-48", "pins": 48, "pitch": 0.5, "body": [7, 7] },
 //!   "marking": "STM32 | F072C8T6 | {Y}{WW} | {R}",
 //!   "footprints": ["Package_QFP:LQFP-48_7x7mm_P0.5mm"],
+//!   "symbols": ["MCU_ST_STM32F0:STM32F072C8Tx"],
+//!   "design": ["2.0 to 3.6 V supply; 100 nF at every VDD pin and 4.7 µF for the lot"],
 //!   "lifecycle": "active",
 //!   "read": [{ "facts": ["package", "marking"], "doc": "https://…", "where": "package and marking sections", "on": "2026-12-05" }]
 //! }
@@ -117,6 +119,26 @@ pub fn check(file: &Path, j: &Json) -> Vec<String> {
             bad.push(format!("an empty line in the marking: {m}"));
         }
     }
+    // Symbols and footprints are named as KiCad names them: LIBRARY:NAME.
+    for k in ["footprints", "symbols"] {
+        for v in j.get(k).map(|v| v.as_arr()).unwrap_or(&[]) {
+            let name = v.as_str().unwrap_or("");
+            if !name.split_once(':').is_some_and(|(l, n)| !l.is_empty() && !n.is_empty()) {
+                bad.push(format!("{k}: '{name}' is not LIBRARY:NAME"));
+            }
+        }
+    }
+    // What a designer must know: a few short lines of our own, not the datasheet retold.
+    let design = j.get("design").map(|v| v.as_arr()).unwrap_or(&[]);
+    if design.len() > 16 {
+        bad.push(format!("design has {} lines: the 16 that matter most", design.len()));
+    }
+    for d in design {
+        let t = d.as_str().unwrap_or("").trim();
+        if t.is_empty() || t.chars().count() > 240 {
+            bad.push(format!("design: a line is one short sentence (1 to 240 letters): '{}'", t.chars().take(40).collect::<String>()));
+        }
+    }
     let life = s("lifecycle");
     if !life.is_empty() && !LIFECYCLES.contains(&life.as_str()) {
         bad.push(format!("lifecycle '{life}': one of {}", LIFECYCLES.join(", ")));
@@ -147,7 +169,9 @@ mod tests {
         assert!(check(Path::new("facts/Diodes/BSS123.json"), &good).is_empty());
         let bad = Json::parse(r#"{"mpn":"BSS123","maker":"Diodes","package":{"name":"SOT-23","pitch":0},"marking":"K23 {Y","lifecycle":"dead"}"#).unwrap();
         let why = check(Path::new("facts/Diodes/BSS12.json"), &bad).join("; ");
-        for w in ["no description", "name it BSS123.json", "pitch", "braces", "lifecycle", "no read"] {
+        let odd = Json::parse(r#"{"mpn":"BSS123","maker":"Diodes","description":"n-channel MOSFET","package":{"name":"SOT-23"},"symbols":["Q_NMOS_GSD"],"design":[""],"read":[{"doc":"https://x","on":"2026-12-05"}]}"#).unwrap();
+        let why = check(Path::new("facts/Diodes/BSS123.json"), &odd).join("; ") + "; " + &why;
+        for w in ["no description", "name it BSS123.json", "pitch", "braces", "lifecycle", "no read", "'Q_NMOS_GSD' is not LIBRARY:NAME", "design: a line"] {
             assert!(why.contains(w), "{w} in {why}");
         }
         assert_eq!(slug("Texas Instruments"), "Texas-Instruments");

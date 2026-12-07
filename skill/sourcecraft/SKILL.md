@@ -80,9 +80,14 @@ with the alternates you find; a part's lifecycle from a seller is a reason to lo
 ## 6. Facts about a part
 
 ```sh
-sourcecraft facts show STM32F072C8T6           # package, marking, footprints, where each was read
+sourcecraft lookup STM32F072C8T6               # catalogue and facts in one answer, and what is missing
+sourcecraft facts show STM32F072C8T6           # package, marking, footprints, symbols, where each was read
 sourcecraft facts check                         # every fact file
+sourcecraft cad PART --symbol MyLib:NAME --footprint MyLib:NAME   # the organisation's own, not a public fact
 ```
+
+Before a symbol, a footprint or a datasheet is searched for, `sourcecraft lookup` says what is already known;
+what is missing is found once and written down. The skill `part-lookup` has the steps.
 
 The public facts (`facts/<maker>/<number>.json`, format in docs/facts.md of the SourceCraft repository) are read
 from the maker's datasheet: the package, the marking for that very number, the footprints that fit. Write them in
@@ -114,6 +119,6 @@ Choosing parts for a schematic, look at the ★ parts first.
 
 ## Not yet
 
-Mouser, Farnell and LCSC offers (their links are recorded with the code), symbols, footprints and 3D models for a
-part, the KiCad library made from the catalogue and the `PCBCraft` field that ties a schematic symbol to a part,
+Mouser, Farnell and LCSC offers (their links are recorded with the code), 3D models for a part, the KiCad
+library made from the catalogue and the `PCBCraft` field that ties a schematic symbol to a part,
 and what a board needs set against what is on the shelf.

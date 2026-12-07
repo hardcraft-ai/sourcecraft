@@ -41,6 +41,7 @@ sourcecraft list --qty 100                  # cheapest offer in stock for 100 pi
 sourcecraft refresh                         # ask the sellers again; changes go to each part's history
 sourcecraft stock PART --add 100 --place A3
 sourcecraft facts show STM32F072C8T6        # the public facts of a part
+sourcecraft lookup STM32F072C8T6            # catalogue and facts in one answer, the line for a schematic, what is missing
 sourcecraft prefer USBLC6-4SC6              # preferred; says what the facts still miss (unchecked, single source …)
 sourcecraft alternate BSS123 BSS123LT1G --kind drop-in   # an approved alternate: drop-in, pin-compatible, functional
 sourcecraft preferred                       # the preferred parts, ★ nothing missing, ☆ something
@@ -59,7 +60,8 @@ seconds. Every answer is kept on your disk for a day.
 
 Choosing a part, reading its datasheet for the package and the marking, and finding a second source is the work of
 your assistant; SourceCraft keeps what it finds. [skill/sourcecraft/SKILL.md](skill/sourcecraft/SKILL.md) is written
-for it, and [AGENTS.md](AGENTS.md) for an assistant working on this repository.
+for it, [skill/part-lookup/SKILL.md](skill/part-lookup/SKILL.md) for the moment a board needs a part (ask what is
+known first; what is missing is found once and kept for every board after it), and [AGENTS.md](AGENTS.md) for an assistant working on this repository.
 
 [PCBCraft](https://github.com/hardcraft-ai/pcbcraft) uses SourceCraft for a board's bill of materials, the package
 check in its review and the markings in its 3D view.
