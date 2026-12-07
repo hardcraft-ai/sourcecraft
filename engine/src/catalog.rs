@@ -582,11 +582,15 @@ pub struct Change {
 /// whose offers cannot be read yet are left as they are.
 pub fn refresh(cat: &Catalog, only: &[String], mut say: impl FnMut(&str)) -> Result<Vec<Change>, String> {
     let mut changes = Vec::new();
-    for mut part in cat.parts() {
+    for part in cat.parts() {
         let id = text(&part, "id");
         if !only.is_empty() && !only.iter().any(|w| cat.find(w).is_some_and(|p| text(&p, "id") == id)) {
             continue;
         }
+        // Asking every seller takes long: the part is read again when its turn comes, so that what
+        // another session wrote meanwhile is not written over.
+        let mut part = cat.get(&id).unwrap_or(part);
+        let (mut lines, mut found) = (Vec::new(), Vec::new());
         let mpn = text(&part, "mpn");
         let mut sources: Vec<Json> = part.get("sources").map(|l| l.as_arr().to_vec()).unwrap_or_default();
         for s in sources.iter_mut() {
@@ -621,19 +625,31 @@ pub fn refresh(cat: &Catalog, only: &[String], mut say: impl FnMut(&str)) -> Res
                 what.push(format!("price {} -> {} {}", p1(&old_breaks).map(|v| format!("{v}")).unwrap_or("?".into()), o.price_at(1.0).map(|v| format!("{v}")).unwrap_or("?".into()), o.currency));
             }
             if !what.is_empty() {
-                cat.note_history(&id, &history_line(&o))?;
-                changes.push(Change { id: id.clone(), seller: seller.clone(), code: o.code.clone(), what: what.join(", ") });
+                lines.push(history_line(&o));
+                found.push(Change { id: id.clone(), seller: seller.clone(), code: o.code.clone(), what: what.join(", ") });
             }
             *s = new;
             if !o.lifecycle.is_empty() && o.lifecycle != text(&part, "lifecycle") {
                 if !text(&part, "lifecycle").is_empty() {
-                    changes.push(Change { id: id.clone(), seller: seller.clone(), code: o.code.clone(), what: format!("{} -> {}", text(&part, "lifecycle"), o.lifecycle) });
+                    found.push(Change { id: id.clone(), seller: seller.clone(), code: o.code.clone(), what: format!("{} -> {}", text(&part, "lifecycle"), o.lifecycle) });
                 }
                 part.set("lifecycle", o.lifecycle.as_str().into());
             }
         }
         part.set("sources", Json::Arr(sources));
-        cat.save(&part)?;
+        // A part another session changed in these seconds is left for the next time; the rest go on.
+        match cat.save(&part) {
+            Ok(()) => {}
+            Err(e) if e.contains("another session") => {
+                say(&format!("{id}: {e}"));
+                continue;
+            }
+            Err(e) => return Err(e),
+        }
+        for l in &lines {
+            cat.note_history(&id, l)?;
+        }
+        changes.extend(found);
     }
     cat.commit(&format!("Refresh: {} changes", changes.len()))?;
     Ok(changes)
