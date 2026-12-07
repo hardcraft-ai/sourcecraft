@@ -53,6 +53,16 @@ Products (the boards made, each in a state: poc, dev, pilot, prod, obsolete)
                                                A line's seller code is kept only when the seller has the line's
                                                maker's number under it; others are listed as not taken
   sourcecraft product show ID [--json]
+  sourcecraft product quote ID FILE.json|- --maker NAME --total PRICE [--currency USD]
+                    [--lines NAME=PRICE,..] [--options NAME=CHOICE,..] [--note T] [--on DATE]
+                                               keep a maker's quote for the product's boards: FILE is what
+                                               pcbcraft quote BOARD --boards N --json prints (what was asked),
+                                               --total what the maker asks for all of it, --lines its own
+                                               lines (board=31.20,assembly=80.50,parts=96.22,shipping=24),
+                                               --options what was chosen on its form and the board does not
+                                               say (finish=enig,colour=green,assembly=economic)
+  sourcecraft product quotes [ID] [--json]     the quotes kept, each with the figures of its board: what later
+                                               boards are priced from
   sourcecraft watch [--json] [--keep]          parts at risk, the worst first; --keep stores the watch in the
                                                catalogue and says what is new since the last time
 
@@ -353,7 +363,62 @@ fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
             }
             Ok(true)
         }
-        other => Err(format!("sourcecraft product: add, state, set, bom, show or list, not '{other}'")),
+        "quote" => {
+            let (id, f) = (arg(1, "ID FILE.json|- --maker NAME --total PRICE")?, arg(2, "ID FILE.json|- --maker NAME --total PRICE")?);
+            let text_in = if f == "-" {
+                let mut s = String::new();
+                std::io::Read::read_to_string(&mut std::io::stdin(), &mut s).map_err(|e| e.to_string())?;
+                s
+            } else {
+                std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))?
+            };
+            let asked = Json::parse(&text_in).map_err(|e| format!("{f}: not what pcbcraft quote BOARD --json prints ({e})"))?;
+            // The maker's own lines, as its page names them: board=31.20,assembly=80.50,parts=96.22,shipping=24
+            let mut lines = Vec::new();
+            for kv in a.get("lines").unwrap_or("").split(',').filter(|s| !s.trim().is_empty()) {
+                let (k, v) = kv.split_once('=').ok_or_else(|| format!("--lines {kv}: NAME=PRICE, as board=31.20,assembly=80.50"))?;
+                lines.push((k.trim().to_lowercase(), v.trim().parse::<f64>().map_err(|_| format!("--lines {kv}: {v} is not a price"))?));
+            }
+            let mut options = Vec::new();
+            for kv in a.get("options").unwrap_or("").split(',').filter(|s| !s.trim().is_empty()) {
+                let (k, v) = kv.split_once('=').ok_or_else(|| format!("--options {kv}: NAME=CHOICE, as finish=enig,assembly=economic"))?;
+                options.push((k.trim().to_lowercase(), v.trim().to_string()));
+            }
+            let total = a.num("total")?.ok_or("--total PRICE: what the maker asks for all of it")?;
+            let said = products::Quoted { maker: a.get("maker").unwrap_or(""), total, currency: a.get("currency").unwrap_or("USD"), lines: &lines, options: &options, note: a.get("note"), on: a.get("on") };
+            let q = products::quote_record(&asked, &said)?;
+            let (q, rest) = products::add_quote(&cat, id, q)?;
+            println!("quote      {id}: {} for {} board(s), {} {} in all, {} a board, kept", text(&q, "maker"), num(&q, "boards"), num(&q, "total"), text(&q, "currency"), num(&q, "a_board"));
+            if rest.abs() > 0.005 * total {
+                println!("           the lines leave {rest:.2} of the total unexplained: name every line of the maker's page (--lines NAME=PRICE,..)");
+            }
+            Ok(true)
+        }
+        "quotes" => {
+            let all = products::quotes(&cat, a.pos.get(1).map(|s| s.as_str()));
+            if a.has("json") {
+                println!("{}", Json::Arr(all.iter().map(|(id, q)| { let mut j = q.clone(); j.set("product", id.as_str().into()); j }).collect()).pretty());
+                return Ok(true);
+            }
+            println!("quotes     {}  {}", cat.org, all.len());
+            for (id, q) in &all {
+                let f = |k: &str| q.path(&["figures", k]).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let kinds = q.get("parts").map(|p| format!(" ({} basic, {} extended)", num(p, "basic_kinds"), num(p, "extended_kinds"))).unwrap_or_default();
+                println!("  {} {:<18} rev {:<3} {:<8} {:>4} boards {:>9.2} {}  {:>8.2} a board", text(q, "on"), id, Some(text(q, "rev")).filter(|r| !r.is_empty()).unwrap_or_else(|| "-".into()), text(q, "maker"), num(q, "boards"), num(q, "total"), text(q, "currency"), num(q, "a_board"));
+                println!("             {} x {} mm, {} layers, {:.1} mm; {} parts of {} kinds{kinds}, {} + {} joints, {} side(s)", f("width"), f("height"), f("layers"), f("thickness"), f("parts_front") + f("parts_back"), f("kinds"), f("smd_joints"), f("hole_joints"), f("sides"));
+                if let Some(l) = q.get("lines") {
+                    println!("             {}", l.entries().map(|(k, v)| format!("{k} {}", v.as_f64().unwrap_or(0.0))).collect::<Vec<_>>().join(", "));
+                }
+                if let Some(o) = q.get("options") {
+                    println!("             {}", o.entries().map(|(k, v)| format!("{k} {}", v.as_str().unwrap_or(""))).collect::<Vec<_>>().join(", "));
+                }
+                if !text(q, "note").is_empty() {
+                    println!("             {}", text(q, "note"));
+                }
+            }
+            Ok(true)
+        }
+        other => Err(format!("sourcecraft product: add, state, set, bom, quote, quotes, show or list, not '{other}'")),
     }
 }
 

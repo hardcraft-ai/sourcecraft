@@ -58,6 +58,15 @@ firmware is being worked on on the board), **pilot**,
 **prod**, **obsolete** (more may come). A release (in PCBCraft, `pcbcraft release`) keeps the bill of materials of that
 revision in the catalogue, so where each part is used is known without bookkeeping.
 
+What a maker asked for the product's boards is kept with the product: `sourcecraft product quote ID FILE` takes
+the figures of the board the quote was for (what `pcbcraft quote BOARD --boards N --json` prints: size, layers,
+holes, parts on each side, kinds, joints), the maker, the price of all of it, the maker's own lines and what was
+chosen on its form. A quote is a measurement: the figures that were asked and the price that was answered, on a
+date. Several of them, for different boards and numbers of boards, are what the price of the next board is
+estimated from before it is ordered. `sourcecraft product quotes` lists them; in the product's record they are
+the list `quotes`, each with `on`, `maker`, `boards`, `total`, `currency`, `a_board`, `lines`, `options`,
+`figures`, `parts`, `rev`.
+
 ## Watching
 
 A seller's code is kept on a part only when the seller has the part's maker's number (or one of its alternates')

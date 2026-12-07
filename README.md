@@ -54,6 +54,7 @@ sourcecraft alternate BSS123 BSS123LT1G --kind drop-in   # an approved alternate
 sourcecraft preferred                       # the preferred parts, ★ nothing missing, ☆ something
 sourcecraft product add sensor-node --state prod --build 2000
 sourcecraft product bom sensor-node bom.json --rev B   # from pcbcraft bom --json
+sourcecraft product quote sensor-node quote.json --maker jlcpcb --total 231.40   # a maker's price, with the board's figures (pcbcraft quote --json)
 sourcecraft watch                           # parts at risk, the worst first
 sourcecraft serve                           # the web view on this machine: parts, watch, shelf, needs, facts
 sourcecraft db                              # where the store is: files, or your database (docs/database.md)

@@ -98,6 +98,21 @@ sourcecraft watch                               # parts at risk, the worst first
 listed as `not taken` carry a code that is another part's (a field left on the board from the part that was
 there before). The board's field is what is wrong then: correct it there, and the catalogue stays clean.
 
+**What a maker asked for the boards** is kept with the product, so that the next board can be priced before it
+is ordered. When the user has a quote (from the maker's order page: they get it, you do not order or upload
+anything for them), record it with the figures of the board it was for:
+
+```sh
+pcbcraft quote BOARD --boards 5 --prices --json | sourcecraft product quote sensor-node - --maker jlcpcb \
+  --total 231.40 --lines board=31.20,assembly=80.50,parts=96.22,shipping=23.48 --options finish=enig,assembly=economic
+sourcecraft product quotes [ID]           # every quote kept, with its board's figures
+```
+
+`--total` is everything the maker asks; `--lines` are the lines of its page under the names it uses, all of them
+(the command says what they leave unexplained); `--options` are the choices on the form that the board does not
+hold. Ask the user for the numbers as the page shows them; never estimate a line. A quote for another number of
+boards, or with another choice, is a quote of its own: several of the same board are what the price is learnt from.
+
 `--build` is boards a year; the watch measures the sellers' stock against a year of building. A product's state is
 the user's decision: never change it unasked. poc lasts until the board exists and its firmware can be worked on;
 when that works, the product is in dev. Tell the user what the watch says for products in pilot or prod first,

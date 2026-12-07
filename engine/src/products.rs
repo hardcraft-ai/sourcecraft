@@ -216,6 +216,85 @@ pub fn take_bom(cat: &Catalog, id: &str, file: &Path, rev: Option<&str>, number_
     Ok(r)
 }
 
+/// What a maker answered: who, the price of all of it, its own lines, and what was chosen on its form.
+#[derive(Clone, Copy)]
+pub struct Quoted<'a> {
+    pub maker: &'a str,
+    pub total: f64,
+    pub currency: &'a str,
+    pub lines: &'a [(String, f64)],
+    pub options: &'a [(String, String)],
+    pub note: Option<&'a str>,
+    pub on: Option<&'a str>,
+}
+
+/// A maker's quote as it is kept: what was asked (the board's figures from `pcbcraft quote
+/// --json`: size, layers, joints, kinds of part), for how many boards, and what the maker said
+/// it costs, in all and line by line as the maker's page shows it (board, assembly, parts,
+/// shipping). Quotes kept this way are what a later board is priced from before it is ordered.
+pub fn quote_record(asked: &Json, said: &Quoted) -> Result<Json, String> {
+    let Quoted { maker, total, currency, lines, options, note, on } = *said;
+    let figures = asked.get("figures").filter(|f| f.get("layers").is_some()).ok_or("no figures of the board: the file is what pcbcraft quote BOARD --boards N --json prints")?;
+    let boards = asked.get("boards").and_then(|b| b.as_f64()).filter(|b| *b >= 1.0).ok_or("the figures do not say for how many boards")?;
+    if maker.trim().is_empty() {
+        return Err("--maker NAME: who quoted (jlcpcb)".into());
+    }
+    if total.is_nan() || total <= 0.0 {
+        return Err("--total PRICE: what the maker asks for all of it".into());
+    }
+    let today = now_iso();
+    let on = on.unwrap_or(&today[..10]);
+    if on.len() != 10 || on.split('-').count() != 3 || on.split('-').any(|p| p.is_empty() || !p.chars().all(|c| c.is_ascii_digit())) {
+        return Err(format!("--on {on}: a date, 2026-12-07"));
+    }
+    let mut q = Json::obj(vec![("on", on.into()), ("maker", maker.trim().to_lowercase().into()), ("boards", boards.into()), ("total", total.into()), ("currency", currency.into()), ("a_board", ((total / boards * 100.0).round() / 100.0).into())]);
+    if !lines.is_empty() {
+        q.set("lines", Json::obj(lines.iter().map(|(k, v)| (k.as_str(), Json::from(*v))).collect()));
+    }
+    // What was chosen on the order form and the board does not say: finish, colour, kind of assembly.
+    if !options.is_empty() {
+        q.set("options", Json::obj(options.iter().map(|(k, v)| (k.as_str(), Json::from(v.as_str()))).collect()));
+    }
+    q.set("board", asked.get("board").cloned().unwrap_or_else(|| "".into()));
+    q.set("figures", figures.clone());
+    if let Some(p) = asked.get("parts") {
+        q.set("parts", p.clone());
+    }
+    if let Some(n) = note {
+        q.set("note", n.into());
+    }
+    q.set("at", today.into());
+    Ok(q)
+}
+
+/// Keep a quote with its product. What the lines leave of the total unexplained is told back.
+pub fn add_quote(cat: &Catalog, id: &str, quote: Json) -> Result<(Json, f64), String> {
+    let mut all = load(cat);
+    let p = find_mut(&mut all, id)?;
+    let mut quote = quote;
+    quote.set("rev", text(p, "rev").into());
+    let mut quotes: Vec<Json> = p.get("quotes").map(|q| q.as_arr().to_vec()).unwrap_or_default();
+    quotes.push(quote.clone());
+    p.set("quotes", Json::Arr(quotes));
+    let pid = text(p, "id");
+    save(cat, &all)?;
+    cat.commit(&format!("Product {pid}: a quote from {} for {} boards", text(&quote, "maker"), num(&quote, "boards")))?;
+    let lines: f64 = quote.get("lines").map(|l| l.entries().filter_map(|(_, v)| v.as_f64()).sum()).unwrap_or(0.0);
+    let rest = if quote.get("lines").is_some() { num(&quote, "total") - lines } else { 0.0 };
+    Ok((quote, rest))
+}
+
+/// The quotes kept, each with its product's id, the oldest first; of one product when named.
+pub fn quotes(cat: &Catalog, id: Option<&str>) -> Vec<(String, Json)> {
+    let mut v: Vec<(String, Json)> = load(cat)
+        .iter()
+        .filter(|p| id.is_none_or(|i| text(p, "id").eq_ignore_ascii_case(i)))
+        .flat_map(|p| p.get("quotes").map(|q| q.as_arr().to_vec()).unwrap_or_default().into_iter().map(|q| (text(p, "id"), q)).collect::<Vec<_>>())
+        .collect();
+    v.sort_by_key(|(_, q)| text(q, "at"));
+    v
+}
+
 /// One warning of the watch.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Warning {
@@ -368,6 +447,26 @@ pub fn keep_watch(cat: &Catalog, now: &[Warning]) -> Result<(Vec<Warning>, Vec<S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_quote_is_kept_with_what_was_asked_and_what_it_cost() {
+        let asked = Json::parse(r#"{"board":"node.kicad_pcb","boards":5,"figures":{"width":40,"height":320,"layers":4,"smd_joints":216,"kinds":27},"parts":{"basic_kinds":1,"extended_kinds":23}}"#).unwrap();
+        let lines = vec![("board".to_string(), 30.0), ("assembly".to_string(), 80.5), ("parts".to_string(), 96.2)];
+        let options = [("finish".to_string(), "enig".to_string())];
+        let said = Quoted { maker: " JLCPCB ", total: 230.0, currency: "USD", lines: &lines, options: &options, note: Some("first try"), on: Some("2026-12-07") };
+        let q = quote_record(&asked, &said).unwrap();
+        assert_eq!(q.path(&["options", "finish"]).and_then(|v| v.as_str()), Some("enig"));
+        assert_eq!((text(&q, "maker").as_str(), num(&q, "boards"), num(&q, "a_board"), text(&q, "on").as_str()), ("jlcpcb", 5.0, 46.0, "2026-12-07"));
+        assert_eq!(q.path(&["figures", "smd_joints"]).and_then(|v| v.as_f64()), Some(216.0));
+        assert_eq!(q.path(&["lines", "assembly"]).and_then(|v| v.as_f64()), Some(80.5));
+        assert_eq!(q.path(&["parts", "extended_kinds"]).and_then(|v| v.as_f64()), Some(23.0));
+        // Not a quote: no figures, no price, no maker, a date that is none.
+        let plain = Quoted { maker: "jlcpcb", total: 10.0, currency: "USD", lines: &[], options: &[], note: None, on: None };
+        assert!(quote_record(&Json::parse(r#"{"lines":[]}"#).unwrap(), &plain).unwrap_err().contains("pcbcraft quote"));
+        assert!(quote_record(&asked, &Quoted { total: 0.0, ..plain }).is_err());
+        assert!(quote_record(&asked, &Quoted { maker: "", ..plain }).is_err());
+        assert!(quote_record(&asked, &Quoted { on: Some("7.12.2026"), ..plain }).is_err());
+    }
 
     #[test]
     fn a_sellers_code_left_from_another_part_is_not_taken_for_the_lines_part() {
