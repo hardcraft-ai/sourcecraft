@@ -284,15 +284,32 @@ pub fn add_quote(cat: &Catalog, id: &str, quote: Json) -> Result<(Json, f64), St
     Ok((quote, rest))
 }
 
-/// The quotes kept, each with its product's id, the oldest first; of one product when named.
-pub fn quotes(cat: &Catalog, id: Option<&str>) -> Vec<(String, Json)> {
-    let mut v: Vec<(String, Json)> = load(cat)
+/// The quotes kept, each with its product's id and its number among that product's quotes (from
+/// 1, as they were kept), the oldest first; of one product when named.
+pub fn quotes(cat: &Catalog, id: Option<&str>) -> Vec<(String, usize, Json)> {
+    let mut v: Vec<(String, usize, Json)> = load(cat)
         .iter()
         .filter(|p| id.is_none_or(|i| text(p, "id").eq_ignore_ascii_case(i)))
-        .flat_map(|p| p.get("quotes").map(|q| q.as_arr().to_vec()).unwrap_or_default().into_iter().map(|q| (text(p, "id"), q)).collect::<Vec<_>>())
+        .flat_map(|p| p.get("quotes").map(|q| q.as_arr().to_vec()).unwrap_or_default().into_iter().enumerate().map(|(n, q)| (text(p, "id"), n + 1, q)).collect::<Vec<_>>())
         .collect();
-    v.sort_by_key(|(_, q)| text(q, "at"));
+    v.sort_by_key(|(_, _, q)| text(q, "at"));
     v
+}
+
+/// Take the product's quote number `n` (as `quotes` numbers them) away: one written down wrong.
+pub fn remove_quote(cat: &Catalog, id: &str, n: usize) -> Result<Json, String> {
+    let mut all = load(cat);
+    let p = find_mut(&mut all, id)?;
+    let mut quotes: Vec<Json> = p.get("quotes").map(|q| q.as_arr().to_vec()).unwrap_or_default();
+    if n == 0 || n > quotes.len() {
+        return Err(format!("{} has {} quote(s), no number {n}: sourcecraft product quotes {}", text(p, "id"), quotes.len(), text(p, "id")));
+    }
+    let gone = quotes.remove(n - 1);
+    p.set("quotes", Json::Arr(quotes));
+    let pid = text(p, "id");
+    save(cat, &all)?;
+    cat.commit(&format!("Product {pid}: the quote from {} for {} boards taken away", text(&gone, "maker"), num(&gone, "boards")))?;
+    Ok(gone)
 }
 
 /// One warning of the watch.

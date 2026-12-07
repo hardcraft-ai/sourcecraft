@@ -55,6 +55,7 @@ Products (the boards made, each in a state: poc, dev, pilot, prod, obsolete)
   sourcecraft product show ID [--json]
   sourcecraft product quote ID FILE.json|- --maker NAME --total PRICE [--currency USD]
                     [--lines NAME=PRICE,..] [--options NAME=CHOICE,..] [--note T] [--on DATE]
+  sourcecraft product quote ID NUMBER --remove take a quote written down wrong away (its number in quotes)
                                                keep a maker's quote for the product's boards: FILE is what
                                                pcbcraft quote BOARD --boards N --json prints (what was asked),
                                                --total what the maker asks for all of it, --lines its own
@@ -293,7 +294,7 @@ fn web_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
 
 fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
     use sourcecraft::products;
-    let a = Args::parse(argv, &["json"])?;
+    let a = Args::parse(argv, &["json", "remove"])?;
     let cat = Catalog::open(a.get("org"))?;
     let sub = if cmd == "products" { "list" } else { a.pos.first().map(|s| s.as_str()).unwrap_or("list") };
     let arg = |i: usize, what: &str| a.pos.get(i).map(|s| s.as_str()).ok_or_else(|| format!("sourcecraft product {sub} {what}"));
@@ -364,7 +365,13 @@ fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
             Ok(true)
         }
         "quote" => {
-            let (id, f) = (arg(1, "ID FILE.json|- --maker NAME --total PRICE")?, arg(2, "ID FILE.json|- --maker NAME --total PRICE")?);
+            let (id, f) = (arg(1, "ID FILE.json|- --maker NAME --total PRICE")?, arg(2, "ID FILE.json|- --maker NAME --total PRICE (or ID NUMBER --remove)")?);
+            if a.has("remove") {
+                let n: usize = f.parse().map_err(|_| format!("product quote {id} NUMBER --remove: the quote's number in sourcecraft product quotes {id}, not '{f}'"))?;
+                let q = products::remove_quote(&cat, id, n)?;
+                println!("quote      {id}: number {n}, {} for {} board(s), {} {} of {}, taken away", text(&q, "maker"), num(&q, "boards"), num(&q, "total"), text(&q, "currency"), text(&q, "on"));
+                return Ok(true);
+            }
             let text_in = if f == "-" {
                 let mut s = String::new();
                 std::io::Read::read_to_string(&mut std::io::stdin(), &mut s).map_err(|e| e.to_string())?;
@@ -389,22 +396,30 @@ fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
             let q = products::quote_record(&asked, &said)?;
             let (q, rest) = products::add_quote(&cat, id, q)?;
             println!("quote      {id}: {} for {} board(s), {} {} in all, {} a board, kept", text(&q, "maker"), num(&q, "boards"), num(&q, "total"), text(&q, "currency"), num(&q, "a_board"));
-            if rest.abs() > 0.005 * total {
+            if lines.is_empty() {
+                println!("           no lines: the price is learnt from what the board, the assembly, the parts and the shipping each cost (--lines NAME=PRICE,..)");
+            } else if rest.abs() > 0.005 * total {
                 println!("           the lines leave {rest:.2} of the total unexplained: name every line of the maker's page (--lines NAME=PRICE,..)");
+            } else {
+                println!("           its {} line(s) add up to the total", lines.len());
+            }
+            let same = products::quotes(&cat, Some(id)).iter().filter(|(_, _, o)| text(o, "maker") == text(&q, "maker") && num(o, "boards") == num(&q, "boards") && num(o, "total") == num(&q, "total")).count();
+            if same > 1 {
+                println!("           {same} quotes of this maker, number of boards and price are kept now: if this one was given twice, sourcecraft product quote {id} NUMBER --remove (numbers in sourcecraft product quotes {id})");
             }
             Ok(true)
         }
         "quotes" => {
             let all = products::quotes(&cat, a.pos.get(1).map(|s| s.as_str()));
             if a.has("json") {
-                println!("{}", Json::Arr(all.iter().map(|(id, q)| { let mut j = q.clone(); j.set("product", id.as_str().into()); j }).collect()).pretty());
+                println!("{}", Json::Arr(all.iter().map(|(id, n, q)| { let mut j = q.clone(); j.set("product", id.as_str().into()); j.set("number", (*n).into()); j }).collect()).pretty());
                 return Ok(true);
             }
-            println!("quotes     {}  {}", cat.org, all.len());
-            for (id, q) in &all {
+            println!("quotes     {}  {}{}", cat.org, all.len(), a.pos.get(1).map(|p| format!(" of {p}")).unwrap_or_default());
+            for (id, n, q) in &all {
                 let f = |k: &str| q.path(&["figures", k]).and_then(|v| v.as_f64()).unwrap_or(0.0);
                 let kinds = q.get("parts").map(|p| format!(" ({} basic, {} extended)", num(p, "basic_kinds"), num(p, "extended_kinds"))).unwrap_or_default();
-                println!("  {} {:<18} rev {:<3} {:<8} {:>4} boards {:>9.2} {}  {:>8.2} a board", text(q, "on"), id, Some(text(q, "rev")).filter(|r| !r.is_empty()).unwrap_or_else(|| "-".into()), text(q, "maker"), num(q, "boards"), num(q, "total"), text(q, "currency"), num(q, "a_board"));
+                println!("  {} {:<18} {:<3} rev {:<3} {:<8} {:>4} boards {:>9.2} {}  {:>8.2} a board", text(q, "on"), id, format!("#{n}"), Some(text(q, "rev")).filter(|r| !r.is_empty()).unwrap_or_else(|| "-".into()), text(q, "maker"), num(q, "boards"), num(q, "total"), text(q, "currency"), num(q, "a_board"));
                 println!("             {} x {} mm, {} layers, {:.1} mm; {} parts of {} kinds{kinds}, {} + {} joints, {} side(s)", f("width"), f("height"), f("layers"), f("thickness"), f("parts_front") + f("parts_back"), f("kinds"), f("smd_joints"), f("hole_joints"), f("sides"));
                 if let Some(l) = q.get("lines") {
                     println!("             {}", l.entries().map(|(k, v)| format!("{k} {}", v.as_f64().unwrap_or(0.0))).collect::<Vec<_>>().join(", "));

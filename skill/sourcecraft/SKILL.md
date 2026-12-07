@@ -108,10 +108,14 @@ pcbcraft quote BOARD --boards 5 --prices --json | sourcecraft product quote sens
 sourcecraft product quotes [ID]           # every quote kept, with its board's figures
 ```
 
-`--total` is everything the maker asks; `--lines` are the lines of its page under the names it uses, all of them
-(the command says what they leave unexplained); `--options` are the choices on the form that the board does not
-hold. Ask the user for the numbers as the page shows them; never estimate a line. A quote for another number of
-boards, or with another choice, is a quote of its own: several of the same board are what the price is learnt from.
+`--total` is everything the maker asks; `--lines` are the lines of its page, all of them, in plain names of your
+own kept the same from quote to quote (`board`, `assembly`, `parts`, `shipping`, `fees`, `tax`): the command says
+whether they add up to the total. `--options` are the choices on the form that the board does not hold, any name
+with its choice (`finish=enig,colour=green,assembly=economic,delivery=dhl`): give the ones the user tells, and
+the same names every time. `--boards` on the pcbcraft side is the number the maker quoted for. Ask the user for
+the numbers as the page shows them; never estimate a line. A quote for another number of boards, or with another
+choice, is a quote of its own: several of the same board are what the price is learnt from. One written down
+wrong is taken away by its number in the list: `sourcecraft product quote sensor-node 2 --remove`.
 
 `--build` is boards a year; the watch measures the sellers' stock against a year of building. A product's state is
 the user's decision: never change it unasked. poc lasts until the board exists and its firmware can be worked on;
