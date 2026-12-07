@@ -60,7 +60,9 @@ board will consider it too. Tell the user in a line or two what you are doing, n
    with its address, and `lookup` goes on saying what is missing. Do not save the datasheet into any
    repository: the address is what is kept. When the maker's own file cannot be read but a copy of the same
    document can (the same document number and revision), read the copy, keep the maker's address as the
-   datasheet, and say on the digest's `Read:` line which copy it was.
+   datasheet, and say on the digest's `Read:` line which copy it was. When the address a seller gave is
+   of an older revision than the maker's current one, read the current one and record its address the same
+   way (`sourcecraft add NUMBER --datasheet URL`).
 3. **The digest**: read the datasheet once, all of it that a designer or a firmware writer will need, and write
    it down in a file of your own (anywhere outside the project, a temporary folder will do); `sourcecraft
    digest put FILE.md` checks it and keeps it where the digests are. The first three lines are fixed (the
@@ -88,16 +90,38 @@ board will consider it too. Tell the user in a line or two what you are doing, n
    covered". Then `sourcecraft digest put FILE.md`: it says what is wrong when it does not keep it.
 4. **The facts**, distilled from the digest, written as JSON in a file of your own and taken in with
    `sourcecraft facts put FILE.json` (checked first; it says what is wrong). `mpn` and `maker` name the part,
-   the maker spelled as the maker spells it. `sourcecraft facts show STM32F072C8T6 --json` shows the form;
-   `docs/facts.md` of the SourceCraft repository has every field:
+   the maker spelled as its other parts in the facts spell it, else by its short name (`Microchip`, `Texas
+   Instruments`). The form, every field but the first four and `read` left out when not known:
+
+   ```json
+   {
+     "mpn": "REG33-ADJ/TR",
+     "maker": "Acme Semiconductor",
+     "description": "Low-dropout regulator, 3.3 V, 300 mA, 1 uA quiescent current",
+     "package": { "name": "SOT-23-5", "pins": 5, "pitch": 0.95, "body": [1.6, 2.9] },
+     "marking": "R33{Y}",
+     "lifecycle": "active",
+     "footprints": ["Package_TO_SOT_SMD:SOT-23-5"],
+     "symbols": ["Regulator_Linear:AP2112K-3.3"],
+     "design": ["Input 2.5 to 6 V", "1 uF ceramic at the input and at the output", "EN must not be left open"],
+     "read": [
+       { "doc": "https://acme.example/reg33.pdf", "where": "pages 1, 4 and 12", "facts": ["package", "marking", "design"], "on": "2026-12-07" }
+     ]
+   }
+   ```
+
+   (A made-up part, to show the form.) `body` is width and length in millimetres, `lifecycle` one of active,
+   nrnd, last-time-buy, obsolete, preview; in a marking `{Y}` stands for what changes from piece to piece.
+   What each field is for:
    - `package`: its name as the datasheet calls it, pins, pitch, body, for this very number.
    - `footprints`: the footprint of KiCad's libraries that fits (`pcbcraft schematic symbols WORDS` lists
      symbols with their footprints; KiCad's footprint libraries are named by the package). Compare pitch, body
      and pad count with the datasheet's drawing, not the name alone.
    - `symbols`: the symbol of KiCad's libraries that fits: `pcbcraft schematic symbols stm32f072 48`. It fits
      when its pins have the same numbers and names as the datasheet's pin table **for this package**. To see
-     a symbol's pins, put it on a schematic of its own and list it: `pcbcraft schematic new /tmp/s.kicad_sch`,
-     `pcbcraft schematic add /tmp/s.kicad_sch LIB:NAME`, `pcbcraft schematic /tmp/s.kicad_sch --no-kicad`. The
+     a symbol's pins, put it on a schematic of its own, in a folder of its own, and list it: `pcbcraft
+     schematic new DIR/s.kicad_sch`, `pcbcraft schematic add DIR/s.kicad_sch LIB:NAME` (it says the reference
+     it gave, U1), `pcbcraft schematic pins DIR/s.kicad_sch U1`. The
      symbol's own description is not a source: where it and the datasheet differ, the datasheet is right. A
      symbol of a pin-compatible part of another maker fits too; say so in the description. None fits: leave the field
      out and see step 5.

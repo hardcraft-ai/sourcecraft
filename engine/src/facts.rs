@@ -161,12 +161,12 @@ pub fn check(file: &Path, j: &Json) -> Vec<String> {
     }
     let read = j.get("read").map(|r| r.as_arr()).unwrap_or(&[]);
     if read.is_empty() {
-        bad.push("no read: where each fact was read".into());
+        bad.push("no read: where each fact was read (read: [{doc, where, facts, on}])".into());
     }
     for r in read {
         let t = |k: &str| r.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
         if !t("doc").starts_with("http") {
-            bad.push("a read without the document's address".into());
+            bad.push("a read without the document's address (doc: https://…)".into());
         }
         if t("on").len() != 10 {
             bad.push("a read without its date (on: YYYY-MM-DD)".into());

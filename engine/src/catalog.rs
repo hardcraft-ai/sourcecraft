@@ -240,7 +240,13 @@ fn c_code(s: &str) -> Option<String> {
 /// Read a link (or a bare number) the person pasted.
 pub fn read_link(input: &str) -> Link {
     let input = input.trim();
-    if !input.contains("://") && !input.contains('/') {
+    // A maker's number may have a slash in it (MCP1700T-3302E/TT, LM2596S-5.0/NOPB): it is a link
+    // only when it says so (://) or begins with a host's name (digikey.com/…).
+    let host_first = input.split('/').next().is_some_and(|h| {
+        let last = h.rsplit('.').next().unwrap_or("");
+        h.contains('.') && !h.chars().any(|c| c.is_ascii_uppercase()) && last.len() >= 2 && last.chars().all(|c| c.is_ascii_alphabetic())
+    });
+    if !input.contains("://") && !(input.contains('/') && host_first) {
         // A bare number: a JLCPCB/LCSC code, or a maker's number.
         return match c_code(input) {
             Some(c) => Link { url: String::new(), seller: Some("jlcpcb".into()), code: Some(c), mpn: None },
@@ -1001,6 +1007,12 @@ mod tests {
 
     #[test]
     fn links() {
+        // A number with a slash in it is a number; a host's name without https:// is still a link.
+        for n in ["MCP1700T-3302E/TT", "LM2596S-5.0/NOPB", "BSS123"] {
+            let l = read_link(n);
+            assert_eq!((l.mpn.as_deref(), l.seller.is_none(), l.url.is_empty()), (Some(n), true, true), "{n}");
+        }
+        assert_eq!(read_link("www.digikey.fi/en/products/detail/murata-electronics/GRM155R71C104KA88D/587751").seller.as_deref(), Some("digikey"));
         let l = read_link("https://www.digikey.fi/en/products/detail/murata-electronics/GRM155R71C104KA88D/587751");
         assert_eq!((l.seller.as_deref(), l.mpn.as_deref(), l.code.as_deref()), (Some("digikey"), Some("GRM155R71C104KA88D"), None));
         let l = read_link("https://www.mouser.fi/ProductDetail/STMicroelectronics/STM32F072CBT6?qs=abc");
