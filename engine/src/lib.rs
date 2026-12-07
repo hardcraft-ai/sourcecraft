@@ -6,6 +6,7 @@
 
 pub mod bom;
 pub mod catalog;
+pub mod digest;
 pub mod facts;
 pub mod json;
 pub mod lookup;

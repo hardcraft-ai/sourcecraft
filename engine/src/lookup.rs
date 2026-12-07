@@ -20,7 +20,7 @@ fn first(j: Option<&Json>, list: &str) -> String {
 /// What is known of the part `word` stands for: an id, a maker's number or a seller's code of the
 /// catalogue, or a maker's number the facts know. `cat` is the catalogue looked in, when there is
 /// one to look in.
-pub fn lookup(cat: Option<&Catalog>, facts_dir: &Path, word: &str) -> Json {
+pub fn lookup(cat: Option<&Catalog>, facts_dir: &Path, digests: &Path, word: &str) -> Json {
     let part = cat.and_then(|c| c.find(word));
     let mpn = part.as_ref().map(|p| text(p, "mpn")).filter(|m| !m.is_empty()).unwrap_or_else(|| word.trim().to_string());
     let fact = facts::find(facts_dir, &mpn);
@@ -53,6 +53,12 @@ pub fn lookup(cat: Option<&Catalog>, facts_dir: &Path, word: &str) -> Json {
                 missing.push("the facts say nothing for a designer (design): supply, pins that need something, the parts it needs around it".into());
             }
         }
+    }
+    // The datasheet read once and written down, for whoever needs more than the facts say.
+    let maker = fact.as_ref().map(|f| text(f, "maker")).filter(|m| !m.is_empty()).or_else(|| part.as_ref().map(|p| text(p, "maker")).filter(|m| !m.is_empty()));
+    let digest = crate::digest::find(digests, &mpn);
+    if digest.is_none() {
+        missing.push(format!("no digest of the datasheet: read it once and write {}", crate::digest::path(digests, maker.as_deref().unwrap_or("MAKER"), &mpn).display()));
     }
     if symbol.is_empty() {
         missing.push("no symbol: a symbol of KiCad's libraries into the facts (symbols), or the organisation's own with sourcecraft cad".into());
@@ -89,6 +95,10 @@ pub fn lookup(cat: Option<&Catalog>, facts_dir: &Path, word: &str) -> Json {
     }
     if let Some(f) = fact {
         j.set("facts", f);
+    }
+    if let Some(d) = &digest {
+        let t = std::fs::read_to_string(d).unwrap_or_default();
+        j.set("digest", Json::obj(vec![("file", d.to_string_lossy().to_string().into()), ("lines", t.lines().count().into()), ("read", crate::digest::head(&t, "Read").into()), ("datasheet", crate::digest::head(&t, "Datasheet").into())]));
     }
     // The part as a schematic takes it, when a symbol is known: nothing more to look for.
     if !symbol.is_empty() {
@@ -154,12 +164,17 @@ mod tests {
             r#"{"mpn":"REG33","maker":"Acme","description":"3.3 V regulator","package":{"name":"SOT-23-5","pins":5},"footprints":["Package_TO_SOT_SMD:SOT-23-5"],"symbols":["Regulator_Linear:AP2112K-3.3"],"design":["1 µF on the output, close"],"read":[{"facts":["package","design"],"doc":"https://acme.example/reg33.pdf","on":"2026-12-07"}]}"#,
         )
         .unwrap();
-        let j = lookup(None, &d.join("facts"), "reg33");
+        let digests = d.join("digests");
+        let f = crate::digest::path(&digests, "Acme", "REG33");
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(&f, "# REG33 (Acme)\nDatasheet: https://acme.example/reg33.pdf\nRead: 2026-12-07\n").unwrap();
+        let j = lookup(None, &d.join("facts"), &digests, "reg33");
+        assert_eq!(j.get("digest").map(|g| text(g, "read")), Some("2026-12-07".into()));
         assert_eq!(j.get("missing").unwrap().as_arr().len(), 0, "{}", j.pretty());
         assert_eq!(text(&j, "use"), "pcbcraft schematic add FILE Regulator_Linear:AP2112K-3.3 --footprint Package_TO_SOT_SMD:SOT-23-5 --field MPN=REG33 --field Datasheet=https://acme.example/reg33.pdf");
         // A part nobody looked up: everything is missing, and nothing is made up.
-        let j = lookup(None, &d.join("facts"), "NOPE1");
+        let j = lookup(None, &d.join("facts"), &digests, "NOPE1");
         let missing: Vec<String> = j.get("missing").unwrap().as_arr().iter().map(|m| m.as_str().unwrap().to_string()).collect();
-        assert!(j.get("use").is_none() && missing.len() == 4 && missing[1].contains("facts/MAKER/NOPE1.json"), "{missing:?}");
+        assert!(j.get("use").is_none() && missing.len() == 5 && missing[1].contains("facts/MAKER/NOPE1.json") && missing[2].contains("MAKER/NOPE1.md"), "{missing:?}");
     }
 }

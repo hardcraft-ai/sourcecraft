@@ -1,6 +1,6 @@
 ---
 name: part-lookup
-description: Look an electronic part up once and keep what was found for every board after it - before searching KiCad's libraries for a symbol or a footprint, or fetching a datasheet, ask SourceCraft what is already known (sourcecraft lookup), and when something is missing find it once - the exact number to order, the sellers' offers, the maker's datasheet, package, footprint, symbol, and what a designer must know - and write it into the catalogue and the public facts. Use when a schematic or board needs a part (a regulator, a microcontroller, a connector, a sensor), when you are about to look for a symbol, a footprint or a datasheet, when a part number comes up that nobody has looked up yet, when candidates for a part are compared, or when the user asks what is known about a part.
+description: Look an electronic part up once and keep what was found for every board after it - before searching KiCad's libraries for a symbol or a footprint, or fetching and reading a datasheet, ask SourceCraft what is already known (sourcecraft lookup, sourcecraft digest), and when something is missing find it once - the exact number to order, the sellers' offers, the maker's datasheet read and written down as a digest, package, footprint, symbol, and what a designer must know - and write it into the catalogue, the digests and the public facts. Use when a schematic or board needs a part (a regulator, a microcontroller, a connector, a sensor), when you are about to look for a symbol, a footprint or a datasheet, when a part number comes up that nobody has looked up yet, when candidates for a part are compared, or when the user asks what is known about a part.
 ---
 
 # A part is looked up once
@@ -9,8 +9,10 @@ Finding a part's symbol in KiCad's libraries, its footprint, its datasheet and t
 the same work every time, and its result is the same for everyone. So it is done once: the first board that
 considers a part writes what it found into SourceCraft, and every board after it asks there first.
 
-Two places hold it (the `sourcecraft` skill tells more of each):
+Three places hold it (the `sourcecraft` skill tells more of the first two):
 
+- **The digest** (`digests/<Maker>/<NUMBER>.md`): the datasheet read once and written down in the reader's own
+  words, so that nobody takes the PDF apart a second time. The user's own notes, beside the catalogues.
 - **The public facts** (`facts/<Maker>/<NUMBER>.json`): what is the same for everyone. Package, marking,
   footprints and symbols of KiCad's own libraries, what a designer must know, lifecycle, and where each was read.
 - **The organisation's catalogue**: what is the organisation's own. The sellers' codes and offers, the shelf, why
@@ -28,6 +30,10 @@ search anywhere: its `use` line puts the part on the schematic (`pcbcraft schema
 --field MPN=… --field LCSC=… --field Datasheet=…`), and its `design` lines say what the part needs around it.
 Exit code 1 means something is missing; `--json` gives the same as data.
 
+A question about the part itself (which pin does what, what a mode needs, a register, a limit) is answered from
+the digest: `sourcecraft digest NUMBER`. Open the datasheet only for what the digest lists as not covered, and
+when you had to, add what you read to the digest.
+
 Choosing among several parts of a kind: look every candidate up, the preferred (★) ones first.
 
 ## 2. What is missing is found once, in full
@@ -44,7 +50,31 @@ board will consider it too. Tell the user in a line or two what you are doing, n
    this number, not a seller's copy or a family brochure; when none or a wrong one came,
    `sourcecraft add NUMBER --datasheet URL`. Read it where it is. Do not save it into any repository: the
    address is what is kept.
-3. **The facts**, written to `facts/<Maker>/<NUMBER>.json` (`sourcecraft facts show` of another part shows the
+3. **The digest**: read the datasheet once, all of it that a designer or a firmware writer will need, and write
+   it down. `sourcecraft digest NUMBER --path` says where (`--maker NAME` when nobody knows the maker yet). The
+   first three lines are fixed, the sections are these, leaving out what the part does not have:
+
+   ```markdown
+   # TPS62840DLCR (Texas Instruments)
+   Datasheet: https://www.ti.com/lit/ds/symlink/tps62840.pdf
+   Read: 2026-12-07 (revision as printed on the datasheet)
+
+   ## What it is
+   ## Package and pins        every pin: number, name, what it is and what it needs (a table of your own)
+   ## Supply and limits       the ranges it works in, the absolute limits that bite, currents, temperatures
+   ## Using it                the circuit around it with values, how to choose them, layout the maker asks for
+   ## Behaviour               modes, start-up, timing, defaults, protections, what surprises
+   ## Interface and registers address, commands, the registers that matter, with reset values
+   ## Variants                the other numbers of the family and what differs (package, voltage, packing)
+   ## Not covered here        what was left out, with the datasheet's section for each
+   ```
+
+   Your own words, your own tables: numbers, pin names and register names are the part's facts and are written
+   as they are; sentences, whole tables and figures of the datasheet are not copied. Say the section or page a
+   value came from where a reader may want to check it (`(sec. 7.3)`). A long datasheet (a microcontroller) gets
+   what a board needs (supply, pins by function, clocks, boot, programming) and names the rest under "Not
+   covered". Then `sourcecraft digest check`.
+4. **The facts**, distilled from the digest, written to `facts/<Maker>/<NUMBER>.json` (`sourcecraft facts show` of another part shows the
    form; `docs/facts.md` of the SourceCraft repository has every field):
    - `package`: its name as the datasheet calls it, pins, pitch, body, for this very number.
    - `footprints`: the footprint of KiCad's libraries that fits (`pcbcraft schematic symbols WORDS` lists
@@ -53,7 +83,7 @@ board will consider it too. Tell the user in a line or two what you are doing, n
    - `symbols`: the symbol of KiCad's libraries that fits: `pcbcraft schematic symbols stm32f072 48`. It fits
      when its pins have the same numbers and names as the datasheet's pin table **for this package**. A symbol
      of a pin-compatible part of another maker fits too; say so in the description. None fits: leave the field
-     out and see step 4.
+     out and see step 5.
    - `design`: what a designer must know to put the part on a board, at most 16 short lines of your own: the
      supply range, pins that need something (a pull-up, a level, never left open), the parts it needs around it
      with their values, limits that bite (a maximum input voltage close to the rail, a minimum load). Think of
@@ -61,10 +91,10 @@ board will consider it too. Tell the user in a line or two what you are doing, n
    - `marking`, `lifecycle` when the datasheet or the maker's page gives them.
    - `read`: for each reading the facts it gave, the document's address, where in it, the date.
    Nothing guessed: a field left out is better than a wrong one. Then `sourcecraft facts check`.
-4. **A symbol or footprint of the organisation's own**, when KiCad's libraries have none that fits or the
+5. **A symbol or footprint of the organisation's own**, when KiCad's libraries have none that fits or the
    organisation draws its own: `sourcecraft cad PART --symbol MyLib:TPS62840 --footprint MyLib:SON-8`. It is kept
    in the catalogue, not in the public facts. Drawing a new symbol is work of its own: ask before starting it.
-5. `sourcecraft lookup NUMBER` again: it now says `nothing missing`, or what you chose to leave (say why to the
+6. `sourcecraft lookup NUMBER` again: it now says `nothing missing`, or what you chose to leave (say why to the
    user: no symbol in KiCad's libraries, no marking in the datasheet).
 
 A candidate that was not chosen stays in the catalogue with its note (`considered for …, not chosen: quiescent
@@ -80,6 +110,9 @@ matter (a shunt, a crystal's load capacitors, an inductor of a converter).
 ## 4. Keeping it for everyone
 
 - The catalogue commits by itself (it is a git repository of the organisation).
+- The digests are the user's own notes. When their folder is a git repository, commit the new or changed digest
+  there (`git -C "$(dirname "$(sourcecraft digest NUMBER --path)")" add -A && git … commit`). They are not sent
+  to the public facts.
 - The facts folder is part of a git repository (the SourceCraft repository or the user's copy of it): commit a
   new or changed fact file there with a message that names the part. Sending it on (a push, a pull request to
   the public facts) publishes it: ask the user once, and do it only when they say so.
@@ -89,5 +122,5 @@ matter (a shunt, a crystal's load capacitors, an inductor of a converter).
 ## Never
 
 - Copy text, tables or figures of a datasheet anywhere, or save the datasheet into a repository.
-- Write a fact you did not read in the maker's own document.
+- Write a fact or a line of a digest you did not read in the maker's own document.
 - Mark a part preferred, or call another part an alternate, without the user saying so.

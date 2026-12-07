@@ -49,6 +49,11 @@ anything else written as `-` (`Texas Instruments` → `Texas-Instruments`).
 the marking paired, symbols and footprints named `LIBRARY:NAME`, the design lines short, the lifecycle word known,
 each reading with its address and date.
 
+A **digest** is not a public fact either: the datasheet read once and written down at length, one Markdown file per
+part (`<home>/digests/<Maker>/<NUMBER>.md`, `sourcecraft digest NUMBER`), so that the PDF is not taken apart again for
+every board. It is the reader's own notes and stays with the user; the facts are what was distilled from it for
+everyone.
+
 `sourcecraft lookup NUMBER` answers with the facts and the organisation's catalogue together, the line that puts the
 part on a schematic, and what is still missing. An organisation's own symbol or footprint (a library of its own) is
 not a public fact: it is kept in the catalogue (`sourcecraft cad`).

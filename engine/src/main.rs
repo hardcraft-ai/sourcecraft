@@ -57,6 +57,12 @@ A part looked up once (before a symbol, a footprint or a datasheet is searched f
                                                sellers and codes, the shelf, the datasheet's address, package,
                                                symbol and footprint, what a designer must know, the line that
                                                puts it on a schematic, and what is still missing (exit 1)
+  sourcecraft digest NUMBER                    the part's datasheet as it was read once and written down
+                                               (Markdown, in the reader's own words): read this before the
+                                               datasheet itself. Exit 1 when nobody has written one yet
+  sourcecraft digest NUMBER --path [--maker M] where its file is, or is to be written
+                                               (<home>/digests/<Maker>/<NUMBER>.md, SOURCECRAFT_DIGESTS to move)
+  sourcecraft digest check                     check every digest: its title, the datasheet's address, the date
   sourcecraft cad PART [--symbol LIB:NAME] [--footprint LIB:NAME] [--model NAME]
                                                the organisation's own symbol, footprint and 3D model of a
                                                part, where KiCad's libraries have none; an empty value
@@ -133,6 +139,7 @@ fn main() {
         "facts" => facts_cmd(&argv[1..]),
         "lookup" => lookup_cmd(&argv[1..]),
         "cad" => cad_cmd(&argv[1..]),
+        "digest" => digest_cmd(&argv[1..]),
         "serve" | "web" => web_cmd(cmd, &argv[1..]),
         "product" | "products" => product_cmd(cmd, &argv[1..]),
         "watch" => watch_cmd(&argv[1..]),
@@ -431,7 +438,7 @@ fn lookup_cmd(argv: &[String]) -> Result<bool, String> {
         Err(e) if a.get("org").is_some() => return Err(e),
         Err(e) => (None, e),
     };
-    let j = sourcecraft::lookup::lookup(cat.as_ref(), &dir, word);
+    let j = sourcecraft::lookup::lookup(cat.as_ref(), &dir, &sourcecraft::digest::dir(), word);
     let complete = j.get("missing").map(|m| m.as_arr().is_empty()).unwrap_or(false);
     if a.has("json") {
         println!("{}", j.pretty());
@@ -478,6 +485,9 @@ fn lookup_cmd(argv: &[String]) -> Result<bool, String> {
             println!("  {f:<10} {}", text(&j, f));
         }
     }
+    if let Some(d) = j.get("digest") {
+        println!("  digest     {} ({} lines, read {}): sourcecraft digest {}", text(d, "file"), num(d, "lines"), text(d, "read"), text(&j, "number"));
+    }
     if !text(&j, "use").is_empty() {
         println!("  use        {}", text(&j, "use"));
     }
@@ -488,6 +498,57 @@ fn lookup_cmd(argv: &[String]) -> Result<bool, String> {
         println!("  nothing missing: no need to look this part up again");
     }
     Ok(complete)
+}
+
+/// `sourcecraft digest NUMBER`: the datasheet of a part as it was read once and written down.
+/// `--path` says where its file is, or is to be written; `check` checks every digest.
+fn digest_cmd(argv: &[String]) -> Result<bool, String> {
+    use sourcecraft::digest;
+    let a = Args::parse(argv, &["path"])?;
+    let dir = a.get("digests").map(std::path::PathBuf::from).unwrap_or_else(digest::dir);
+    let word = a.pos.first().ok_or("sourcecraft digest NUMBER [--path [--maker M]] | sourcecraft digest check")?;
+    if word == "check" {
+        let all = digest::all(&dir);
+        let mut bad = 0;
+        for f in &all {
+            let why = digest::check(f, &std::fs::read_to_string(f).unwrap_or_default());
+            if !why.is_empty() {
+                bad += 1;
+                println!("{}", f.display());
+                for w in why {
+                    println!("  {w}");
+                }
+            }
+        }
+        println!("digests    {} parts in {}, {}", all.len(), dir.display(), if bad == 0 { "all good".to_string() } else { format!("{bad} with faults") });
+        return Ok(bad == 0);
+    }
+    let found = digest::find(&dir, word);
+    if a.has("path") {
+        // Where it is, or where to write it: the maker's folder is made ready.
+        let f = match found {
+            Some(f) => f,
+            None => {
+                let known = facts::find(&facts::dir(), word).map(|f| (text(&f, "maker"), text(&f, "mpn"))).or_else(|| Catalog::open(a.get("org")).ok().and_then(|c| c.find(word)).map(|p| (text(&p, "maker"), text(&p, "mpn"))));
+                let maker = a.get("maker").map(String::from).or_else(|| known.as_ref().map(|k| k.0.clone())).filter(|m| !m.is_empty()).ok_or_else(|| format!("whose part is {word}? --maker NAME (neither the facts nor the catalogue say)"))?;
+                let f = digest::path(&dir, &maker, &known.map(|k| k.1).filter(|m| !m.is_empty()).unwrap_or_else(|| word.to_string()));
+                std::fs::create_dir_all(f.parent().unwrap_or(&dir)).map_err(|e| format!("{}: {e}", f.display()))?;
+                f
+            }
+        };
+        println!("{}", f.display());
+        return Ok(true);
+    }
+    match found {
+        Some(f) => {
+            print!("{}", std::fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?);
+            Ok(true)
+        }
+        None => {
+            eprintln!("sourcecraft: nobody has written down the datasheet of {word} yet; sourcecraft digest {word} --path says where to write it");
+            Ok(false)
+        }
+    }
 }
 
 /// `sourcecraft cad PART [--symbol LIB:NAME] [--footprint LIB:NAME] [--model NAME]`: the

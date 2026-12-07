@@ -83,6 +83,7 @@ with the alternates you find; a part's lifecycle from a seller is a reason to lo
 sourcecraft lookup STM32F072C8T6               # catalogue and facts in one answer, and what is missing
 sourcecraft facts show STM32F072C8T6           # package, marking, footprints, symbols, where each was read
 sourcecraft facts check                         # every fact file
+sourcecraft digest STM32F072C8T6               # its datasheet, read once and written down (read this first)
 sourcecraft cad PART --symbol MyLib:NAME --footprint MyLib:NAME   # the organisation's own, not a public fact
 ```
 
