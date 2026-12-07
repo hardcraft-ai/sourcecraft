@@ -12,8 +12,10 @@ const USAGE: &str = "sourcecraft: component watch, an organisation's parts catal
 The catalogue (one per organisation, a git repository in ~/SourceCraft/<org>, SOURCECRAFT_HOME to move it)
   sourcecraft init ORG                         a new catalogue
   sourcecraft orgs                             the catalogues there are
-  sourcecraft add LINK|NUMBER [--mpn N --maker M --note T --datasheet URL]
-                                               a part from a seller's link or a number; the sellers are asked
+  sourcecraft add LINK|NUMBER [--mpn N --maker M --note T --datasheet URL] [--candidate]
+                                               a part from a seller's link or a number; the sellers are asked.
+                                               A part added is one the organisation wishes to use (preferred);
+                                               --candidate adds one that is only being considered
   sourcecraft list [WORD] [--qty N] [--json]   parts, the cheapest offer in stock for N, own stock
   sourcecraft show PART [--history] [--json]   one part: links, offers and price breaks, lots on the shelf
   sourcecraft refresh [PART..]                 ask every seller again; changes go to the part's history
@@ -127,6 +129,8 @@ fn main() {
     }));
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let cmd = argv.first().map(|s| s.as_str()).unwrap_or("help");
+    // Help asked for after a command is the same help: one page says it all.
+    let cmd = if argv.iter().skip(1).any(|w| w == "--help" || w == "-h") { "help" } else { cmd };
     let r = match cmd {
         "help" | "-h" | "--help" => {
             print!("{USAGE}");
@@ -578,7 +582,7 @@ fn cad_cmd(argv: &[String]) -> Result<bool, String> {
 }
 
 fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
-    let a = Args::parse(argv, &["json", "history", "empty", "all"])?;
+    let a = Args::parse(argv, &["json", "history", "empty", "all", "candidate"])?;
     let words: Vec<String> = a.pos.clone();
     let json = a.has("json");
     let money = |v: f64, cur: &str| if v >= 1.0 { format!("{v:.2} {cur}") } else { format!("{v:.4} {cur}") };
@@ -602,6 +606,13 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
             let cat = Catalog::open(a.get("org"))?;
             let input = words.first().ok_or("sourcecraft add LINK|NUMBER")?;
             let mut r = catalog::add(&cat, input, a.get("mpn"), a.get("maker"), a.get("note"))?;
+            // A part only considered is not yet one the organisation wishes to use: preferring it
+            // is said separately (sourcecraft prefer). A part known before keeps what it was.
+            if a.has("candidate") && !r.existing {
+                r.part.set("preferred", false.into());
+                cat.save(&r.part)?;
+                cat.commit(&format!("Candidate {}", text(&r.part, "id")))?;
+            }
             // The maker's own datasheet, when no seller gave its address or gave another's.
             if let Some(d) = a.get("datasheet") {
                 if !d.starts_with("http") {

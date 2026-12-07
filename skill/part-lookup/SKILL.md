@@ -28,7 +28,8 @@ sourcecraft list buck                      # no number yet: what the catalogue h
 `lookup` answers with everything known and ends with what is missing. When it says `nothing missing`, do not
 search anywhere: its `use` line puts the part on the schematic (`pcbcraft schematic add FILE SYMBOL --footprint …
 --field MPN=… --field LCSC=… --field Datasheet=…`), and its `design` lines say what the part needs around it.
-Exit code 1 means something is missing; `--json` gives the same as data.
+Exit code 1 from `lookup` means something is missing, not that the command failed; `--json` gives the same as
+data.
 
 A question about the part itself (which pin does what, what a mode needs, a register, a limit) is answered from
 the digest: `sourcecraft digest NUMBER`. Open the datasheet only for what the digest lists as not covered, and
@@ -43,13 +44,21 @@ board will consider it too. Tell the user in a line or two what you are doing, n
 
 1. **The number to order.** The exact orderable number with its package and packing suffix, not the family
    name. The maker's page or the datasheet's ordering table gives it; when a page lists several, pick with the
-   user. Then `sourcecraft add NUMBER --note "considered for <what kind of use>: <why>"`: the sellers are asked
-   and their codes kept (the JLCPCB code is what an assembled board is ordered by). A link to a seller's page
-   works as well (`sourcecraft add URL`).
+   user. Then `sourcecraft add NUMBER --candidate --maker "NAME" --note "considered for <what kind of use>:
+   <why>"`: the sellers are asked and their codes kept (the JLCPCB code is what an assembled board is ordered
+   by). A link to a seller's page works as well (`sourcecraft add URL --candidate`). `--candidate` matters: a
+   part added without it is marked as one the organisation prefers, and that is the user's word, not yours.
 2. **The datasheet.** `lookup` shows the address a seller gave. Check that it is the maker's own document for
    this number, not a seller's copy or a family brochure; when none or a wrong one came,
-   `sourcecraft add NUMBER --datasheet URL`. Read it where it is. Do not save it into any repository: the
-   address is what is kept.
+   `sourcecraft add NUMBER --datasheet URL`. Read the document itself, with whatever your tools read a PDF
+   with: a web fetch that hands back a saved PDF file is read with your file reader, some pages at a time (the
+   ordering table, the pin table, the ratings and characteristics, the application section, the package
+   drawing). What a search engine shows of it, or a seller's summary, is not the datasheet: nothing is written
+   from those. When the document cannot be read at all, stop here and say so: the part stays in the catalogue
+   with its address, and `lookup` goes on saying what is missing. Do not save the datasheet into any
+   repository: the address is what is kept. When the maker's own file cannot be read but a copy of the same
+   document can (the same document number and revision), read the copy, keep the maker's address as the
+   datasheet, and say on the digest's `Read:` line which copy it was.
 3. **The digest**: read the datasheet once, all of it that a designer or a firmware writer will need, and write
    it down. `sourcecraft digest NUMBER --path` says where (`--maker NAME` when nobody knows the maker yet). The
    first three lines are fixed, the sections are these, leaving out what the part does not have:
@@ -74,15 +83,20 @@ board will consider it too. Tell the user in a line or two what you are doing, n
    value came from where a reader may want to check it (`(sec. 7.3)`). A long datasheet (a microcontroller) gets
    what a board needs (supply, pins by function, clocks, boot, programming) and names the rest under "Not
    covered". Then `sourcecraft digest check`.
-4. **The facts**, distilled from the digest, written to `facts/<Maker>/<NUMBER>.json` (`sourcecraft facts show` of another part shows the
-   form; `docs/facts.md` of the SourceCraft repository has every field):
+4. **The facts**, distilled from the digest, written to the file `lookup` names (`facts/<Maker>/<NUMBER>.json`;
+   a maker has one folder whatever a seller calls it, and `lookup` picks the one that is there).
+   `sourcecraft facts show STM32F072C8T6 --json` shows the form; `docs/facts.md` of the SourceCraft repository
+   has every field:
    - `package`: its name as the datasheet calls it, pins, pitch, body, for this very number.
    - `footprints`: the footprint of KiCad's libraries that fits (`pcbcraft schematic symbols WORDS` lists
      symbols with their footprints; KiCad's footprint libraries are named by the package). Compare pitch, body
      and pad count with the datasheet's drawing, not the name alone.
    - `symbols`: the symbol of KiCad's libraries that fits: `pcbcraft schematic symbols stm32f072 48`. It fits
-     when its pins have the same numbers and names as the datasheet's pin table **for this package**. A symbol
-     of a pin-compatible part of another maker fits too; say so in the description. None fits: leave the field
+     when its pins have the same numbers and names as the datasheet's pin table **for this package**. To see
+     a symbol's pins, put it on a schematic of its own and list it: `pcbcraft schematic new /tmp/s.kicad_sch`,
+     `pcbcraft schematic add /tmp/s.kicad_sch LIB:NAME`, `pcbcraft schematic /tmp/s.kicad_sch --no-kicad`. The
+     symbol's own description is not a source: where it and the datasheet differ, the datasheet is right. A
+     symbol of a pin-compatible part of another maker fits too; say so in the description. None fits: leave the field
      out and see step 5.
    - `design`: what a designer must know to put the part on a board, at most 16 short lines of your own: the
      supply range, pins that need something (a pull-up, a level, never left open), the parts it needs around it

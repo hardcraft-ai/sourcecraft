@@ -41,6 +41,27 @@ pub fn slug(s: &str) -> String {
     s.trim().chars().map(|c| if c.is_ascii_alphanumeric() || "-._".contains(c) { c } else { '-' }).collect()
 }
 
+/// The folder of a maker: the one that is there already for it, whatever a seller calls the
+/// maker (`Diodes` for "Diodes Incorporated", `Texas-Instruments` for "Texas Instruments Inc."),
+/// else the maker's name as a file name. Looked for in each of `dirs` in turn.
+pub fn maker_folder(dirs: &[&Path], maker: &str) -> String {
+    let want = slug(maker);
+    let low = want.to_lowercase();
+    for d in dirs {
+        let mut names: Vec<String> = std::fs::read_dir(d).map(|r| r.filter_map(|e| e.ok()).filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().to_string()).collect()).unwrap_or_default();
+        names.sort();
+        // The same name, or one that is the other's first words.
+        let same = |n: &String| {
+            let n = n.to_lowercase();
+            n == low || low.strip_prefix(&n).is_some_and(|r| r.starts_with('-')) || n.strip_prefix(&low).is_some_and(|r| r.starts_with('-'))
+        };
+        if let Some(n) = names.into_iter().find(same) {
+            return n;
+        }
+    }
+    want
+}
+
 /// Every fact file under a directory, with what was read from it.
 pub fn load(dir: &Path) -> Vec<(PathBuf, Result<Json, String>)> {
     let mut out = Vec::new();
@@ -175,5 +196,10 @@ mod tests {
             assert!(why.contains(w), "{w} in {why}");
         }
         assert_eq!(slug("Texas Instruments"), "Texas-Instruments");
+        let d = std::env::temp_dir().join(format!("sourcecraft-makers-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("Diodes")).unwrap();
+        assert_eq!(maker_folder(&[&d], "Diodes Incorporated"), "Diodes");
+        assert_eq!(maker_folder(&[&d], "DiodesZetex"), "DiodesZetex");
+        assert_eq!(maker_folder(&[&d], "Nexperia"), "Nexperia");
     }
 }
