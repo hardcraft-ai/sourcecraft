@@ -511,6 +511,10 @@ pub fn add(cat: &Catalog, input: &str, mpn: Option<&str>, maker: Option<&str>, n
     if let Some(seller) = &link.seller {
         match offer(seller, link.code.as_deref(), mpn.as_deref(), known(&mpn).as_deref(), false) {
             Ok(Some(o)) => {
+                // A code and a maker's number given together must be of the same part.
+                if let Some(m) = mpn.as_ref().filter(|m| link.code.is_some() && !o.mpn.is_empty() && plain(m) != plain(&o.mpn)) {
+                    return Err(format!("{} is {} at {seller}, not {m}: nothing added", o.code, o.mpn));
+                }
                 said.push((seller.clone(), format!("{} {} in stock", o.code, o.stock)));
                 if mpn.is_none() && !o.mpn.is_empty() {
                     mpn = Some(o.mpn.clone());
@@ -628,6 +632,42 @@ pub fn add(cat: &Catalog, input: &str, mpn: Option<&str>, maker: Option<&str>, n
     cat.save(&part)?;
     cat.commit(&format!("{} {}: {}", if existing.is_some() { "Sources for" } else { "Add" }, id, mpn))?;
     Ok(Added { part, existing: existing.is_some(), said })
+}
+
+/// Take a seller's offer away from a part: a code that was never this part's (a wrong field on a
+/// board, a slip of the hand). The link that led to it goes with it; the lines of the part's
+/// history stay as they were written. The part as it is after.
+pub fn remove_offer(cat: &Catalog, word: &str, seller: &str, code: &str) -> Result<Json, String> {
+    let mut p = cat.find(word).ok_or_else(|| format!("no part {word} in {}", cat.org))?;
+    let sources: Vec<Json> = p.get("sources").map(|l| l.as_arr().to_vec()).unwrap_or_default();
+    let is = |s: &Json| text(s, "seller").eq_ignore_ascii_case(seller) && text(s, "code").eq_ignore_ascii_case(code);
+    let gone: Vec<&Json> = sources.iter().filter(|s| is(s)).collect();
+    if gone.is_empty() {
+        let there: Vec<String> = sources.iter().map(|s| format!("{} {}", text(s, "seller"), text(s, "code"))).collect();
+        return Err(format!("{} has no offer {seller} {code}{}", text(&p, "id"), if there.is_empty() { String::new() } else { format!(": it has {}", there.join(", ")) }));
+    }
+    let urls: Vec<String> = gone.iter().map(|s| text(s, "url")).filter(|u| !u.is_empty()).collect();
+    let links: Vec<Json> = p.get("links").map(|l| l.as_arr().to_vec()).unwrap_or_default().into_iter().filter(|l| !urls.iter().any(|u| l.as_str() == Some(u.as_str()))).collect();
+    p.set("sources", Json::Arr(sources.iter().filter(|s| !is(s)).cloned().collect()));
+    p.set("links", Json::Arr(links));
+    cat.save(&p)?;
+    cat.commit(&format!("Offer taken away from {}: {seller} {code}", text(&p, "id")))?;
+    Ok(p)
+}
+
+/// A number as letters and digits only: sellers write a maker's number with other spaces and dashes.
+pub fn plain(number: &str) -> String {
+    number.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_uppercase()
+}
+
+/// The maker's number a seller that can be asked has under its code; None for a code it does not
+/// have, or a seller whose offers are not read.
+pub fn number_of(seller: &str, code: &str) -> Result<Option<String>, String> {
+    let seller = if seller == "lcsc" || (seller.is_empty() && c_code(code).is_some()) { "jlcpcb" } else { seller };
+    if !SELLERS.contains(&seller) {
+        return Err("not a seller that can be asked".into());
+    }
+    Ok(offer(seller, Some(code), None, None, false)?.map(|o| o.mpn))
 }
 
 fn history_line(o: &Offer) -> Json {

@@ -60,6 +60,13 @@ revision in the catalogue, so where each part is used is known without bookkeepi
 
 ## Watching
 
+A seller's code is kept on a part only when the seller has the part's maker's number (or one of its alternates')
+under it. A bill of materials taken in (`sourcecraft product bom`) checks each line that carries both: a code that
+is another part's in the catalogue or at the seller, or that the seller does not have, is listed as not taken and
+left out, so a field left on a board from an earlier part does not put that part's price and stock on this one.
+`sourcecraft add CODE --mpn NUMBER` refuses the same. An offer on a wrong part is taken away with `sourcecraft offer
+PART SELLER CODE --remove`.
+
 A scheduled refresh asks the sellers for stock, price and lifecycle (NRND, obsolete, last-time-buy date). It asks
 the sellers a part has an offer from; `sourcecraft refresh PART.. --all-sellers` asks the others too, by the maker's
 number. A number several makers use (an original and its copies) is told apart by the part's maker: DigiKey's

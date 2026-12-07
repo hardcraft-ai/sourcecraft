@@ -31,6 +31,12 @@ several, and add it with the link: `sourcecraft add URL --mpn NUMBER --maker NAM
 The same part added again gets the new link and offers; it does not become a second part, and it stays
 preferred or not as it was.
 
+A seller's code is kept on a part only when the seller has that part's maker's number under it: `add CODE --mpn
+NUMBER` refuses a code that is another part's, and so does a bill of materials taken in (below). An offer that
+got onto a wrong part all the same is taken away with `sourcecraft offer PART SELLER CODE --remove` (say which
+and why to the user; nothing else of the part changes), and `sourcecraft refresh PART --all-sellers` then finds
+the part's own code.
+
 Some numbers are used by several makers (the original and copies of it). A seller that has more than one then
 answers `several makers have a part of this number (…)`: add it again with the maker named as the seller writes
 it, `sourcecraft add NUMBER --maker "NAME"`. Which maker's part is meant is the user's word when it is not plain
@@ -87,6 +93,10 @@ sourcecraft product state sensor-node pilot     # poc, dev, pilot, prod, obsolet
 sourcecraft products
 sourcecraft watch                               # parts at risk, the worst first
 ```
+
+`product bom` ties each line to a part by its maker's number. A line's seller code is checked first: lines
+listed as `not taken` carry a code that is another part's (a field left on the board from the part that was
+there before). The board's field is what is wrong then: correct it there, and the catalogue stays clean.
 
 `--build` is boards a year; the watch measures the sellers' stock against a year of building. A product's state is
 the user's decision: never change it unasked. poc lasts until the board exists and its firmware can be worked on;

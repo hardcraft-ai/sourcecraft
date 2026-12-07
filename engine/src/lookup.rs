@@ -17,6 +17,16 @@ fn first(j: Option<&Json>, list: &str) -> String {
     j.and_then(|j| j.get(list)).and_then(|l| l.as_arr().first()).and_then(|v| v.as_str()).unwrap_or("").to_string()
 }
 
+/// A word of a command line as a shell takes it: as it is when plain, in single quotes when it
+/// has a character a shell reads (the ? and & of an address, a space, a bracket).
+fn word_of(s: &str) -> String {
+    if !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c)) {
+        s.to_string()
+    } else {
+        format!("'{}'", s.replace('\'', "'\\''"))
+    }
+}
+
 /// What is known of the part `word` stands for: an id, a maker's number or a seller's code of the
 /// catalogue, or a maker's number the facts know. `cat` is the catalogue looked in, when there is
 /// one to look in.
@@ -109,16 +119,16 @@ pub fn lookup(cat: Option<&Catalog>, facts_dir: &Path, digests: &Path, word: &st
     }
     // The part as a schematic takes it, when a symbol is known: nothing more to look for.
     if !symbol.is_empty() {
-        let mut line = format!("pcbcraft schematic add FILE {symbol}");
+        let mut line = format!("pcbcraft schematic add FILE {}", word_of(&symbol));
         if !footprint.is_empty() {
-            line += &format!(" --footprint {footprint}");
+            line += &format!(" --footprint {}", word_of(&footprint));
         }
-        line += &format!(" --field MPN={mpn}");
+        line += &format!(" --field {}", word_of(&format!("MPN={mpn}")));
         if !lcsc.is_empty() {
-            line += &format!(" --field LCSC={lcsc}");
+            line += &format!(" --field {}", word_of(&format!("LCSC={lcsc}")));
         }
         if !datasheet.is_empty() {
-            line += &format!(" --field Datasheet={datasheet}");
+            line += &format!(" --field {}", word_of(&format!("Datasheet={datasheet}")));
         }
         j.set("use", line.into());
     }
@@ -208,6 +218,7 @@ mod tests {
         cat.save(&p).unwrap();
         let j = lookup(Some(&cat), &d.join("facts"), &digests, "RES10K");
         assert!(j.get("missing").unwrap().as_arr().is_empty() && text(&j, "use").starts_with("pcbcraft schematic add FILE Device:R --footprint Resistor_SMD:R_0402_1005Metric --field MPN=RES10K --field LCSC=C1"), "{}", j.pretty());
+        assert_eq!(word_of("Datasheet=https://acme.example/doc?id=1&rev=B"), "'Datasheet=https://acme.example/doc?id=1&rev=B'");
         // A part nobody looked up: everything is missing, and nothing is made up.
         let j = lookup(None, &d.join("facts"), &digests, "NOPE1");
         let missing: Vec<String> = j.get("missing").unwrap().as_arr().iter().map(|m| m.as_str().unwrap().to_string()).collect();

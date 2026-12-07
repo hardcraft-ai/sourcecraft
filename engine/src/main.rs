@@ -26,6 +26,8 @@ or the tables of a database, see below)
   sourcecraft refresh [PART..] [--all-sellers] ask every seller again; changes go to the part's history.
                                                --all-sellers asks also those a part has no offer from yet,
                                                by the maker's number: a part known from one gets the other's code
+  sourcecraft offer PART SELLER CODE --remove  take a seller's offer away from a part: a code that was never
+                                               this part's
   sourcecraft stock [WORD] [--empty]           lots on the shelf
   sourcecraft stock PART --add N [--place P --price X --seller S --order O]
   sourcecraft stock PART --take N              used, oldest lot first
@@ -47,7 +49,9 @@ Products (the boards made, each in a state: poc, dev, pilot, prod, obsolete)
   sourcecraft product state ID poc|dev|pilot|prod|obsolete
   sourcecraft product set ID [--name N] [--build N]
   sourcecraft product bom ID FILE.json [--rev R]
-                                               the bill of materials from pcbcraft bom --json; new parts are added
+                                               the bill of materials from pcbcraft bom --json; new parts are added.
+                                               A line's seller code is kept only when the seller has the line's
+                                               maker's number under it; others are listed as not taken
   sourcecraft product show ID [--json]
   sourcecraft watch [--json] [--keep]          parts at risk, the worst first; --keep stores the watch in the
                                                catalogue and says what is new since the last time
@@ -320,8 +324,15 @@ fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
         }
         "bom" => {
             let (id, f) = (arg(1, "ID FILE.json")?, arg(2, "ID FILE.json")?);
-            let r = products::take_bom(&cat, id, Path::new(f), a.get("rev"))?;
+            let r = products::take_bom(&cat, id, Path::new(f), a.get("rev"), catalog::number_of)?;
             println!("bom        {id}: {} lines, {} parts new to {}{}", r.lines, r.new_parts, cat.org, if r.without_number > 0 { format!(", {} without a number to buy by", r.without_number) } else { String::new() });
+            for w in &r.refused {
+                println!("  not taken  {w}");
+            }
+            if !r.refused.is_empty() {
+                println!("           a seller's code that is not the line's part is left out: correct the field on the board, or");
+                println!("           sourcecraft refresh PART --all-sellers to find the part's own code");
+            }
             if r.new_parts > 0 {
                 println!("           sourcecraft refresh asks the sellers about the new parts");
             }
@@ -775,7 +786,7 @@ fn cad_cmd(argv: &[String]) -> Result<bool, String> {
 }
 
 fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
-    let a = Args::parse(argv, &["json", "history", "empty", "all", "candidate", "generic", "all-sellers", "no"])?;
+    let a = Args::parse(argv, &["json", "history", "empty", "all", "candidate", "generic", "all-sellers", "no", "remove"])?;
     let words: Vec<String> = a.pos.clone();
     let json = a.has("json");
     let money = |v: f64, cur: &str| if v >= 1.0 { format!("{v:.2} {cur}") } else { format!("{v:.4} {cur}") };
@@ -832,6 +843,17 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
             for (s, w) in &r.said {
                 println!("  {s:<9} {w}");
             }
+            Ok(true)
+        }
+        "offer" => {
+            let cat = Catalog::open(a.get("org"))?;
+            let (Some(w), Some(seller), Some(code), true) = (words.first(), words.get(1), words.get(2), a.has("remove")) else {
+                return Err("sourcecraft offer PART SELLER CODE --remove".into());
+            };
+            let p = catalog::remove_offer(&cat, w, &seller.to_lowercase(), code)?;
+            println!("removed    {} {}: {seller} {code} is not its offer any more", text(&p, "id"), text(&p, "mpn"));
+            let left: Vec<String> = p.get("sources").map(|l| l.as_arr()).unwrap_or(&[]).iter().map(|s| format!("{} {}", text(s, "seller"), text(s, "code"))).collect();
+            println!("           {}", if left.is_empty() { "no offer left: sourcecraft refresh PART --all-sellers asks the sellers by the maker's number".to_string() } else { format!("left: {}", left.join(", ")) });
             Ok(true)
         }
         "generic" => {
@@ -906,7 +928,8 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
             let facts: Vec<Json> = facts::load(&facts::dir()).into_iter().filter_map(|(_, j)| j.ok()).collect();
             let gaps = sourcecraft::preferred::gaps(&p, &facts);
             let wished = sourcecraft::preferred::wished(&p);
-            println!("{id}  {}  {}{}", text(&p, "mpn"), text(&p, "maker"), if wished && gaps.is_empty() { "  (preferred)" } else if wished { "  (preferred, something missing)" } else { "" });
+            let generic = if p.get("generic").and_then(|v| v.as_bool()) == Some(true) { ", generic" } else { "" };
+            println!("{id}  {}  {}  ({}{generic})", text(&p, "mpn"), text(&p, "maker"), if wished && gaps.is_empty() { "preferred" } else if wished { "preferred, something missing" } else { "candidate: not preferred" });
             for k in ["description", "package", "category", "lifecycle", "datasheet", "note"] {
                 if !text(&p, k).is_empty() {
                     println!("  {k:<11} {}", text(&p, k));

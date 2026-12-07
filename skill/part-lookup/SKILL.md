@@ -26,6 +26,8 @@ sourcecraft lookup TPS62840DLCR            # --org NAME when there are several c
 sourcecraft list buck                      # no number yet: what the catalogue has of the kind, ★ preferred first
 ```
 
+`sourcecraft show PART` says in its first line whether the part is preferred or a candidate.
+
 `lookup` answers with everything known and ends with what is missing. When it says `nothing missing`, do not
 search anywhere: its `use` line puts the part on the schematic (`pcbcraft schematic add FILE SYMBOL --footprint …
 --field MPN=… --field LCSC=… --field Datasheet=…`), and its `design` lines say what the part needs around it.
@@ -126,7 +128,12 @@ board will consider it too. Tell the user in a line or two what you are doing, n
    - `package`: its name as the datasheet calls it, pins, pitch, body, for this very number.
    - `footprints`: the footprint of KiCad's libraries that fits (`pcbcraft schematic symbols WORDS` lists
      symbols with their footprints; KiCad's footprint libraries are named by the package). Compare pitch, body
-     and pad count with the datasheet's drawing, not the name alone.
+     and pad count with the datasheet's drawing, not the name alone. A footprint that has the package's
+     pitch, body and pads but differs from the land pattern the datasheet recommends (a centre pad with copper
+     and paste where the maker draws none, pads of another length) is neither taken nor left out in silence:
+     whether the difference matters is the user's decision. Tell the user what differs, and write it as a
+     `design` line in your own words, so that the next board knows. When the user takes KiCad's footprint, it
+     goes in `footprints`; when not, the organisation's own goes in with step 5.
    - `symbols`: the symbol of KiCad's libraries that fits: `pcbcraft schematic symbols stm32f072 48`. It fits
      when its pins have the same numbers and names as the datasheet's pin table **for this package**. To see
      a symbol's pins, put it on a schematic of its own, in a folder of its own, and list it: `pcbcraft

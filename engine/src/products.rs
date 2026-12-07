@@ -118,13 +118,46 @@ pub struct BomTaken {
     pub lines: usize,
     pub new_parts: usize,
     pub without_number: usize,
+    /// Sellers' codes of lines that were not taken, each with why: the code is another part's.
+    pub refused: Vec<String>,
+}
+
+/// Why a seller's code a line carries is not kept for the part of the line's maker's number; None
+/// when it is that part's (known so already, or the seller has the number, or one of the part's
+/// alternates, under the code) or comes from a seller that is only recorded.
+fn code_misfit(parts: &[Json], mpn: &str, code: &str, seller: &str, number_of: &impl Fn(&str, &str) -> Result<Option<String>, String>) -> Option<String> {
+    let has = |p: &Json, n: &str| catalog::numbers(p).iter().any(|x| x.eq_ignore_ascii_case(n));
+    let own = parts.iter().find(|p| has(p, mpn));
+    if own.is_some_and(|p| has(p, code)) {
+        return None;
+    }
+    if let Some(other) = parts.iter().find(|p| has(p, code)) {
+        return Some(format!("is {} {} in the catalogue", text(other, "id"), text(other, "mpn")));
+    }
+    // The numbers the code may stand for: the part's own and its alternates'.
+    let fit: Vec<String> = own.map(catalog::numbers).unwrap_or_else(|| vec![mpn.to_string()]).iter().map(|n| catalog::plain(n)).collect();
+    let at = if seller.is_empty() { "the seller" } else { seller };
+    match number_of(seller, code) {
+        Ok(Some(n)) if fit.contains(&catalog::plain(&n)) => None,
+        Ok(Some(n)) => Some(format!("is {n} at {at}")),
+        Ok(None) => Some(format!("is not a code {at} has")),
+        Err(e) if e.starts_with("not a seller") => None,
+        Err(e) => Some(format!("could not be checked ({e})")),
+    }
 }
 
 /// The bill of materials of a revision, from `pcbcraft bom --json` (or the same shape: `lines` with
 /// qty, references, value, footprint, supplier, number, manufacturer_number). Each line is tied to a
 /// catalogue part by the maker's number or the seller's code; a part not in the catalogue yet is
 /// added (not preferred), to be refreshed. A line without any number stays a line, and is a warning.
-pub fn take_bom(cat: &Catalog, id: &str, file: &Path, rev: Option<&str>) -> Result<BomTaken, String> {
+///
+/// A line that carries both a maker's number and a seller's code new to that part is checked
+/// before the code is kept: a field left on a board from the part that was there before would
+/// otherwise put another part's code, price and stock on this one. `number_of` tells the maker's
+/// number a seller has under a code (`catalog::number_of`). A code that is another part's, or that
+/// the seller does not know, is not taken; one that cannot be checked now is not taken either, and
+/// `sourcecraft refresh PART --all-sellers` finds the part's own.
+pub fn take_bom(cat: &Catalog, id: &str, file: &Path, rev: Option<&str>, number_of: impl Fn(&str, &str) -> Result<Option<String>, String>) -> Result<BomTaken, String> {
     let t = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
     let j = Json::parse(&t)?;
     let lines = j.get("lines").map(|l| l.as_arr().to_vec()).ok_or("no lines: a file from pcbcraft bom --json")?;
@@ -138,8 +171,15 @@ pub fn take_bom(cat: &Catalog, id: &str, file: &Path, rev: Option<&str>) -> Resu
     for l in &lines {
         // qty is for one board; for_boards is for the number asked.
         let qty = s(l, "qty").parse::<f64>().unwrap_or(0.0);
-        let (mpn, code) = (s(l, "manufacturer_number"), s(l, "number"));
+        let (mpn, mut code) = (s(l, "manufacturer_number"), s(l, "number"));
         let seller = s(l, "supplier").to_lowercase();
+        if !mpn.is_empty() && !code.is_empty() {
+            let why = code_misfit(&parts, &mpn, &code, &seller, &number_of);
+            if let Some(why) = why {
+                r.refused.push(format!("{} {mpn}: {code} {why}", s(l, "references")));
+                code = String::new();
+            }
+        }
         let mut line = Json::obj(vec![("qty", qty.into()), ("refs", s(l, "references").into()), ("value", s(l, "value").into()), ("footprint", s(l, "footprint").into())]);
         if mpn.is_empty() && code.is_empty() {
             r.without_number += 1;
@@ -328,6 +368,31 @@ pub fn keep_watch(cat: &Catalog, now: &[Warning]) -> Result<(Vec<Warning>, Vec<S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sellers_code_left_from_another_part_is_not_taken_for_the_lines_part() {
+        let part = |id: &str, mpn: &str, code: &str| Json::parse(&format!(r#"{{"id":"{id}","mpn":"{mpn}","alternates":[{{"mpn":"{mpn}-ALT","kind":"drop-in"}}],"sources":[{{"seller":"jlcpcb","code":"{code}"}}]}}"#)).unwrap();
+        let parts = vec![part("P0001", "RES-0402-4K7", "C1"), part("P0002", "RES-0603-4K7", "C2")];
+        // What the seller has under each code.
+        let ask = |seller: &str, code: &str| match (seller, code) {
+            ("mouser", _) => Err("not a seller that can be asked".to_string()),
+            (_, "C3") => Ok(Some("RES 0603-4K7".to_string())),
+            (_, "C4") => Ok(Some("RES-0603-4K7-ALT".to_string())),
+            (_, "C5") => Ok(Some("CAP-0603-100N".to_string())),
+            (_, "C7") => Err("no network".to_string()),
+            _ => Ok(None),
+        };
+        let why = |mpn: &str, code: &str, seller: &str| code_misfit(&parts, mpn, code, seller, &ask);
+        // The part's own code, another code of the same number, a code of its alternate.
+        assert_eq!((why("RES-0603-4K7", "C2", "jlcpcb"), why("RES-0603-4K7", "C3", "jlcpcb"), why("RES-0603-4K7", "C4", "jlcpcb")), (None, None, None));
+        // The code of the part that was on the board before, a code of something else, one nobody has.
+        assert_eq!(why("RES-0603-4K7", "C1", "jlcpcb").as_deref(), Some("is P0001 RES-0402-4K7 in the catalogue"));
+        assert_eq!(why("RES-0603-4K7", "C5", "jlcpcb").as_deref(), Some("is CAP-0603-100N at jlcpcb"));
+        assert_eq!(why("NEW-PART", "C6", "jlcpcb").as_deref(), Some("is not a code jlcpcb has"));
+        assert!(why("NEW-PART", "C7", "jlcpcb").unwrap().starts_with("could not be checked"));
+        // A seller that is only recorded keeps its code.
+        assert_eq!(why("NEW-PART", "123-456", "mouser"), None);
+    }
 
     fn cat_with(parts: &[&str], products: &str, needs: &str) -> Catalog {
         let dir = std::env::temp_dir().join(format!("sourcecraft-products-{}-{}", std::process::id(), parts.len()));
