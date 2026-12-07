@@ -358,12 +358,15 @@ fn cache_days(fresh: bool) -> f64 {
     if fresh { 0.0 } else { 1.0 }
 }
 
-fn jlcpcb(key: &str, want_code: bool, fresh: bool) -> Result<Option<Offer>, String> {
+fn jlcpcb(key: &str, want_code: bool, maker: Option<&str>, fresh: bool) -> Result<Option<Offer>, String> {
     let (j, _) = sellers::jlcpcb_search(key, cache_days(fresh))?;
     let list = j.path(&["data", "componentPageInfo", "list"]).map(|l| l.as_arr()).unwrap_or(&[]);
     let k = key.to_lowercase();
-    let hit = list.iter().find(|c| if want_code { text(c, "componentCode").eq_ignore_ascii_case(key) } else { text(c, "componentModelEn").to_lowercase() == k });
-    let Some(c) = hit else { return Ok(None) };
+    let hits: Vec<&Json> = list.iter().filter(|c| if want_code { text(c, "componentCode").eq_ignore_ascii_case(key) } else { text(c, "componentModelEn").to_lowercase() == k }).collect();
+    // The same number from several makers: the maker's own when it is among them, else the first.
+    let first_word = |name: &str| maker_words(name).into_iter().next();
+    let own = maker.and_then(first_word).and_then(|w| hits.iter().find(|c| first_word(&text(c, "componentBrandEn")).as_ref() == Some(&w)));
+    let Some(c) = own.or(hits.first()).copied() else { return Ok(None) };
     let mut breaks: Vec<(f64, f64)> = c.get("componentPrices").map(|p| p.as_arr()).unwrap_or(&[]).iter().filter_map(|p| Some((p.get("startNumber")?.as_f64()?, p.get("productPrice")?.as_f64()?))).collect();
     breaks.sort_by(|a, b| a.0.total_cmp(&b.0));
     let suffix = text(c, "urlSuffix");
@@ -388,11 +391,48 @@ fn jlcpcb(key: &str, want_code: bool, fresh: bool) -> Result<Option<Offer>, Stri
     }))
 }
 
-fn digikey(key: &str, fresh: bool) -> Result<Option<Offer>, String> {
+/// A maker's name as its letters and digits, word by word: `YAGEO`, `Yageo` and `Yageo America`
+/// begin with the same word.
+fn maker_words(name: &str) -> Vec<String> {
+    name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(|w| w.to_lowercase()).collect()
+}
+
+/// The one of several makers' products of the same number that is `maker`'s: the name the same
+/// word for word, else the only one whose name begins with the same word.
+fn of_maker<'a>(products: &'a [Json], maker: &str) -> Option<&'a Json> {
+    let want = maker_words(maker);
+    let name = |p: &Json| maker_words(p.path(&["Manufacturer", "Name"]).and_then(|n| n.as_str()).unwrap_or(""));
+    if want.is_empty() {
+        return None;
+    }
+    let same: Vec<&Json> = products.iter().filter(|p| name(p) == want).collect();
+    let alike: Vec<&Json> = products.iter().filter(|p| name(p).first() == want.first()).collect();
+    match (same.len(), alike.len()) {
+        (1, _) => Some(same[0]),
+        (0, 1) => Some(alike[0]),
+        _ => None,
+    }
+}
+
+/// What a seller says when several makers have a part of the number and none was named.
+const SEVERAL: &str = "several makers have a part of this number";
+
+fn digikey(key: &str, maker: Option<&str>, fresh: bool) -> Result<Option<Offer>, String> {
     let Some((j, _)) = sellers::digikey_product(key, cache_days(fresh))? else {
         return Err("no DigiKey API key (DIGIKEY_CLIENT_ID and DIGIKEY_CLIENT_SECRET, or the keychain item digikey-api)".into());
     };
-    let Some(prod) = j.get("Product") else { return Ok(None) };
+    let prod = match (j.get("Product"), j.get("Products")) {
+        (Some(p), _) => p,
+        // The same number from several makers (the original and its copies): the maker decides.
+        (None, Some(all)) => match of_maker(all.as_arr(), maker.unwrap_or("")) {
+            Some(p) => p,
+            None => {
+                let names: Vec<String> = all.as_arr().iter().map(|p| p.path(&["Manufacturer", "Name"]).and_then(|n| n.as_str()).unwrap_or("?").to_string()).collect();
+                return Err(format!("{SEVERAL} ({}): say which with --maker", names.join(", ")));
+            }
+        },
+        _ => return Ok(None),
+    };
     let s = |v: Option<&Json>| v.and_then(|x| x.as_str()).unwrap_or("").to_string();
     let n = |v: Option<&Json>| v.and_then(|x| x.as_f64()).unwrap_or(0.0);
     let vars = prod.get("ProductVariations").map(|v| v.as_arr()).unwrap_or(&[]);
@@ -429,16 +469,17 @@ fn digikey(key: &str, fresh: bool) -> Result<Option<Offer>, String> {
     }))
 }
 
-/// Ask a seller what they offer, by their own code or the maker's number.
-pub fn offer(seller: &str, code: Option<&str>, mpn: Option<&str>, fresh: bool) -> Result<Option<Offer>, String> {
+/// Ask a seller what they offer, by their own code or the maker's number. `maker` tells the
+/// part from another maker's of the same number, where a seller has several.
+pub fn offer(seller: &str, code: Option<&str>, mpn: Option<&str>, maker: Option<&str>, fresh: bool) -> Result<Option<Offer>, String> {
     match seller {
         "jlcpcb" | "lcsc" => match (code, mpn) {
-            (Some(c), _) => jlcpcb(c, true, fresh),
-            (None, Some(m)) => jlcpcb(m, false, fresh),
+            (Some(c), _) => jlcpcb(c, true, None, fresh),
+            (None, Some(m)) => jlcpcb(m, false, maker, fresh),
             _ => Ok(None),
         },
         "digikey" => match code.or(mpn) {
-            Some(k) => digikey(k, fresh),
+            Some(k) => digikey(k, maker, fresh),
             None => Ok(None),
         },
         other if KNOWN.contains(&other) => Err(format!("{other}: offers are not read yet, only recorded (PCB-71)")),
@@ -463,9 +504,12 @@ pub fn add(cat: &Catalog, input: &str, mpn: Option<&str>, maker: Option<&str>, n
     let mut said = Vec::new();
     let mut offers: Vec<Offer> = Vec::new();
     let mut mpn: Option<String> = mpn.map(String::from).or(link.mpn.clone());
+    // The maker, where a seller has the number from several: as given, else as the catalogue
+    // has it, else as another seller's offer names it.
+    let known = |mpn: &Option<String>| maker.map(String::from).or_else(|| mpn.as_ref().and_then(|m| cat.find(m)).map(|p| text(&p, "maker"))).filter(|m| !m.is_empty());
     // The seller the link is for, first: it may tell the maker's number.
     if let Some(seller) = &link.seller {
-        match offer(seller, link.code.as_deref(), mpn.as_deref(), false) {
+        match offer(seller, link.code.as_deref(), mpn.as_deref(), known(&mpn).as_deref(), false) {
             Ok(Some(o)) => {
                 said.push((seller.clone(), format!("{} {} in stock", o.code, o.stock)));
                 if mpn.is_none() && !o.mpn.is_empty() {
@@ -477,14 +521,35 @@ pub fn add(cat: &Catalog, input: &str, mpn: Option<&str>, maker: Option<&str>, n
             Err(e) => said.push((seller.clone(), e)),
         }
     }
-    let Some(mpn) = mpn.filter(|m| !m.trim().is_empty()) else {
+    let Some(mut mpn) = mpn.filter(|m| !m.trim().is_empty()) else {
         return Err(format!("the maker's number is not in the link: give it with --mpn{}", if said.is_empty() { String::new() } else { format!(" ({})", said.iter().map(|(s, w)| format!("{s}: {w}")).collect::<Vec<_>>().join("; ")) }));
     };
+    let mut maker_of = known(&Some(mpn.clone()));
+    let mut again: Vec<&str> = Vec::new();
     for seller in SELLERS {
         if offers.iter().any(|o| o.seller == *seller) || link.seller.as_deref() == Some(*seller) {
             continue;
         }
-        match offer(seller, None, Some(&mpn), false) {
+        match offer(seller, None, Some(&mpn), maker_of.as_deref(), false) {
+            Ok(Some(o)) => {
+                said.push((seller.to_string(), format!("{} {} in stock", o.code, o.stock)));
+                // The number given was the seller's own code: the part goes by its maker's number.
+                if o.code.eq_ignore_ascii_case(&mpn) && !o.mpn.is_empty() {
+                    mpn = o.mpn.clone();
+                }
+                offers.push(o);
+            }
+            Ok(None) => said.push((seller.to_string(), "not found".into())),
+            // Asked once more below, when another seller has named the maker.
+            Err(e) if e.starts_with(SEVERAL) && maker_of.is_none() => again.push(seller),
+            Err(e) => said.push((seller.to_string(), e)),
+        }
+    }
+    if maker_of.is_none() {
+        maker_of = offers.iter().map(|o| o.maker.clone()).find(|m| !m.is_empty());
+    }
+    for seller in again {
+        match offer(seller, None, Some(&mpn), maker_of.as_deref(), false) {
             Ok(Some(o)) => {
                 said.push((seller.to_string(), format!("{} {} in stock", o.code, o.stock)));
                 offers.push(o);
@@ -585,8 +650,10 @@ pub struct Change {
 }
 
 /// Ask every seller again for the parts named (all when none) and record what changed. Sellers
-/// whose offers cannot be read yet are left as they are.
-pub fn refresh(cat: &Catalog, only: &[String], mut say: impl FnMut(&str)) -> Result<Vec<Change>, String> {
+/// whose offers cannot be read yet are left as they are. With `all_sellers` the sellers a part has
+/// no offer from are asked too, by the maker's number: a part known from one seller gets the
+/// other's code.
+pub fn refresh(cat: &Catalog, only: &[String], all_sellers: bool, mut say: impl FnMut(&str)) -> Result<Vec<Change>, String> {
     let mut changes = Vec::new();
     for part in cat.parts() {
         let id = text(&part, "id");
@@ -597,7 +664,7 @@ pub fn refresh(cat: &Catalog, only: &[String], mut say: impl FnMut(&str)) -> Res
         // another session wrote meanwhile is not written over.
         let mut part = cat.get(&id).unwrap_or(part);
         let (mut lines, mut found) = (Vec::new(), Vec::new());
-        let mpn = text(&part, "mpn");
+        let (mpn, maker) = (text(&part, "mpn"), text(&part, "maker"));
         let mut sources: Vec<Json> = part.get("sources").map(|l| l.as_arr().to_vec()).unwrap_or_default();
         for s in sources.iter_mut() {
             let seller = text(s, "seller");
@@ -605,7 +672,7 @@ pub fn refresh(cat: &Catalog, only: &[String], mut say: impl FnMut(&str)) -> Res
                 continue;
             }
             let code = text(s, "code");
-            let o = match offer(&seller, Some(&code).filter(|c| !c.is_empty()).map(|c| c.as_str()), Some(&mpn), true) {
+            let o = match offer(&seller, Some(&code).filter(|c| !c.is_empty()).map(|c| c.as_str()), Some(&mpn), Some(&maker).filter(|m| !m.is_empty()).map(|m| m.as_str()), true) {
                 Ok(Some(o)) => o,
                 Ok(None) => {
                     say(&format!("{id} {seller} {code}: not found any more"));
@@ -640,6 +707,22 @@ pub fn refresh(cat: &Catalog, only: &[String], mut say: impl FnMut(&str)) -> Res
                     found.push(Change { id: id.clone(), seller: seller.clone(), code: o.code.clone(), what: format!("{} -> {}", text(&part, "lifecycle"), o.lifecycle) });
                 }
                 part.set("lifecycle", o.lifecycle.as_str().into());
+            }
+        }
+        // The sellers the part has no offer from yet. JLCPCB and LCSC share their codes.
+        let has = |sources: &[Json], seller: &str| sources.iter().any(|s| text(s, "seller") == seller || (seller == "jlcpcb" && text(s, "seller") == "lcsc"));
+        for seller in SELLERS.iter().filter(|_| all_sellers && !mpn.is_empty()) {
+            if has(&sources, seller) {
+                continue;
+            }
+            match offer(seller, None, Some(&mpn), Some(&maker).filter(|m| !m.is_empty()).map(|m| m.as_str()), true) {
+                Ok(Some(o)) => {
+                    lines.push(history_line(&o));
+                    found.push(Change { id: id.clone(), seller: seller.to_string(), code: o.code.clone(), what: format!("new offer, {} in stock", o.stock) });
+                    sources.push(o.to_json());
+                }
+                Ok(None) => say(&format!("{id} {seller}: {mpn} not found")),
+                Err(e) => say(&format!("{id} {seller}: {e}")),
             }
         }
         part.set("sources", Json::Arr(sources));
@@ -1004,6 +1087,24 @@ pub fn add_need(cat: &Catalog, project: &str, what: &str, qty: f64, note: Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_number_several_makers_share_is_told_apart_by_the_maker() {
+        // What a seller's word search answers for a number its look-up by number refused: the
+        // original, a copy of the same number, one sold through the marketplace, a longer number.
+        let p = |maker: &str, mpn: &str, market: bool| format!(r#"{{"ManufacturerProductNumber":"{mpn}","Manufacturer":{{"Name":"{maker}"}},"ProductVariations":[{{"DigiKeyProductNumber":"X-{maker}-ND","MarketPlace":{market}}}]}}"#);
+        let answer = Json::parse(&format!(r#"{{"ExactMatches":[{},{},{}],"Products":[{},{}]}}"#, p("Acme Semiconductor", "GATE00", false), p("Copy Works", "GATE00", false), p("Acme Resale", "GATE00", true), p("Acme Semiconductor", "GATE00", false), p("Acme Semiconductor", "GATE00G4", false))).unwrap();
+        let found = sellers::exact_products(&answer, "gate00");
+        let names: Vec<String> = found.iter().map(|f| text(f.get("Manufacturer").unwrap(), "Name")).collect();
+        assert_eq!(names, ["Acme Semiconductor", "Copy Works"]);
+        let name = |m: &str| of_maker(&found, m).map(|f| text(f.get("Manufacturer").unwrap(), "Name"));
+        assert_eq!(name("ACME"), Some("Acme Semiconductor".into()));
+        assert_eq!(name("Copy Works"), Some("Copy Works".into()));
+        assert_eq!((name(""), name("Other")), (None, None));
+        // Only the marketplace has it: that is what there is.
+        let only = Json::parse(&format!(r#"{{"Products":[{}]}}"#, p("Acme Resale", "GATE00", true))).unwrap();
+        assert_eq!(sellers::exact_products(&only, "GATE00").len(), 1);
+    }
 
     #[test]
     fn links() {

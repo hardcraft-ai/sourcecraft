@@ -37,16 +37,21 @@ pub fn lookup(cat: Option<&Catalog>, facts_dir: &Path, digests: &Path, word: &st
     let sources: Vec<&Json> = part.as_ref().and_then(|p| p.get("sources")).map(|s| s.as_arr().iter().collect()).unwrap_or_default();
     let lcsc = sources.iter().find(|s| matches!(text(s, "seller").as_str(), "jlcpcb" | "lcsc")).map(|s| text(s, "code")).unwrap_or_default();
 
+    // A generic part (a resistor, a capacitor: any approved maker's will do) has no datasheet of
+    // its own to read: what it needs is the organisation's symbol and footprint.
+    let generic = part.as_ref().and_then(|p| p.get("generic")).and_then(|v| v.as_bool()).unwrap_or(false);
+    let id = part.as_ref().map(|p| text(p, "id")).unwrap_or_default();
     let mut missing: Vec<String> = Vec::new();
     match (cat, &part) {
         (Some(c), None) => missing.push(format!("not in the catalogue of {}: sourcecraft add {mpn}", c.org)),
         (Some(_), Some(p)) if sources.is_empty() => missing.push(format!("no seller's offer: sourcecraft refresh {}", text(p, "id"))),
         _ => {}
     }
-    if datasheet.is_empty() {
+    if datasheet.is_empty() && !generic {
         missing.push("no datasheet address: find the maker's own document".into());
     }
     match &fact {
+        None if generic => {}
         None => missing.push("no public facts: read the datasheet, write them in a file and sourcecraft facts put FILE.json".into()),
         Some(f) => {
             if f.get("design").map(|d| d.as_arr().is_empty()).unwrap_or(true) {
@@ -56,20 +61,22 @@ pub fn lookup(cat: Option<&Catalog>, facts_dir: &Path, digests: &Path, word: &st
     }
     // The datasheet read once and written down, for whoever needs more than the facts say.
     let digest = crate::digest::find(digests, &mpn);
-    if digest.is_none() {
+    if digest.is_none() && !generic {
         missing.push("no digest of the datasheet: read it once, write it down in a file and sourcecraft digest put FILE.md".into());
     }
     if symbol.is_empty() {
-        missing.push("no symbol: a symbol of KiCad's libraries into the facts (symbols), or the organisation's own with sourcecraft cad".into());
+        missing.push(if generic { format!("no symbol: sourcecraft cad {id} --symbol LIBRARY:NAME (a resistor is Device:R, a capacitor Device:C)") } else { "no symbol: a symbol of KiCad's libraries into the facts (symbols), or the organisation's own with sourcecraft cad".into() });
     }
     if footprint.is_empty() {
-        missing.push("no footprint: a footprint of KiCad's libraries into the facts (footprints), or the organisation's own with sourcecraft cad".into());
+        missing.push(if generic { format!("no footprint: sourcecraft cad {id} --footprint LIBRARY:NAME (the one of its size, as Resistor_SMD:R_0402_1005Metric)") } else { "no footprint: a footprint of KiCad's libraries into the facts (footprints), or the organisation's own with sourcecraft cad".into() });
     }
 
     let mut j = Json::obj(vec![("number", mpn.as_str().into()), ("symbol", symbol.as_str().into()), ("footprint", footprint.as_str().into()), ("datasheet", datasheet.as_str().into()), ("lcsc", lcsc.as_str().into())]);
     if let (Some(c), Some(p)) = (cat, &part) {
-        let id = text(p, "id");
         let mut k = Json::obj(vec![("org", c.org.as_str().into()), ("shelf", c.on_shelf(&id).into()), ("preferred", crate::preferred::wished(p).into())]);
+        if generic {
+            k.set("generic", true.into());
+        }
         for f in ["id", "mpn", "maker", "description", "lifecycle", "note"] {
             k.set(f, text(p, f).into());
         }
@@ -92,6 +99,7 @@ pub fn lookup(cat: Option<&Catalog>, facts_dir: &Path, digests: &Path, word: &st
         }
         j.set("catalogue", k);
     }
+    let unread = fact.is_none() && digest.is_none();
     if let Some(f) = fact {
         j.set("facts", f);
     }
@@ -114,8 +122,22 @@ pub fn lookup(cat: Option<&Catalog>, facts_dir: &Path, digests: &Path, word: &st
         }
         j.set("use", line.into());
     }
+    // A part of the catalogue nobody has read a datasheet for, of a kind that may need none.
+    let kind = part.as_ref().map(|p| format!("{} {}", text(p, "category"), text(p, "description")).to_lowercase()).unwrap_or_default();
+    if !generic && unread && ["resistor", "capacitor", "inductor", "ferrite"].iter().any(|w| kind.contains(w)) {
+        j.set("hint", format!("a plain resistor, capacitor or the like, where any maker's of the same value will do, needs no facts or digest: sourcecraft generic {id}").into());
+    }
     j.set("missing", Json::Arr(missing.into_iter().map(Json::Str).collect()));
     j
+}
+
+/// Mark a part generic (any approved maker's of the same kind and value will do: it has no
+/// datasheet of its own to read), or take the mark away. The part as it is after.
+pub fn set_generic(cat: &Catalog, word: &str, on: bool) -> Result<Json, String> {
+    let mut p = cat.find(word).ok_or_else(|| format!("no part {word} in {}", cat.org))?;
+    p.set("generic", on.into());
+    cat.save(&p)?;
+    Ok(p)
 }
 
 /// Set the organisation's own symbol, footprint or 3D model of a part (`cad`); an empty value
@@ -171,6 +193,21 @@ mod tests {
         assert_eq!(j.get("digest").map(|g| text(g, "read")), Some("2026-12-07".into()));
         assert_eq!(j.get("missing").unwrap().as_arr().len(), 0, "{}", j.pretty());
         assert_eq!(text(&j, "use"), "pcbcraft schematic add FILE Regulator_Linear:AP2112K-3.3 --footprint Package_TO_SOT_SMD:SOT-23-5 --field MPN=REG33 --field Datasheet=https://acme.example/reg33.pdf");
+        // A resistor of the catalogue marked generic: its own symbol and footprint are all it needs.
+        std::fs::create_dir_all(d.join("acme/parts")).unwrap();
+        std::fs::write(d.join("acme/parts/P0001.json"), r#"{"id":"P0001","mpn":"RES10K","maker":"Acme","description":"10 kOhm chip resistor 0402","sources":[{"seller":"jlcpcb","code":"C1","stock":5,"breaks":[[1,0.01]],"currency":"USD"}],"cad":{}}"#).unwrap();
+        let cat = Catalog { org: "acme".into(), dir: d.join("acme") };
+        let j = lookup(Some(&cat), &d.join("facts"), &digests, "RES10K");
+        assert!(text(&j, "hint").contains("sourcecraft generic P0001") && j.get("missing").unwrap().as_arr().len() == 5, "{}", j.pretty());
+        set_generic(&cat, "P0001", true).unwrap();
+        let j = lookup(Some(&cat), &d.join("facts"), &digests, "RES10K");
+        let missing: Vec<String> = j.get("missing").unwrap().as_arr().iter().map(|m| m.as_str().unwrap().to_string()).collect();
+        assert!(missing.len() == 2 && missing[0].contains("cad P0001 --symbol") && j.get("hint").is_none(), "{missing:?}");
+        let mut p = cat.find("P0001").unwrap();
+        p.set("cad", Json::obj(vec![("symbol", "Device:R".into()), ("footprint", "Resistor_SMD:R_0402_1005Metric".into())]));
+        cat.save(&p).unwrap();
+        let j = lookup(Some(&cat), &d.join("facts"), &digests, "RES10K");
+        assert!(j.get("missing").unwrap().as_arr().is_empty() && text(&j, "use").starts_with("pcbcraft schematic add FILE Device:R --footprint Resistor_SMD:R_0402_1005Metric --field MPN=RES10K --field LCSC=C1"), "{}", j.pretty());
         // A part nobody looked up: everything is missing, and nothing is made up.
         let j = lookup(None, &d.join("facts"), &digests, "NOPE1");
         let missing: Vec<String> = j.get("missing").unwrap().as_arr().iter().map(|m| m.as_str().unwrap().to_string()).collect();

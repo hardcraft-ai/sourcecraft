@@ -39,6 +39,13 @@ when you had to, add what you read to the digest (`sourcecraft digest NUMBER > f
 
 Choosing among several parts of a kind: look every candidate up, the preferred (★) ones first.
 
+Plain resistors, capacitors and the like (any approved maker's of the same kind and value will do) are generic
+parts: nobody reads a datasheet for a 10 kΩ resistor. `lookup` says so in a `hint` line; `sourcecraft generic
+PART` marks the part, and `lookup` then asks only for the symbol and the footprint the organisation uses for
+its kind and size (`sourcecraft cad PART --symbol Device:R --footprint Resistor_SMD:R_0402_1005Metric`). The
+steps below are for parts with a function of their own: integrated circuits, connectors, crystals, anything
+whose pins or limits a designer must know. Those are never marked generic to make `lookup` content.
+
 ## 2. What is missing is found once, in full
 
 Do every step below for a part you seriously consider, also when it may not end up on this board: the next
@@ -50,6 +57,9 @@ board will consider it too. Tell the user in a line or two what you are doing, n
    <why>"`: the sellers are asked and their codes kept (the JLCPCB code is what an assembled board is ordered
    by). A link to a seller's page works as well (`sourcecraft add URL --candidate`). `--candidate` matters: a
    part added without it is marked as one the organisation prefers, and that is the user's word, not yours.
+   When a seller answers `several makers have a part of this number`, the maker named with `--maker` (as that
+   seller writes it) picks the one meant. A part that has an offer from only one seller is asked of the others
+   with `sourcecraft refresh PART --all-sellers`.
 2. **The datasheet.** `lookup` shows the address a seller gave. Check that it is the maker's own document for
    this number, not a seller's copy or a family brochure; when none or a wrong one came,
    `sourcecraft add NUMBER --datasheet URL`. Read the document itself, with whatever your tools read a PDF

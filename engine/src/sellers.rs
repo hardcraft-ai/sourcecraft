@@ -120,7 +120,45 @@ fn token() -> Result<Option<String>, String> {
     }
 }
 
-/// One product by DigiKey or manufacturer part number, from disk when asked before.
+/// The headers every DigiKey request carries, as lines of a curl configuration.
+fn digikey_headers(token: &str, id: &str) -> String {
+    let site = std::env::var("DIGIKEY_SITE").unwrap_or_else(|_| "US".into());
+    let currency = std::env::var("DIGIKEY_CURRENCY").unwrap_or_else(|_| "USD".into());
+    format!("header = \"Authorization: Bearer {token}\"\nheader = \"X-DIGIKEY-Client-Id: {id}\"\nheader = \"X-DIGIKEY-Locale-Site: {site}\"\nheader = \"X-DIGIKEY-Locale-Language: en\"\nheader = \"X-DIGIKEY-Locale-Currency: {currency}\"\nheader = \"Accept: application/json\"\n")
+}
+
+/// Is every packaging of the product sold by another through DigiKey's marketplace?
+fn marketplace_only(p: &Json) -> bool {
+    let vars = p.get("ProductVariations").map(|v| v.as_arr()).unwrap_or(&[]);
+    !vars.is_empty() && vars.iter().all(|v| v.get("MarketPlace").and_then(|m| m.as_bool()).unwrap_or(false))
+}
+
+/// The products of a word search that carry exactly the number asked for (the maker's, or
+/// DigiKey's own for one of its packagings), each maker's once. Those DigiKey sells itself go
+/// before those of its marketplace, which are left out when there is one of DigiKey's own.
+pub fn exact_products(answer: &Json, code: &str) -> Vec<Json> {
+    let mut out: Vec<Json> = Vec::new();
+    let s = |v: Option<&Json>| v.and_then(|x| x.as_str()).unwrap_or("").to_string();
+    for list in ["ExactMatches", "Products"] {
+        for p in answer.get(list).map(|l| l.as_arr()).unwrap_or(&[]) {
+            let own = s(p.get("ManufacturerProductNumber")).eq_ignore_ascii_case(code);
+            let packaging = p.get("ProductVariations").map(|v| v.as_arr()).unwrap_or(&[]).iter().any(|v| s(v.get("DigiKeyProductNumber")).eq_ignore_ascii_case(code));
+            let maker = s(p.path(&["Manufacturer", "Name"]));
+            if (own || packaging) && !out.iter().any(|o| s(o.path(&["Manufacturer", "Name"])) == maker) {
+                out.push(p.clone());
+            }
+        }
+    }
+    if out.iter().any(|p| !marketplace_only(p)) {
+        out.retain(|p| !marketplace_only(p));
+    }
+    out
+}
+
+/// One product by DigiKey or manufacturer part number, from disk when asked before. The answer
+/// holds `Product` when DigiKey has one product of the number, `Products` when several makers
+/// have a part of that number (the caller picks by maker), and nothing when it has none. DigiKey's
+/// look-up by number refuses a number several makers share: the word search is asked then.
 pub fn digikey_product(code: &str, cache_days: f64) -> Result<Option<(Json, bool)>, String> {
     let dir = cache_dir("digikey");
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -128,23 +166,37 @@ pub fn digikey_product(code: &str, cache_days: f64) -> Result<Option<(Json, bool
     let fresh = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| SystemTime::now().duration_since(t).ok()).map(|age| age.as_secs_f64() < cache_days * 86400.0).unwrap_or(false);
     if fresh {
         if let Ok(j) = std::fs::read_to_string(&file).map_err(|e| e.to_string()).and_then(|t| Json::parse(&t)) {
-            return Ok(Some((j, false)));
+            // A "not found" is asked again: it costs little, and the part may have come since.
+            if j.get("Product").is_some() || j.get("Products").is_some() {
+                return Ok(Some((j, false)));
+            }
         }
     }
     let Some(token) = token()? else { return Ok(None) };
     let (id, _) = credentials().ok_or("DigiKey key missing")?;
-    let site = std::env::var("DIGIKEY_SITE").unwrap_or_else(|_| "US".into());
-    let currency = std::env::var("DIGIKEY_CURRENCY").unwrap_or_else(|_| "USD".into());
     let escaped: String = code.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
-    let cfg = format!(
-        "url = \"{}/products/v4/search/{escaped}/productdetails\"\nheader = \"Authorization: Bearer {token}\"\nheader = \"X-DIGIKEY-Client-Id: {id}\"\nheader = \"X-DIGIKEY-Locale-Site: {site}\"\nheader = \"X-DIGIKEY-Locale-Language: en\"\nheader = \"X-DIGIKEY-Locale-Currency: {currency}\"\nheader = \"Accept: application/json\"\n",
-        base()
-    );
+    let cfg = format!("url = \"{}/products/v4/search/{escaped}/productdetails\"\n{}", base(), digikey_headers(&token, &id));
     std::thread::sleep(Duration::from_millis(400));
     let (status, body) = curl(&cfg)?;
     let j = match status {
         200 => Json::parse(&body)?,
-        404 => Json::obj(vec![]),
+        404 => {
+            // Not one product of that number: none, or several makers' (which the look-up by
+            // number does not tell apart). The word search lists them.
+            let ask = Json::obj(vec![("Keywords", code.into()), ("Limit", 10.0.into()), ("Offset", 0.0.into())]).write().replace('\\', "\\\\").replace('"', "\\\"");
+            let cfg = format!("url = \"{}/products/v4/search/keyword\"\nrequest = \"POST\"\nheader = \"Content-Type: application/json\"\ndata = \"{ask}\"\n{}", base(), digikey_headers(&token, &id));
+            std::thread::sleep(Duration::from_millis(400));
+            let (status, body) = curl(&cfg)?;
+            if status != 200 {
+                return Err(format!("DigiKey's search answered HTTP {status}"));
+            }
+            let mut found = exact_products(&Json::parse(&body)?, code);
+            match found.len() {
+                0 => Json::obj(vec![]),
+                1 => Json::obj(vec![("Product", found.remove(0))]),
+                _ => Json::obj(vec![("Products", Json::Arr(found))]),
+            }
+        }
         other => return Err(format!("DigiKey answered HTTP {other}")),
     };
     let _ = std::fs::write(&file, j.write());

@@ -44,6 +44,7 @@ ln -s "$PWD/../facts" ~/SourceCraft/facts   # the public facts, where SourceCraf
 sourcecraft add "https://www.digikey.com/en/products/detail/…"   # or a JLCPCB code, or a maker's number
 sourcecraft list --qty 100                  # cheapest offer in stock for 100 pieces, own stock
 sourcecraft refresh                         # ask the sellers again; changes go to each part's history
+sourcecraft refresh P0012 --all-sellers     # also the sellers the part has no offer from yet
 sourcecraft stock PART --add 100 --place A3
 sourcecraft facts show STM32F072C8T6        # the public facts of a part
 sourcecraft lookup STM32F072C8T6            # catalogue and facts in one answer, the line for a schematic, what is missing

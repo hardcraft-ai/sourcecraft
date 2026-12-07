@@ -13,13 +13,19 @@ The catalogue (one per organisation, a git repository in ~/SourceCraft/<org>, SO
 or the tables of a database, see below)
   sourcecraft init ORG                         a new catalogue
   sourcecraft orgs                             the catalogues there are
-  sourcecraft add LINK|NUMBER [--mpn N --maker M --note T --datasheet URL] [--candidate]
+  sourcecraft add LINK|NUMBER [--mpn N --maker M --note T --datasheet URL] [--candidate] [--generic]
                                                a part from a seller's link or a number; the sellers are asked.
                                                A part added is one the organisation wishes to use (preferred);
-                                               --candidate adds one that is only being considered
+                                               --candidate adds one that is only being considered. --maker says
+                                               whose part it is where several makers have one of the number
+  sourcecraft generic PART.. [--no]            a part any approved maker's of the same kind and value will do
+                                               for (a resistor, a capacitor): it has no datasheet of its own to
+                                               read, and lookup asks only for its symbol and footprint (cad)
   sourcecraft list [WORD] [--qty N] [--json]   parts, the cheapest offer in stock for N, own stock
   sourcecraft show PART [--history] [--json]   one part: links, offers and price breaks, lots on the shelf
-  sourcecraft refresh [PART..]                 ask every seller again; changes go to the part's history
+  sourcecraft refresh [PART..] [--all-sellers] ask every seller again; changes go to the part's history.
+                                               --all-sellers asks also those a part has no offer from yet,
+                                               by the maker's number: a part known from one gets the other's code
   sourcecraft stock [WORD] [--empty]           lots on the shelf
   sourcecraft stock PART --add N [--place P --price X --seller S --order O]
   sourcecraft stock PART --take N              used, oldest lot first
@@ -526,7 +532,7 @@ fn lookup_cmd(argv: &[String]) -> Result<bool, String> {
     }
     match k {
         Some(k) => {
-            println!("  catalogue  {} {}{}{}", text(k, "org"), text(k, "id"), if k.get("preferred").and_then(|v| v.as_bool()) == Some(true) { ", preferred" } else { "" }, if num(k, "shelf") > 0.0 { format!(", {} on the shelf", num(k, "shelf")) } else { String::new() });
+            println!("  catalogue  {} {}{}{}{}", text(k, "org"), text(k, "id"), if k.get("preferred").and_then(|v| v.as_bool()) == Some(true) { ", preferred" } else { "" }, if k.get("generic").and_then(|v| v.as_bool()) == Some(true) { ", generic" } else { "" }, if num(k, "shelf") > 0.0 { format!(", {} on the shelf", num(k, "shelf")) } else { String::new() });
             for s in k.get("sellers").map(|s| s.as_arr()).unwrap_or(&[]) {
                 println!("  {:<10} {:<24} stock {:<9} {} {}", text(s, "seller"), text(s, "code"), num(s, "stock"), num(s, "price"), text(s, "currency"));
             }
@@ -566,6 +572,9 @@ fn lookup_cmd(argv: &[String]) -> Result<bool, String> {
     }
     for m in j.get("missing").map(|m| m.as_arr()).unwrap_or(&[]) {
         println!("  missing    {}", m.as_str().unwrap_or(""));
+    }
+    if !text(&j, "hint").is_empty() {
+        println!("  hint       {}", text(&j, "hint"));
     }
     if complete {
         println!("  nothing missing: no need to look this part up again");
@@ -766,7 +775,7 @@ fn cad_cmd(argv: &[String]) -> Result<bool, String> {
 }
 
 fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
-    let a = Args::parse(argv, &["json", "history", "empty", "all", "candidate"])?;
+    let a = Args::parse(argv, &["json", "history", "empty", "all", "candidate", "generic", "all-sellers", "no"])?;
     let words: Vec<String> = a.pos.clone();
     let json = a.has("json");
     let money = |v: f64, cur: &str| if v >= 1.0 { format!("{v:.2} {cur}") } else { format!("{v:.4} {cur}") };
@@ -797,6 +806,11 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
                 cat.save(&r.part)?;
                 cat.commit(&format!("Candidate {}", text(&r.part, "id")))?;
             }
+            if a.has("generic") {
+                r.part.set("generic", true.into());
+                cat.save(&r.part)?;
+                cat.commit(&format!("Generic: {}", text(&r.part, "id")))?;
+            }
             // The maker's own datasheet, when no seller gave its address or gave another's.
             if let Some(d) = a.get("datasheet") {
                 if !d.starts_with("http") {
@@ -818,6 +832,26 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
             for (s, w) in &r.said {
                 println!("  {s:<9} {w}");
             }
+            Ok(true)
+        }
+        "generic" => {
+            let cat = Catalog::open(a.get("org"))?;
+            if words.is_empty() {
+                return Err("sourcecraft generic PART.. [--no]".into());
+            }
+            let on = !a.has("no");
+            let mut ids = Vec::new();
+            for w in &words {
+                let p = sourcecraft::lookup::set_generic(&cat, w, on)?;
+                println!("{} {}  {}  {}", if on { "generic    " } else { "not generic" }, text(&p, "id"), text(&p, "mpn"), text(&p, "maker"));
+                let cad = |k: &str| p.get("cad").map(|c| text(c, k)).unwrap_or_default();
+                let lacks: Vec<String> = ["symbol", "footprint"].iter().filter(|k| cad(k).is_empty()).map(|k| format!("--{k} LIBRARY:NAME")).collect();
+                if on && !lacks.is_empty() {
+                    println!("            its symbol and footprint are the organisation's own: sourcecraft cad {} {}", text(&p, "id"), lacks.join(" "));
+                }
+                ids.push(text(&p, "id"));
+            }
+            cat.commit(&format!("{} {}", if on { "Generic:" } else { "Not generic:" }, ids.join(" ")))?;
             Ok(true)
         }
         "list" | "ls" => {
@@ -934,7 +968,7 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
         }
         "refresh" => {
             let cat = Catalog::open(a.get("org"))?;
-            let changes = catalog::refresh(&cat, &words, |s| eprintln!("  {s}"))?;
+            let changes = catalog::refresh(&cat, &words, a.has("all-sellers"), |s| eprintln!("  {s}"))?;
             if json {
                 println!("{}", Json::Arr(changes.iter().map(|c| Json::obj(vec![("id", c.id.as_str().into()), ("seller", c.seller.as_str().into()), ("code", c.code.as_str().into()), ("what", c.what.as_str().into())])).collect()).pretty());
                 return Ok(true);

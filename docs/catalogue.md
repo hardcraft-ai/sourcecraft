@@ -22,7 +22,10 @@ A part with a maker's number (an STM32F072C8T6, a USBLC6-4SC6) is one file.
 
 Generic parts are not handled one by one: a 10 kΩ 1 % 0603 resistor is one generic part (kind, value, tolerance,
 package, rating) with the makers' numbers that are fit for it. Any of them may be fitted; the cheapest in stock is
-bought. Such a part says `"generic": true`; it has no datasheet of its own to check.
+bought. Such a part says `"generic": true`; it has no datasheet of its own to check. `sourcecraft generic PART..`
+sets the mark (`--no` takes it away; `sourcecraft add NUMBER --generic` adds a part with it). `sourcecraft lookup` of
+a generic part asks for no facts and no digest, only for the symbol and the footprint the organisation uses for its
+kind and size (`sourcecraft cad PART --symbol Device:R --footprint Resistor_SMD:R_0402_1005Metric`).
 
 ## Preferred
 
@@ -57,7 +60,11 @@ revision in the catalogue, so where each part is used is known without bookkeepi
 
 ## Watching
 
-A scheduled refresh asks the sellers for stock, price and lifecycle (NRND, obsolete, last-time-buy date). Built:
+A scheduled refresh asks the sellers for stock, price and lifecycle (NRND, obsolete, last-time-buy date). It asks
+the sellers a part has an offer from; `sourcecraft refresh PART.. --all-sellers` asks the others too, by the maker's
+number. A number several makers use (an original and its copies) is told apart by the part's maker: DigiKey's
+look-up by number refuses such a number, so its word search is asked and the product of the part's maker taken;
+without a maker the answer names the makers and `--maker` says which. Built:
 DigiKey's last day to order is kept with its offer (`last_buy`); the watch tells it while it is ahead, and half a
 year or less before it is a stop for a product in pilot or prod. The
 risks that matter are those of parts in products in pilot or prod: obsolete or a last-time-buy near, a single

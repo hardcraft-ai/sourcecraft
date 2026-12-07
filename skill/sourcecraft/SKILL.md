@@ -28,7 +28,20 @@ A maker's own page (or any other page) carries no number the tool can read. Open
 number (with its package and packing suffix, not the family name), confirm it with the user when the page lists
 several, and add it with the link: `sourcecraft add URL --mpn NUMBER --maker NAME`.
 
-The same part added again gets the new link and offers; it does not become a second part.
+The same part added again gets the new link and offers; it does not become a second part, and it stays
+preferred or not as it was.
+
+Some numbers are used by several makers (the original and copies of it). A seller that has more than one then
+answers `several makers have a part of this number (…)`: add it again with the maker named as the seller writes
+it, `sourcecraft add NUMBER --maker "NAME"`. Which maker's part is meant is the user's word when it is not plain
+from the schematic or the link.
+
+A plain resistor, capacitor or the like, where any approved maker's of the same kind and value will do, is a
+generic part: `sourcecraft add NUMBER --generic`, or `sourcecraft generic PART..` for parts already there
+(`--no` takes the mark away). It has no datasheet of its own to read; `sourcecraft lookup` asks only for the
+symbol and the footprint the organisation uses for its kind and size (`sourcecraft cad PART --symbol Device:R
+--footprint Resistor_SMD:R_0402_1005Metric`). A part with a function of its own (a regulator, a logic gate, a
+connector, a crystal) is not generic, however cheap.
 
 ## 2. Look at it
 
@@ -44,11 +57,14 @@ with the alternatives you find, not a verdict.
 ## 3. Prices and stock over time
 
 ```sh
-sourcecraft refresh [PART..]
+sourcecraft refresh [PART..] [--all-sellers]
 ```
 
 Asks every seller again and writes a line to the part's history whenever price or stock changed. JLCPCB is asked
 slowly on purpose (a few seconds between questions), so a large catalogue takes a while: run it in the background.
+A part is asked of the sellers it has an offer from; `--all-sellers` asks the others too, by the maker's number,
+so a part known only from DigiKey gets its JLCPCB code (and the other way round). Name the parts when you use it:
+`sourcecraft refresh P0012 P0013 --all-sellers`.
 
 ## 4. The shelf
 
