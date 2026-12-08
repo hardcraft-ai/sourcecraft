@@ -28,6 +28,9 @@ or the tables of a database, see below)
                                                by the maker's number: a part known from one gets the other's code
   sourcecraft offer PART SELLER CODE --remove  take a seller's offer away from a part: a code that was never
                                                this part's
+  sourcecraft remove PART [--note WHY]         take a part out that should never have been in (a slip, one
+                                               added twice): refused while a lot, a need or a product uses it.
+                                               Its id is not given again; the settings keep what it was
   sourcecraft stock [WORD] [--empty]           lots on the shelf
   sourcecraft stock PART --add N [--place P --price X --seller S --order O]
   sourcecraft stock PART --take N              used, oldest lot first
@@ -934,6 +937,17 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
             println!("removed    {} {}: {seller} {code} is not its offer any more", text(&p, "id"), text(&p, "mpn"));
             let left: Vec<String> = p.get("sources").map(|l| l.as_arr()).unwrap_or(&[]).iter().map(|s| format!("{} {}", text(s, "seller"), text(s, "code"))).collect();
             println!("           {}", if left.is_empty() { "no offer left: sourcecraft refresh PART --all-sellers asks the sellers by the maker's number".to_string() } else { format!("left: {}", left.join(", ")) });
+            Ok(true)
+        }
+        "remove" | "rm" => {
+            let cat = Catalog::open(a.get("org"))?;
+            if words.is_empty() {
+                return Err("sourcecraft remove PART.. [--note WHY]".into());
+            }
+            for w in &words {
+                let p = catalog::remove_part(&cat, w, a.get("note"))?;
+                println!("removed    {} {}  {}", text(&p, "id"), text(&p, "mpn"), text(&p, "maker"));
+            }
             Ok(true)
         }
         "generic" => {

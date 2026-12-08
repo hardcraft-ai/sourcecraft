@@ -234,6 +234,26 @@ pub fn write(path: &Path, text: &str) -> Result<(), String> {
     }
 }
 
+/// Take a file away. One that is not there is no fault. A row is taken only when it is still the
+/// version that was read (or any, when none was): what another session wrote meanwhile stays.
+pub fn remove(path: &Path) -> Result<(), String> {
+    let Some((d, p)) = place(path) else {
+        return match std::fs::remove_file(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("{}: {e}", path.display())),
+            _ => Ok(()),
+        };
+    };
+    let (t, a, b, x, y) = row(&p).ok_or_else(|| format!("{}: not a file the database keeps", path.display()))?;
+    let known = versions().lock().ok().and_then(|v| v.get(path).copied()).unwrap_or(0);
+    let when = if known > 0 { format!(" and version = {known}") } else { String::new() };
+    let left = d.text(&format!("with w as (delete from {t} where {a} = {} and {b} = {}{when} returning 1) select count(*) from w", lit(x), lit(y)))?;
+    wrote();
+    if known > 0 && left.trim() == "0" {
+        return Err(format!("{t} {x} {y} was changed by another session meanwhile: nothing taken away, run the command again"));
+    }
+    Ok(())
+}
+
 /// Add a line to a file of lines.
 pub fn append(path: &Path, line: &str) -> Result<(), String> {
     match place(path) {

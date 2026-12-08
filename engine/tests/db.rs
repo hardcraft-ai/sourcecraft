@@ -121,6 +121,7 @@ fn a_home_of_files_goes_into_the_database_is_used_there_and_comes_back() {
     let log = ok(&["db", "log"]);
     assert!(log.contains("Preferred: P0001") && log.contains("Lot for P0001: 5") && log.contains("Catalogue other"), "{log}");
     assert!(ok(&["stock", "--org", "acme"]).contains("B2"));
+
     assert_eq!(ok(&["orgs"]), "acme\nother\n");
 
     // A fact and a digest are taken in from a file of one's own: checked first, then kept.
@@ -162,6 +163,14 @@ fn a_home_of_files_goes_into_the_database_is_used_there_and_comes_back() {
     let d = sourcecraft::db::get().unwrap();
     let was = d.ask("select json_agg(version order by n) from history where tbl = 'doc' and k1 = 'acme' and k2 = 'stock'").unwrap().unwrap();
     assert_eq!(was.as_arr().len(), 3, "{}", was.write());
+
+    // A part taken out goes from the table; one with a lot stays; the id is not given again.
+    let r = sc(&["remove", "P0001", "--org", "acme"]);
+    assert!(r.code == 2 && r.err.contains("in use"), "{}{}", r.out, r.err);
+    assert!(ok(&["remove", "P0002", "--org", "acme", "--note", "added twice"]).contains("removed    P0002 REG50"));
+    let r = sc(&["show", "P0002", "--org", "acme"]);
+    assert!(r.code != 0, "{}{}", r.out, r.err);
+    assert!(ok(&["db", "log"]).contains("Removed P0002: REG50 (added twice)"));
 
     d.run(&format!("drop schema \"{schema}\" cascade")).unwrap();
     let _ = std::fs::remove_dir_all(&base);
