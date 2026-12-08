@@ -192,7 +192,7 @@ pub fn take_bom(cat: &Catalog, id: &str, file: &Path, rev: Option<&str>, number_
                 ("description", format!("{} {}", s(l, "value"), s(l, "footprint")).trim().into()),
                 ("package", s(l, "footprint").into()),
             ]);
-            let i = catalog::part_for(&mut parts, &rec, &mut changed, &mut made);
+            let i = catalog::part_for(&mut parts, &rec, &mut changed, &mut made, cat.retired());
             line.set("part", text(&parts[i], "id").into());
         }
         bom.push(line);

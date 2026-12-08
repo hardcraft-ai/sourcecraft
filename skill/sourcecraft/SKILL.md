@@ -37,6 +37,12 @@ got onto a wrong part all the same is taken away with `sourcecraft offer PART SE
 and why to the user; nothing else of the part changes), and `sourcecraft refresh PART --all-sellers` then finds
 the part's own code.
 
+A part that should never have been in the catalogue (a slip: the maker's name typed into the number, the same
+part added twice under another number) is taken out with `sourcecraft remove PART --note "why"`, after the
+user has said yes to that very part: tell them its id, number and maker first. It is refused while a lot, a
+need or a product's parts name it; a part that is only not wished any more is `prefer PART --no`, not
+removed. Its id is never given to another part.
+
 Some numbers are used by several makers (the original and copies of it). A seller that has more than one then
 answers `several makers have a part of this number (…)`: add it again with the maker named as the seller writes
 it, `sourcecraft add NUMBER --maker "NAME"`. Which maker's part is meant is the user's word when it is not plain

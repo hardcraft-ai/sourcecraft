@@ -136,8 +136,14 @@ impl Catalog {
     }
 
     fn next_id(&self) -> String {
-        let n = self.parts().iter().filter_map(|p| text(p, "id").strip_prefix('P').and_then(|n| n.parse::<u32>().ok())).max().unwrap_or(0);
-        format!("P{:04}", n + 1)
+        let n = self.parts().iter().filter_map(|p| id_number(&text(p, "id"))).max().unwrap_or(0);
+        format!("P{:04}", n.max(self.retired()) + 1)
+    }
+
+    /// The highest number of a part taken away (`remove`): no part made after gets it again, so
+    /// that an old note, board or order naming it cannot be read as another part.
+    pub fn retired(&self) -> u32 {
+        self.doc("catalogue").and_then(|k| k.get("removed").map(|r| r.as_arr().iter().filter_map(|r| id_number(&text(r, "id"))).max().unwrap_or(0))).unwrap_or(0)
     }
 
     /// The part a word stands for: its id, its maker's number (or one of its alternatives), or a
@@ -655,6 +661,48 @@ pub fn remove_offer(cat: &Catalog, word: &str, seller: &str, code: &str) -> Resu
     Ok(p)
 }
 
+fn id_number(id: &str) -> Option<u32> {
+    id.strip_prefix('P').and_then(|n| n.parse::<u32>().ok())
+}
+
+/// Take a part out of the catalogue: one that should never have been there (a slip, a part added
+/// twice). Refused while anything uses it: a lot on the shelf (even one used up, which is the
+/// record of what was bought), a project's need, a line of a product's parts. Its id is not given
+/// to another part again, and the catalogue's settings keep what it was and why it went; the
+/// lines of its price history stay where they were written. The part as it was.
+pub fn remove_part(cat: &Catalog, word: &str, why: Option<&str>) -> Result<Json, String> {
+    let p = cat.find(word).ok_or_else(|| format!("no part {word} in {}", cat.org))?;
+    let id = text(&p, "id");
+    let mut uses = Vec::new();
+    let lots: Vec<String> = cat.stock().iter().filter(|l| text(l, "part") == id).map(|l| text(l, "id")).collect();
+    if !lots.is_empty() {
+        uses.push(format!("lots {}", lots.join(", ")));
+    }
+    let needs: Vec<String> = needs_of(cat).0.iter().filter(|n| text(n, "part") == id).map(|n| text(n, "project")).collect();
+    if !needs.is_empty() {
+        uses.push(format!("needs of {}", needs.join(", ")));
+    }
+    let products: Vec<String> = crate::products::load(cat).iter().filter(|x| x.get("bom").map(|b| b.as_arr().iter().any(|l| text(l, "part") == id)).unwrap_or(false)).map(|x| text(x, "id")).collect();
+    if !products.is_empty() {
+        uses.push(format!("the parts of {}", products.join(", ")));
+    }
+    if !uses.is_empty() {
+        return Err(format!("{id} is in use ({}): nothing taken away", uses.join("; ")));
+    }
+    let mut k = cat.doc("catalogue").unwrap_or_else(|| Json::obj(vec![]));
+    let mut gone: Vec<Json> = k.get("removed").map(|r| r.as_arr().to_vec()).unwrap_or_default();
+    let mut note = Json::obj(vec![("id", id.as_str().into()), ("mpn", text(&p, "mpn").into()), ("maker", text(&p, "maker").into()), ("at", crate::time::now_iso().into())]);
+    if let Some(w) = why.filter(|w| !w.trim().is_empty()) {
+        note.set("why", w.trim().into());
+    }
+    gone.push(note);
+    k.set("removed", Json::Arr(gone));
+    cat.put_doc("catalogue", &k)?;
+    store::remove(&cat.part_file(&id))?;
+    cat.commit(&format!("Removed {id}: {}{}", text(&p, "mpn"), why.map(|w| format!(" ({w})")).unwrap_or_default()))?;
+    Ok(p)
+}
+
 /// A number as letters and digits only: sellers write a maker's number with other spaces and dashes.
 pub fn plain(number: &str) -> String {
     number.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_uppercase()
@@ -814,7 +862,7 @@ pub fn import_lots(cat: &Catalog, file: &Path) -> Result<Imported, String> {
             r.skipped += 1;
             continue;
         }
-        let pi = part_for(&mut parts, l, &mut changed, &mut r.new_parts);
+        let pi = part_for(&mut parts, l, &mut changed, &mut r.new_parts, cat.retired());
         let id = text(&parts[pi], "id");
         let qty = l.get("qty").and_then(|v| v.as_f64()).unwrap_or(0.0);
         let left = l.get("left").and_then(|v| v.as_f64()).unwrap_or(qty);
@@ -905,7 +953,7 @@ pub fn best(part: &Json, qty: f64) -> Option<(String, String, f64, String)> {
 /// (not preferred) and pushed to them. A seller's code new to a known part becomes one more source,
 /// and an offer the record carries (`offer`: breaks, stock, seen) is kept on that source when the
 /// part has none newer. Indices of parts to save go to `changed`.
-pub fn part_for(parts: &mut Vec<Json>, l: &Json, changed: &mut Vec<usize>, made: &mut usize) -> usize {
+pub fn part_for(parts: &mut Vec<Json>, l: &Json, changed: &mut Vec<usize>, made: &mut usize, retired: u32) -> usize {
     let (mpn, code, seller) = (text(l, "mpn"), text(l, "code"), text(l, "seller"));
     let find = |parts: &[Json], w: &str| {
         let w = w.to_lowercase();
@@ -927,7 +975,7 @@ pub fn part_for(parts: &mut Vec<Json>, l: &Json, changed: &mut Vec<usize>, made:
             i
         }
         None => {
-            let n = parts.iter().filter_map(|p| text(p, "id").strip_prefix('P').and_then(|n| n.parse::<u32>().ok())).max().unwrap_or(0);
+            let n = parts.iter().filter_map(|p| id_number(&text(p, "id"))).max().unwrap_or(0).max(retired);
             let mut sources = Vec::new();
             if !code.is_empty() && !seller.is_empty() {
                 sources.push(Json::obj(vec![("seller", seller.as_str().into()), ("code", code.as_str().into())]));
@@ -1056,7 +1104,7 @@ pub fn import_needs(cat: &Catalog, file: &Path) -> Result<NeedsImported, String>
         let part = if text(l, "mpn").is_empty() && text(l, "code").is_empty() {
             String::new()
         } else {
-            let i = part_for(&mut parts, l, &mut changed, &mut r.new_parts);
+            let i = part_for(&mut parts, l, &mut changed, &mut r.new_parts, cat.retired());
             text(&parts[i], "id")
         };
         let mut from = l.clone();
@@ -1202,6 +1250,36 @@ mod tests {
         assert_eq!((r.taken, r.updated, r.new_parts), (0, 1, 0));
         let lots = cat.stock();
         assert_eq!((text(&lots[0], "id"), num(&lots[0], "left"), text(&lots[0], "place")), ("L0001".into(), 4.0, "L03".into()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_part_taken_away_leaves_its_id_unused_and_one_in_use_stays() {
+        let dir = std::env::temp_dir().join(format!("sourcecraft-rm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for sub in ["parts", "prices"] {
+            std::fs::create_dir_all(dir.join(sub)).unwrap();
+        }
+        let cat = Catalog { org: "t".into(), dir: dir.clone() };
+        let _ = git(&dir, &["init", "-q"]);
+        let _ = git(&dir, &["config", "user.email", "t@t"]);
+        let _ = git(&dir, &["config", "user.name", "t"]);
+        for (id, mpn) in [("P0001", "ABC"), ("P0002", "Acme ABC"), ("P0003", "XYZ")] {
+            cat.save(&Json::obj(vec![("id", id.into()), ("mpn", mpn.into())])).unwrap();
+        }
+        cat.write_stock(&[lot(&[], "P0001", 10.0, 0.0, &Json::obj(vec![]))]).unwrap();
+        assert!(remove_part(&cat, "P0001", None).unwrap_err().contains("lots L0001"));
+        assert!(remove_part(&cat, "P0009", None).is_err());
+        remove_part(&cat, "P0003", Some("twice")).unwrap();
+        remove_part(&cat, "Acme ABC", None).unwrap();
+        assert_eq!(cat.parts().len(), 1);
+        let k = cat.doc("catalogue").unwrap();
+        let gone = k.get("removed").unwrap().as_arr();
+        assert_eq!((text(&gone[0], "id"), text(&gone[0], "why"), text(&gone[1], "mpn")), ("P0003".into(), "twice".into(), "Acme ABC".into()));
+        assert_eq!(cat.next_id(), "P0004");
+        let (mut parts, mut changed, mut made) = (cat.parts(), Vec::new(), 0);
+        let i = part_for(&mut parts, &Json::obj(vec![("mpn", "NEW".into())]), &mut changed, &mut made, cat.retired());
+        assert_eq!(text(&parts[i], "id"), "P0004");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
