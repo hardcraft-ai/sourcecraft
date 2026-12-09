@@ -58,14 +58,39 @@ firmware is being worked on on the board), **pilot**,
 **prod**, **obsolete** (more may come). A release (in PCBCraft, `pcbcraft release`) keeps the bill of materials of that
 revision in the catalogue, so where each part is used is known without bookkeeping.
 
-What a maker asked for the product's boards is kept with the product: `sourcecraft product quote ID FILE` takes
+What a fab asked for the product's boards is kept with the product: `sourcecraft product quote ID FILE` takes
 the figures of the board the quote was for (what `pcbcraft quote BOARD --boards N --json` prints: size, layers,
-holes, parts on each side, kinds, joints), the maker, the price of all of it, the maker's own lines and what was
+holes, parts on each side, kinds, joints), the fab, the price of all of it, the fab's own lines and what was
 chosen on its form. A quote is a measurement: the figures that were asked and the price that was answered, on a
 date. Several of them, for different boards and numbers of boards, are what the price of the next board is
 estimated from before it is ordered. `sourcecraft product quotes` lists them; in the product's record they are
-the list `quotes`, each with `on`, `maker`, `boards`, `total`, `currency`, `a_board`, `lines`, `options`,
+the list `quotes`, each with `on`, `fab`, `boards`, `total`, `currency`, `a_board`, `lines`, `options`,
 `figures`, `parts`, `rev`.
+
+## Sellers, fabs and makers
+
+Three kinds of company, kept apart (Ari 9.12.2026). A **seller** sells parts: DigiKey, JLCPCB's parts shop; it is
+asked for price and stock, and its offers are the part's. A **fab** makes boards and assembles them: JLCPCB's
+board factory. A **maker** makes a part: Texas Instruments, ST; the part's number is the maker's. One company
+may be a seller and a fab: it is then in both lists, and the two have nothing else in common.
+
+What a fab can make is public and the same for everyone, so it is kept in this repository beside the facts:
+`fabs/NAME.json` (the smallest features it makes without extra cost by layer count, its HDI, where each was read
+and when) and `fabs/NAME-stackups.json` (its catalogue of layer build-ups: layer count, finished thickness, outer
+and inner copper, the fab's own name of the build-up, and each ply's thickness, material and dielectric
+constant). The script that read them from the fab is in `fabs/tools/`. The engine carries them in itself:
+`sourcecraft fabs`, `fab show NAME`, `fab stackups NAME`; PCBCraft reads the same through
+`sourcecraft::fabs::sources`, so the fab a board is checked against and the fab its runs are kept by are one.
+
+## Production runs
+
+What a fab made for a product is kept with the product: `sourcecraft product run ID --fab NAME --boards N`, with
+the build-up by its name (`--stackup JLC04161H-7628`) or by what it is (`--layers 4 --thickness 1.6 --copper
+1/0.5`, the fab's default for those), the fab's order number and what was chosen on its form (`--options
+finish=enig,colour=green`). The build-up is copied into the run whole, every ply, as the fab's catalogue had it on
+the day: a fab changes its catalogue, and what a board of an old run is made of must still be known when it is
+made again or when it fails. In the product's record the runs are the list `runs`, each with `on`, `fab`,
+`boards`, `layers`, `thickness`, `stackup`, `options`, `order`, `note`, `rev`.
 
 ## Watching
 

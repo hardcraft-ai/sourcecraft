@@ -56,23 +56,40 @@ Products (the boards made, each in a state: poc, dev, pilot, prod, obsolete)
                                                A line's seller code is kept only when the seller has the line's
                                                maker's number under it; others are listed as not taken
   sourcecraft product show ID [--json]
-  sourcecraft product quote ID FILE.json|- --maker NAME --total PRICE [--currency USD]
+  sourcecraft product quote ID FILE.json|- --fab NAME --total PRICE [--currency USD]
                     [--lines NAME=PRICE,..] [--options NAME=CHOICE,..] [--note T] [--on DATE]
   sourcecraft product quote ID NUMBER --remove take a quote written down wrong away (its number in quotes)
-                                               keep a maker's quote for the product's boards: FILE is what
+                                               keep a board fab's quote for the product's boards: FILE is what
                                                pcbcraft quote BOARD --boards N --json prints (what was asked),
-                                               --total what the maker asks for all of it, --lines its own
+                                               --total what the fab asks for all of it, --lines its own
                                                lines (board=31.20,assembly=80.50,parts=96.22,shipping=24),
                                                --options what was chosen on its form and the board does not
                                                say (finish=enig,colour=green,assembly=economic)
   sourcecraft product quotes [ID] [--json]     the quotes kept, each with the figures of its board: what later
                                                boards are priced from
+  sourcecraft product run ID --fab NAME --boards N [--stackup NAME] [--layers N --thickness MM --copper O/I]
+                    [--options NAME=CHOICE,..] [--order NUMBER] [--note T] [--on DATE]
+  sourcecraft product run ID NUMBER --remove   a production run of the product's boards: the fab, the build-up
+                                               it made them with (the fab's default for the layers, thickness
+                                               and copper when no --stackup names one), kept as the fab's
+                                               catalogue had it that day, the fab's order number and the
+                                               choices of its form
+  sourcecraft product runs [ID] [--json]       the runs kept: what each product's boards were made of, and where
   sourcecraft watch [--json] [--keep]          parts at risk, the worst first; --keep stores the watch in the
                                                catalogue and says what is new since the last time
 
 A board's bill of materials through the catalogue (for PCBCraft's view of it)
   sourcecraft bom FILE.json|- [--org ORG]      pcbcraft bom --json with each line's part, offers, shelf,
                                                warnings and facts, as JSON; nothing is written
+
+Board fabs (the factories that make and assemble boards; not the sellers parts are bought from, nor the
+makers of parts: one company may be a seller and a fab, and is then in both)
+  sourcecraft fabs [--json]                    the fabs there are, with the layer counts of their build-ups
+  sourcecraft fab show NAME [--layers N] [--json]
+                                               a fab: its smallest features without extra cost, where it was read
+  sourcecraft fab stackups NAME [--layers N] [--thickness MM] [--copper O/I] [--stackup NAME] [--json]
+                                               the fab's layer build-ups, each ply with thickness, material and
+                                               dielectric constant (--json); PCBCraft reads the same catalogue
 
 Public facts (package, marking, footprints, symbols, what a designer must know, each with where it was read)
   sourcecraft facts [check] [--facts DIR]      check every fact file
@@ -200,6 +217,7 @@ fn main() {
         "db" => db_cmd(&argv[1..]),
         "serve" | "web" => web_cmd(cmd, &argv[1..]),
         "product" | "products" => product_cmd(cmd, &argv[1..]),
+        "fab" | "fabs" => fab_cmd(cmd, &argv[1..]),
         "watch" => watch_cmd(&argv[1..]),
         "bom" => bom_cmd(&argv[1..]),
         "prefer" | "preferred" | "alternate" => preferred_cmd(cmd, &argv[1..]),
@@ -372,7 +390,7 @@ fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
             if a.has("remove") {
                 let n: usize = f.parse().map_err(|_| format!("product quote {id} NUMBER --remove: the quote's number in sourcecraft product quotes {id}, not '{f}'"))?;
                 let q = products::remove_quote(&cat, id, n)?;
-                println!("quote      {id}: number {n}, {} for {} board(s), {} {} of {}, taken away", text(&q, "maker"), num(&q, "boards"), num(&q, "total"), text(&q, "currency"), text(&q, "on"));
+                println!("quote      {id}: number {n}, {} for {} board(s), {} {} of {}, taken away", text(&q, "fab"), num(&q, "boards"), num(&q, "total"), text(&q, "currency"), text(&q, "on"));
                 return Ok(true);
             }
             let text_in = if f == "-" {
@@ -395,10 +413,11 @@ fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
                 options.push((k.trim().to_lowercase(), v.trim().to_string()));
             }
             let total = a.num("total")?.ok_or("--total PRICE: what the maker asks for all of it")?;
-            let said = products::Quoted { maker: a.get("maker").unwrap_or(""), total, currency: a.get("currency").unwrap_or("USD"), lines: &lines, options: &options, note: a.get("note"), on: a.get("on") };
+            // --maker was its name before fabs and the makers of parts were told apart.
+            let said = products::Quoted { fab: a.get("fab").or(a.get("maker")).unwrap_or(""), total, currency: a.get("currency").unwrap_or("USD"), lines: &lines, options: &options, note: a.get("note"), on: a.get("on") };
             let q = products::quote_record(&asked, &said)?;
             let (q, rest) = products::add_quote(&cat, id, q)?;
-            println!("quote      {id}: {} for {} board(s), {} {} in all, {} a board, kept", text(&q, "maker"), num(&q, "boards"), num(&q, "total"), text(&q, "currency"), num(&q, "a_board"));
+            println!("quote      {id}: {} for {} board(s), {} {} in all, {} a board, kept", text(&q, "fab"), num(&q, "boards"), num(&q, "total"), text(&q, "currency"), num(&q, "a_board"));
             if lines.is_empty() {
                 println!("           no lines: the price is learnt from what the board, the assembly, the parts and the shipping each cost (--lines NAME=PRICE,..)");
             } else if rest.abs() > 0.005 * total {
@@ -406,9 +425,9 @@ fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
             } else {
                 println!("           its {} line(s) add up to the total", lines.len());
             }
-            let same = products::quotes(&cat, Some(id)).iter().filter(|(_, _, o)| text(o, "maker") == text(&q, "maker") && num(o, "boards") == num(&q, "boards") && num(o, "total") == num(&q, "total")).count();
+            let same = products::quotes(&cat, Some(id)).iter().filter(|(_, _, o)| text(o, "fab") == text(&q, "fab") && num(o, "boards") == num(&q, "boards") && num(o, "total") == num(&q, "total")).count();
             if same > 1 {
-                println!("           {same} quotes of this maker, number of boards and price are kept now: if this one was given twice, sourcecraft product quote {id} NUMBER --remove (numbers in sourcecraft product quotes {id})");
+                println!("           {same} quotes of this fab, number of boards and price are kept now: if this one was given twice, sourcecraft product quote {id} NUMBER --remove (numbers in sourcecraft product quotes {id})");
             }
             Ok(true)
         }
@@ -422,7 +441,7 @@ fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
             for (id, n, q) in &all {
                 let f = |k: &str| q.path(&["figures", k]).and_then(|v| v.as_f64()).unwrap_or(0.0);
                 let kinds = q.get("parts").map(|p| format!(" ({} basic, {} extended)", num(p, "basic_kinds"), num(p, "extended_kinds"))).unwrap_or_default();
-                println!("  {} {:<18} {:<3} rev {:<3} {:<8} {:>4} boards {:>9.2} {}  {:>8.2} a board", text(q, "on"), id, format!("#{n}"), Some(text(q, "rev")).filter(|r| !r.is_empty()).unwrap_or_else(|| "-".into()), text(q, "maker"), num(q, "boards"), num(q, "total"), text(q, "currency"), num(q, "a_board"));
+                println!("  {} {:<18} {:<3} rev {:<3} {:<8} {:>4} boards {:>9.2} {}  {:>8.2} a board", text(q, "on"), id, format!("#{n}"), Some(text(q, "rev")).filter(|r| !r.is_empty()).unwrap_or_else(|| "-".into()), text(q, "fab"), num(q, "boards"), num(q, "total"), text(q, "currency"), num(q, "a_board"));
                 println!("             {} x {} mm, {} layers, {:.1} mm; {} parts of {} kinds{kinds}, {} + {} joints, {} side(s)", f("width"), f("height"), f("layers"), f("thickness"), f("parts_front") + f("parts_back"), f("kinds"), f("smd_joints"), f("hole_joints"), f("sides"));
                 if let Some(l) = q.get("lines") {
                     println!("             {}", l.entries().map(|(k, v)| format!("{k} {}", v.as_f64().unwrap_or(0.0))).collect::<Vec<_>>().join(", "));
@@ -436,7 +455,128 @@ fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
             }
             Ok(true)
         }
-        other => Err(format!("sourcecraft product: add, state, set, bom, quote, quotes, show or list, not '{other}'")),
+        "run" => {
+            let id = arg(1, "ID --fab NAME --boards N (or ID NUMBER --remove)")?;
+            if a.has("remove") {
+                let f = arg(2, "ID NUMBER --remove")?;
+                let n: usize = f.parse().map_err(|_| format!("product run {id} NUMBER --remove: the run's number in sourcecraft product runs {id}, not '{f}'"))?;
+                let r = products::remove_run(&cat, id, n)?;
+                println!("run        {id}: number {n}, {} boards at {} of {}, taken away", num(&r, "boards"), text(&r, "fab"), text(&r, "on"));
+                return Ok(true);
+            }
+            let mut options = Vec::new();
+            for kv in a.get("options").unwrap_or("").split(',').filter(|s| !s.trim().is_empty()) {
+                let (k, v) = kv.split_once('=').ok_or_else(|| format!("--options {kv}: NAME=CHOICE, as finish=enig,colour=green"))?;
+                options.push((k.trim().to_lowercase(), v.trim().to_string()));
+            }
+            let (outer_oz, inner_oz) = match a.get("copper") {
+                Some(c) => sourcecraft::fabs::copper(c)?,
+                None => (None, None),
+            };
+            let layers = a.num("layers")?.map(|l| l as usize);
+            let want = sourcecraft::fabs::Want { name: a.get("stackup"), layers, thickness: a.num("thickness")?, outer_oz, inner_oz };
+            let fab = a.get("fab").ok_or("--fab NAME: the board fab that made them (sourcecraft fabs)")?;
+            let boards = a.num("boards")?.ok_or("--boards N: how many boards were ordered")?;
+            let r = products::Ran { fab, want, boards, options: &options, order: a.get("order"), note: a.get("note"), on: a.get("on") };
+            let run = products::add_run(&cat, id, products::run_record(&r)?)?;
+            let st = run.get("stackup").cloned().unwrap_or(Json::Null);
+            println!("run        {id}: {} boards at {}, rev {}, kept", num(&run, "boards"), text(&run, "fab"), Some(text(&run, "rev")).filter(|r| !r.is_empty()).unwrap_or_else(|| "-".into()));
+            println!("           {}", sourcecraft::fabs::line(&st));
+            if text(&run, "order").is_empty() {
+                println!("           no order number: --order NUMBER finds the fab's own record of the run later");
+            }
+            Ok(true)
+        }
+        "runs" => {
+            let all = products::runs(&cat, a.pos.get(1).map(|s| s.as_str()));
+            if a.has("json") {
+                println!("{}", Json::Arr(all.iter().map(|(id, n, q)| { let mut j = q.clone(); j.set("product", id.as_str().into()); j.set("number", (*n).into()); j }).collect()).pretty());
+                return Ok(true);
+            }
+            println!("runs       {}  {}{}", cat.org, all.len(), a.pos.get(1).map(|p| format!(" of {p}")).unwrap_or_default());
+            for (id, n, r) in &all {
+                println!("  {} {:<18} {:<3} rev {:<3} {:<8} {:>5} boards  {}", text(r, "on"), id, format!("#{n}"), Some(text(r, "rev")).filter(|r| !r.is_empty()).unwrap_or_else(|| "-".into()), text(r, "fab"), num(r, "boards"), text(r, "order"));
+                println!("             {}", sourcecraft::fabs::line(r.get("stackup").unwrap_or(&Json::Null)));
+                if let Some(o) = r.get("options") {
+                    println!("             {}", o.entries().map(|(k, v)| format!("{k} {}", v.as_str().unwrap_or(""))).collect::<Vec<_>>().join(", "));
+                }
+                if !text(r, "note").is_empty() {
+                    println!("             {}", text(r, "note"));
+                }
+            }
+            Ok(true)
+        }
+        other => Err(format!("sourcecraft product: add, state, set, bom, quote, quotes, run, runs, show or list, not '{other}'")),
+    }
+}
+
+fn fab_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
+    use sourcecraft::fabs;
+    let a = Args::parse(argv, &["json"])?;
+    let sub = if cmd == "fabs" { "list" } else { a.pos.first().map(|s| s.as_str()).unwrap_or("list") };
+    let name = || a.pos.get(1).map(|s| s.as_str()).ok_or_else(|| format!("sourcecraft fab {sub} NAME: one of {}", fabs::names().join(", ")));
+    match sub {
+        "list" | "ls" => {
+            let all: Vec<fabs::Fab> = fabs::names().iter().map(|n| fabs::load(n)).collect::<Result<_, _>>()?;
+            if a.has("json") {
+                println!("{}", Json::Arr(all.iter().map(|f| Json::obj(vec![("id", f.id.as_str().into()), ("name", f.name().into()), ("layers", Json::Arr(f.layer_counts().into_iter().map(|l| (l as f64).into()).collect())), ("stackups", (f.stackups.len() as f64).into())])).collect()).pretty());
+                return Ok(true);
+            }
+            println!("fabs       {}", all.len());
+            for f in &all {
+                println!("  {:<10} {:<10} {} build-ups, {} layers  {}", f.id, f.name(), f.stackups.len(), f.layer_counts().iter().map(|l| l.to_string()).collect::<Vec<_>>().join(", "), text(&f.profile, "checked"));
+            }
+            Ok(true)
+        }
+        "show" => {
+            let f = fabs::load(name()?)?;
+            let layers = a.num("layers")?.map(|l| l as usize);
+            if a.has("json") {
+                let mut j = f.profile.clone();
+                if let Some(l) = layers {
+                    j = f.limits(l).cloned().ok_or_else(|| format!("{} gives no limits for {l} layers", f.name()))?;
+                }
+                println!("{}", j.pretty());
+                return Ok(true);
+            }
+            println!("{}  {}  checked {}", f.name(), text(&f.profile, "kind"), text(&f.profile, "checked"));
+            println!("  {}", text(&f.profile, "service"));
+            for l in layers.map(|l| vec![l]).unwrap_or_else(|| f.layer_counts()) {
+                let Some(m) = f.limits(l) else { continue };
+                println!("  {:>2} layers  track {} space {} via {}/{} edge {} hole to hole {} mm", l, num(m, "track"), num(m, "space"), num(m, "via_drill"), num(m, "via_dia"), num(m, "edge"), num(m, "hole_to_hole"));
+            }
+            for n in f.profile.get("notes").map(|n| n.as_arr()).unwrap_or(&[]) {
+                println!("  - {}", n.as_str().unwrap_or(""));
+            }
+            for s in f.profile.get("sources").map(|n| n.as_arr()).unwrap_or(&[]) {
+                println!("  {}", s.as_str().unwrap_or(""));
+            }
+            Ok(true)
+        }
+        "stackups" | "stackup" => {
+            let f = fabs::load(name()?)?;
+            let (outer_oz, inner_oz) = match a.get("copper") {
+                Some(c) => fabs::copper(c)?,
+                None => (None, None),
+            };
+            let w = fabs::Want { name: a.get("stackup"), layers: a.num("layers")?.map(|l| l as usize), thickness: a.num("thickness")?, outer_oz, inner_oz };
+            let all = f.stackups(&w);
+            if a.has("json") {
+                println!("{}", Json::Arr(all.into_iter().cloned().collect()).pretty());
+                return Ok(true);
+            }
+            println!("stackups   {}  {}", f.name(), all.len());
+            for st in &all {
+                println!("  {}", fabs::line(st));
+            }
+            if all.len() == 1 {
+                for p in all[0].get("stack").map(|s| s.as_arr()).unwrap_or(&[]) {
+                    println!("    {:<8} {:>7.4} mm  {} {}", text(p, "type"), num(p, "thickness"), text(p, "material"), p.get("epsilon_r").and_then(|e| e.as_f64()).map(|e| format!("εr {e}")).unwrap_or_default());
+                }
+            }
+            Ok(!all.is_empty())
+        }
+        other => Err(format!("sourcecraft fab: show or stackups, not '{other}'")),
     }
 }
 

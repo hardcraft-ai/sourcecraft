@@ -104,24 +104,43 @@ sourcecraft watch                               # parts at risk, the worst first
 listed as `not taken` carry a code that is another part's (a field left on the board from the part that was
 there before). The board's field is what is wrong then: correct it there, and the catalogue stays clean.
 
-**What a maker asked for the boards** is kept with the product, so that the next board can be priced before it
-is ordered. When the user has a quote (from the maker's order page: they get it, you do not order or upload
+**What a fab asked for the boards** is kept with the product, so that the next board can be priced before it
+is ordered. When the user has a quote (from the fab's order page: they get it, you do not order or upload
 anything for them), record it with the figures of the board it was for:
 
 ```sh
-pcbcraft quote BOARD --boards 5 --prices --json | sourcecraft product quote sensor-node - --maker jlcpcb \
+pcbcraft quote BOARD --boards 5 --prices --json | sourcecraft product quote sensor-node - --fab jlcpcb \
   --total 231.40 --lines board=31.20,assembly=80.50,parts=96.22,shipping=23.48 --options finish=enig,assembly=economic
 sourcecraft product quotes [ID]           # every quote kept, with its board's figures
 ```
 
-`--total` is everything the maker asks; `--lines` are the lines of its page, all of them, in plain names of your
+`--total` is everything the fab asks; `--lines` are the lines of its page, all of them, in plain names of your
 own kept the same from quote to quote (`board`, `assembly`, `parts`, `shipping`, `fees`, `tax`): the command says
 whether they add up to the total. `--options` are the choices on the form that the board does not hold, any name
 with its choice (`finish=enig,colour=green,assembly=economic,delivery=dhl`): give the ones the user tells, and
-the same names every time. `--boards` on the pcbcraft side is the number the maker quoted for. Ask the user for
+the same names every time. `--boards` on the pcbcraft side is the number the fab quoted for. Ask the user for
 the numbers as the page shows them; never estimate a line. A quote for another number of boards, or with another
 choice, is a quote of its own: several of the same board are what the price is learnt from. One written down
 wrong is taken away by its number in the list: `sourcecraft product quote sensor-node 2 --remove`.
+
+A **fab** makes the boards (JLCPCB's board factory); a **seller** sells the parts (DigiKey, JLCPCB's parts shop);
+a **maker** makes a part (TI, ST). Keep them apart in what you say and write: `--fab` names the board fab,
+`--maker` a part's maker. `sourcecraft fabs` lists the fabs, `sourcecraft fab show jlcpcb --layers 4` its
+smallest features, `sourcecraft fab stackups jlcpcb --layers 4 --thickness 1.6` its layer build-ups.
+
+**A production run** is kept when the boards are ordered, from what the user tells of the order:
+
+```sh
+sourcecraft product run sensor-node --fab jlcpcb --boards 50 --layers 4 --thickness 1.6 --copper 1/0.5 \
+  --order Y1234567 --options finish=enig,colour=green
+sourcecraft product run sensor-node --fab jlcpcb --boards 50 --stackup JLC04161H-7628   # a build-up by its name
+sourcecraft product runs [ID]             # what each product's boards were made of, and where
+```
+
+The build-up named, or the fab's default for the layers, thickness and copper, is copied into the run whole:
+what the boards of that run are made of stays known though the fab's catalogue changes. If the command says
+several build-ups fit, ask the user which was ordered (the order page shows the fab's name of it); do not pick
+one. A run written down wrong: `sourcecraft product run sensor-node NUMBER --remove`.
 
 `--build` is boards a year; the watch measures the sellers' stock against a year of building. A product's state is
 the user's decision: never change it unasked. poc lasts until the board exists and its firmware can be worked on;

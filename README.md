@@ -35,6 +35,14 @@ production uses is what must not be lost: the watch measures the sellers' stock 
 tells end of life, last-time-buy, a single source and a short shelf, the worst first. Run `sourcecraft refresh` and
 `sourcecraft watch --keep` every night and it tells you what is new.
 
+**Sellers, fabs and makers** are three different things. A **seller** (DigiKey, JLCPCB's parts shop) sells parts
+and is asked their price and stock. A **fab** ([fabs/](fabs/), JLCPCB's board factory) makes and assembles boards:
+what it can make is public, its smallest features without extra cost and its catalogue of layer build-ups, each
+ply with its thickness, material and dielectric constant. A **maker** (Texas Instruments, ST) makes a part. One
+company may be a seller and a fab, and is then in both lists. A product keeps the fab's quotes and its
+**production runs**: which fab made the boards, with which build-up as the fab's catalogue had it on that day,
+how many, the fab's order number and what was chosen on its form.
+
 ## Use
 
 ```sh
@@ -54,7 +62,9 @@ sourcecraft alternate BSS123 BSS123LT1G --kind drop-in   # an approved alternate
 sourcecraft preferred                       # the preferred parts, ★ nothing missing, ☆ something
 sourcecraft product add sensor-node --state prod --build 2000
 sourcecraft product bom sensor-node bom.json --rev B   # from pcbcraft bom --json
-sourcecraft product quote sensor-node quote.json --maker jlcpcb --total 231.40   # a maker's price, with the board's figures (pcbcraft quote --json)
+sourcecraft product quote sensor-node quote.json --fab jlcpcb --total 231.40   # a fab's price, with the board's figures (pcbcraft quote --json)
+sourcecraft product run sensor-node --fab jlcpcb --boards 50 --layers 4 --thickness 1.6 --copper 1/0.5 --order Y1234
+sourcecraft fabs                            # board fabs; fab show NAME, fab stackups NAME --layers 4
 sourcecraft watch                           # parts at risk, the worst first
 sourcecraft serve                           # the web view on this machine: parts, watch, shelf, needs, facts
 sourcecraft db                              # where the store is: files, or your database (docs/database.md)

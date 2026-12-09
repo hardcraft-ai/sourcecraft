@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Board fabs: the factories that make a product's boards and assemble them. A fab is not a seller:
+//! a seller (DigiKey, JLCPCB's parts shop) sells parts and is asked about their price and stock; a fab
+//! (JLCPCB's board factory) makes boards and is asked what it can make. One company may be both, and
+//! is then two entries, one in each list. Nor is a fab the maker of a part (Texas Instruments, ST).
+//!
+//! What a fab can make is public: the smallest features it makes without extra cost, by layer count,
+//! and its catalogue of layer build-ups, each with the thickness, material and dielectric constant of
+//! every ply, read from the fab's own pages. It lives in this repository (`fabs/NAME.json` and
+//! `fabs/NAME-stackups.json`), so adding a fab means adding two files. PCBCraft reads the same data
+//! through [`sources`].
+
+use crate::json::Json;
+
+/// Per fab: its profile and its catalogue of layer build-ups.
+const FABS: [(&str, &str, &str); 1] = [("jlcpcb", include_str!("../../fabs/jlcpcb.json"), include_str!("../../fabs/jlcpcb-stackups.json"))];
+
+pub fn names() -> Vec<&'static str> {
+    FABS.iter().map(|f| f.0).collect()
+}
+
+/// The fab's profile and its build-ups as they are in the repository, for a reader of its own.
+pub fn sources(name: &str) -> Result<(&'static str, &'static str), String> {
+    FABS.iter().find(|f| f.0.eq_ignore_ascii_case(name.trim())).map(|f| (f.1, f.2)).ok_or_else(|| format!("no fab '{name}': one of {}", names().join(", ")))
+}
+
+pub struct Fab {
+    pub id: String,
+    pub profile: Json,
+    pub stackups: Vec<Json>,
+}
+
+/// What a build-up is chosen by; a field left `None` is any.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Want<'a> {
+    pub name: Option<&'a str>,
+    pub layers: Option<usize>,
+    pub thickness: Option<f64>,
+    pub outer_oz: Option<f64>,
+    pub inner_oz: Option<f64>,
+}
+
+fn f(j: &Json, k: &str) -> f64 {
+    j.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0)
+}
+
+fn s(j: &Json, k: &str) -> String {
+    j.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string()
+}
+
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-6
+}
+
+/// The build-up in a line: "JLC04161H-7628: 4 layers, 1.6 mm, 1/0.5 oz".
+pub fn line(st: &Json) -> String {
+    let name = s(st, "name");
+    let name = if s(st, "template").is_empty() { name } else { format!("{name} ({})", s(st, "template")) };
+    let copper = if f(st, "inner_oz") > 0.0 { format!("{}/{} oz", f(st, "outer_oz"), f(st, "inner_oz")) } else { format!("{} oz", f(st, "outer_oz")) };
+    format!("{name}: {} layers, {} mm, {copper}{}", f(st, "layers"), f(st, "thickness"), if st.get("default").and_then(|d| d.as_bool()) == Some(true) { ", the fab's default" } else { "" })
+}
+
+pub fn load(name: &str) -> Result<Fab, String> {
+    let (p, st) = sources(name)?;
+    let profile = Json::parse(p).map_err(|e| format!("fabs/{name}.json: {e}"))?;
+    let stackups = Json::parse(st).map_err(|e| format!("fabs/{name}-stackups.json: {e}"))?.as_arr().to_vec();
+    Ok(Fab { id: name.trim().to_lowercase(), profile, stackups })
+}
+
+impl Fab {
+    pub fn name(&self) -> String {
+        s(&self.profile, "name")
+    }
+
+    /// The layer counts there are build-ups for, fewest first.
+    pub fn layer_counts(&self) -> Vec<usize> {
+        let mut v: Vec<usize> = self.stackups.iter().map(|s| f(s, "layers") as usize).collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    }
+
+    /// The build-ups that fit what is wanted, in the catalogue's order.
+    pub fn stackups(&self, w: &Want) -> Vec<&Json> {
+        self.stackups
+            .iter()
+            .filter(|st| w.name.is_none_or(|n| s(st, "name").eq_ignore_ascii_case(n) || s(st, "template").eq_ignore_ascii_case(n)))
+            .filter(|st| w.layers.is_none_or(|l| f(st, "layers") as usize == l))
+            .filter(|st| w.thickness.is_none_or(|t| near(f(st, "thickness"), t)))
+            .filter(|st| w.outer_oz.is_none_or(|o| near(f(st, "outer_oz"), o)))
+            .filter(|st| w.inner_oz.is_none_or(|i| near(f(st, "inner_oz"), i)))
+            .collect()
+    }
+
+    /// The one build-up wanted. Without a name it is the fab's default for what is given; a name the
+    /// fab gives several build-ups (its "No requirement") is told apart by thickness and copper.
+    pub fn stackup(&self, w: &Want) -> Result<Json, String> {
+        let all = self.stackups(w);
+        let named = all.iter().filter(|st| w.name.is_none_or(|n| s(st, "name").eq_ignore_ascii_case(n))).copied().collect::<Vec<_>>();
+        let pick: Vec<&Json> = if w.name.is_some() {
+            // A template's own entry before the default that carries the same template.
+            if named.is_empty() { all.clone() } else { named }
+        } else {
+            all.iter().filter(|st| st.get("default").and_then(|d| d.as_bool()) == Some(true)).copied().collect()
+        };
+        match pick.as_slice() {
+            [one] => Ok((*one).clone()),
+            [] => Err(format!("{} has no build-up {}: sourcecraft fab stackups {}{}", self.name(), want_text(w), self.id, w.layers.map(|l| format!(" --layers {l}")).unwrap_or_default())),
+            many => Err(format!("{} build-ups of {} fit {}; say which by --thickness, --copper OUTER/INNER or --stackup NAME:\n  {}", many.len(), self.name(), want_text(w), many.iter().take(12).map(|st| line(st)).collect::<Vec<_>>().join("\n  "))),
+        }
+    }
+
+    /// The smallest features made without extra cost for a layer count: the fab gives one set for
+    /// every multilayer board, kept under the fewest layers it applies to.
+    pub fn limits(&self, layers: usize) -> Option<&Json> {
+        let l = self.profile.get("limits")?;
+        l.entries().filter_map(|(k, v)| k.parse::<usize>().ok().map(|n| (n, v))).filter(|(n, _)| *n <= layers).max_by_key(|(n, _)| *n).map(|(_, v)| v)
+    }
+}
+
+fn want_text(w: &Want) -> String {
+    let mut v = Vec::new();
+    if let Some(n) = w.name {
+        v.push(format!("'{n}'"));
+    }
+    if let Some(l) = w.layers {
+        v.push(format!("{l} layers"));
+    }
+    if let Some(t) = w.thickness {
+        v.push(format!("{t} mm"));
+    }
+    match (w.outer_oz, w.inner_oz) {
+        (Some(o), Some(i)) => v.push(format!("{o}/{i} oz")),
+        (Some(o), None) => v.push(format!("{o} oz outer")),
+        (None, Some(i)) => v.push(format!("{i} oz inner")),
+        _ => {}
+    }
+    if v.is_empty() { "of any kind".into() } else { v.join(", ") }
+}
+
+/// "1/0.5" or "1": outer and inner copper in ounces.
+pub fn copper(text: &str) -> Result<(Option<f64>, Option<f64>), String> {
+    let bad = || format!("--copper {text}: ounces of outer copper, and of inner after a slash (1/0.5)");
+    let (o, i) = match text.split_once('/') {
+        Some((o, i)) => (o, Some(i)),
+        None => (text, None),
+    };
+    let o: f64 = o.trim().parse().map_err(|_| bad())?;
+    let i = match i {
+        Some(i) => Some(i.trim().parse::<f64>().map_err(|_| bad())?),
+        None => None,
+    };
+    Ok((Some(o), i))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_fab_reads_and_its_build_ups_add_up() {
+        for n in names() {
+            let fab = load(n).unwrap();
+            assert!(!fab.name().is_empty() && !fab.stackups.is_empty(), "{n}");
+            for st in &fab.stackups {
+                let plies = st.get("stack").map(|s| s.as_arr()).unwrap_or(&[]);
+                let coppers = plies.iter().filter(|p| s(p, "type") == "copper").count();
+                assert_eq!(coppers, f(st, "layers") as usize, "{}", line(st));
+                let total: f64 = plies.iter().map(|p| f(p, "thickness")).sum();
+                assert!((total - f(st, "thickness")).abs() < 0.25 * f(st, "thickness"), "{}: {total} mm of plies", line(st));
+            }
+            // One default for every layer count.
+            for l in fab.layer_counts() {
+                assert!(fab.stackup(&Want { layers: Some(l), thickness: Some(1.6), outer_oz: Some(1.0), inner_oz: if l > 2 { Some(0.5) } else { None }, ..Default::default() }).is_ok(), "{n} {l} layers");
+            }
+        }
+    }
+
+    #[test]
+    fn a_build_up_is_found_by_its_name_or_by_what_it_is() {
+        let fab = load("JLCPCB").unwrap();
+        let st = fab.stackup(&Want { name: Some("jlc04161h-7628"), ..Default::default() }).unwrap();
+        assert_eq!((f(&st, "layers"), f(&st, "thickness"), s(&st, "name").as_str()), (4.0, 1.6, "JLC04161H-7628"));
+        // The default needs the thickness and copper to be one.
+        assert!(fab.stackup(&Want { layers: Some(4), ..Default::default() }).unwrap_err().contains("say which"));
+        let d = fab.stackup(&Want { layers: Some(4), thickness: Some(1.6), outer_oz: Some(1.0), inner_oz: Some(0.5), ..Default::default() }).unwrap();
+        assert_eq!(s(&d, "template"), "JLC04161H-7628");
+        assert!(fab.stackup(&Want { layers: Some(3), ..Default::default() }).unwrap_err().contains("no build-up"));
+        assert_eq!(fab.limits(6).map(|l| f(l, "track")), Some(0.09));
+        assert_eq!(fab.limits(2).map(|l| f(l, "track")), Some(0.1));
+        assert!(load("pcbway").is_err());
+        assert_eq!(copper("1/0.5").unwrap(), (Some(1.0), Some(0.5)));
+        assert!(copper("x").is_err());
+    }
+}
