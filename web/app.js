@@ -128,6 +128,7 @@ function viewProducts() {
       { key: 'rev', label: 'Rev', get: (p) => p.rev || '' },
       { key: 'build', label: 'Boards a year', get: (p) => p.build || 0, cls: 'num' },
       { key: 'lines', label: 'Lines', get: (p) => arr(p.bom).length, cls: 'num' },
+      { key: 'runs', label: 'Runs', get: (p) => arr(p.runs).reduce((a, r) => a + (r.boards || 0), 0), cls: 'num', html: (p) => (arr(p.runs).length ? `${arr(p.runs).reduce((a, r) => a + (r.boards || 0), 0)} <span class="muted">in ${arr(p.runs).length}</span>` : ''), csv: (p) => arr(p.runs).reduce((a, r) => a + (r.boards || 0), 0) },
       { key: 'cost', label: 'Parts each', get: (p) => cost(p).v, html: (p) => esc(cost(p).text), csv: (p) => cost(p).text, cls: 'num' },
       { key: 'risk', label: 'Watch', get: (p) => count(p, 'bad') * 1000 + count(p, 'warn'), html: (p) => { const b = count(p, 'bad'), w = count(p, 'warn'); return (b ? tag(['bad', `${b} bad`]) : '') + (w ? tag(['warn', `${w} warning${w > 1 ? 's' : ''}`]) : '') || tag(['ok', 'ok']); }, csv: (p) => `${count(p, 'bad')} bad, ${count(p, 'warn')} warnings` },
     ],
@@ -169,7 +170,8 @@ function viewProduct(id) {
     ${arr(p.states).length ? `<p class="muted">${arr(p.states).map((s) => `${esc(s.state)} ${esc(String(s.at || '').slice(0, 10))}`).join(' → ')}</p>` : ''}
   </div>
   <div class="wide"><table><thead><tr><th>Qty</th><th>Part</th><th>Value</th><th class="hide-s">Footprint</th><th>Each for ${esc(n)} boards</th><th>Watch</th><th class="hide-s">References</th></tr></thead>
-  <tbody>${rows || '<tr><td colspan="7" class="muted">No bill of materials yet.</td></tr>'}</tbody></table></div>`;
+  <tbody>${rows || '<tr><td colspan="7" class="muted">No bill of materials yet.</td></tr>'}</tbody></table></div>
+  ${runsOf(p)}${quotesOf(p)}`;
 }
 
 function viewStock() {
@@ -287,12 +289,145 @@ function viewFact(mpn) {
   return `<div class="card"><h2 class="mono">${esc(f.mpn)}</h2><div class="muted">${esc(f.maker)}</div><p>${esc(f.description)}</p>${factCard(f)}</div>`;
 }
 
+// ---------------------------------------------------------------- fabs and runs
+
+// A fab makes the boards (and assembles them); a seller sells the parts; a maker makes a part.
+const oz = (s) => (s.inner_oz > 0 ? `${s.outer_oz}/${s.inner_oz} oz` : `${s.outer_oz} oz`);
+const fabOf = (id) => arr(data.fabs).find((f) => f.id === id);
+const stackName = (s) => (s.template ? `${s.name} (${s.template})` : s.name);
+
+// The build-up of a run in the fab's catalogue as it is now: the same name, layers, thickness and copper.
+function stackIndex(fab, s) {
+  const f = fabOf(fab);
+  if (!f || !s) return -1;
+  return arr(f.stackups).findIndex((x) => x.name === s.name && x.layers === s.layers && x.thickness === s.thickness && x.outer_oz === s.outer_oz && x.inner_oz === s.inner_oz && (x.template || '') === (s.template || ''));
+}
+
+function limitsTable(f) {
+  const l = f.limits || {};
+  const keys = Object.keys(l).sort((a, b) => a - b);
+  if (!keys.length) return '';
+  const row = (k) => `<tr><td>${esc(k)}${k === keys[keys.length - 1] && keys.length > 1 ? '+' : ''}</td><td class="num">${esc(l[k].track)}</td><td class="num">${esc(l[k].space)}</td><td class="num">${esc(l[k].via_drill)} / ${esc(l[k].via_dia)}</td><td class="num">${esc(l[k].edge)}</td><td class="num">${esc(l[k].hole_to_hole)}</td></tr>`;
+  return `<div class="wide"><table class="limits"><thead><tr><th>Layers</th><th>Track</th><th>Space</th><th>Via drill / pad</th><th>To edge</th><th>Hole to hole</th></tr></thead><tbody>${keys.map(row).join('')}</tbody></table></div><p class="muted">Smallest features made without extra cost, mm.</p>`;
+}
+
+function viewFabs() {
+  const rows = arr(data.fabs).flatMap((f) => arr(f.stackups).map((s, i) => ({ ...s, fab: f.id, fabName: f.name, i })));
+  const runs = new Map();
+  for (const p of arr(data.products)) for (const r of arr(p.runs)) { const k = `${r.fab}/${stackIndex(r.fab, r.stackup)}`; runs.set(k, (runs.get(k) || 0) + 1); }
+  const head = arr(data.fabs).map((f) => `<div class="card"><h2><a href="#fab/${esc(f.id)}">${esc(f.name)}</a></h2><div class="muted">${esc(f.kind || 'board fab')} · checked ${esc(f.checked)} · ${arr(f.stackups).length} layer build-ups</div>${limitsTable(f)}</div>`).join('');
+  return {
+    name: 'fabs',
+    rows,
+    head,
+    intro: 'Board fabs make the boards and assemble them; sellers sell the parts. Below, every layer build-up a fab offers: filter by layers or thickness (for instance "6 layers 1.6"), open one for its plies.',
+    columns: [
+      { key: 'fab', label: 'Fab', get: (s) => s.fabName },
+      { key: 'name', label: 'Build-up', get: (s) => stackName(s), html: (s) => `<a href="#stackup/${esc(s.fab)}/${s.i}">${esc(stackName(s))}</a>${s.default ? ' <span class="tag ok">default</span>' : ''}` },
+      { key: 'layers', label: 'Layers', get: (s) => s.layers, cls: 'num', csv: (s) => s.layers },
+      { key: 'thickness', label: 'mm', get: (s) => s.thickness, cls: 'num' },
+      { key: 'copper', label: 'Copper', get: (s) => oz(s) },
+      { key: 'plies', label: 'Dielectrics', get: (s) => [...new Set(arr(s.stack).filter((p) => p.type !== 'copper').map((p) => p.material))].join(', ') },
+      { key: 'runs', label: 'Runs', get: (s) => runs.get(`${s.fab}/${s.i}`) || 0, cls: 'num', html: (s) => (runs.get(`${s.fab}/${s.i}`) ? esc(runs.get(`${s.fab}/${s.i}`)) : '') },
+    ],
+    search: (s) => `${s.layers} layers ${s.thickness} ${oz(s)} ${stackName(s)} ${s.fabName}`,
+  };
+}
+
+function plies(s) {
+  const st = arr(s.stack);
+  const total = st.reduce((a, p) => a + (p.thickness || 0), 0) || 1;
+  let cu = 0;
+  const coppers = st.filter((p) => p.type === 'copper').length;
+  const rows = st.map((p) => {
+    let label = p.type;
+    if (p.type === 'copper') { label = cu === 0 ? 'F.Cu' : cu === coppers - 1 ? 'B.Cu' : `In${cu}.Cu`; cu++; }
+    const h = Math.max(4, Math.round((p.thickness / total) * 260));
+    return `<div class="ply ${esc(p.type)}"><div class="what" title="${esc(p.type)}">${esc(label)}</div><div class="bar" style="height:${h}px" title="${esc(p.thickness)} mm"></div></div>`;
+  }).join('');
+  const table = st.map((p) => `<tr><td>${esc(p.type)}</td><td class="num">${esc(p.thickness)}</td><td>${esc(p.material || '')}</td><td class="num">${esc(p.epsilon_r ?? '')}</td></tr>`).join('');
+  return `<div class="stack">${rows}</div><div class="wide"><table><thead><tr><th>Ply</th><th>mm</th><th>Material</th><th>εr</th></tr></thead><tbody>${table}</tbody>
+    <tfoot><tr><td class="muted">in all</td><td class="num">${esc(total.toFixed(4))}</td><td colspan="2"></td></tr></tfoot></table></div>`;
+}
+
+function viewStackup(arg) {
+  const [fab, i] = String(arg || '').split('/');
+  const f = fabOf(fab);
+  const s = f && arr(f.stackups)[Number(i)];
+  if (!s) return `<div class="empty">No such build-up.</div>`;
+  const used = arr(data.products).flatMap((p) => arr(p.runs).map((r, n) => ({ p, r, n })).filter(({ r }) => r.fab === fab && stackIndex(fab, r.stackup) === Number(i)));
+  return `<div class="card"><h2>${esc(stackName(s))}</h2>
+    <div class="muted"><a href="#fab/${esc(f.id)}">${esc(f.name)}</a> · ${esc(s.layers)} layers · ${esc(s.thickness)} mm · ${esc(oz(s))}${s.default ? ' · the fab\'s default' : ''}</div>
+    ${s.note ? `<p class="muted">${esc(s.note)}</p>` : ''}
+    ${plies(s)}
+    <p class="muted">Read from <a href="${esc(s.source)}">${esc(s.source)}</a>.</p>
+    ${used.length ? `<h3>Runs made with it</h3><p>${used.map(({ p, r, n }) => `<a href="#run/${esc(p.id)}/${n + 1}">${esc(p.id)} #${n + 1}</a> ${esc(r.on)}, ${esc(r.boards)} boards`).join('<br>')}</p>` : ''}
+  </div>`;
+}
+
+function viewFab(id) {
+  const f = fabOf(id);
+  if (!f) return `<div class="empty">No fab ${esc(id)}.</div>`;
+  const hdi = f.hdi ? `<h3>HDI</h3><dl><dt>Layers</dt><dd>${esc(arr(f.hdi.layers).join('–'))}</dd><dt>Order</dt><dd>up to ${esc(f.hdi.max_order)}</dd>
+    ${f.hdi.laser ? `<dt>Laser vias</dt><dd>${esc(arr(f.hdi.laser.drills).join(', '))} mm, ring ${esc(f.hdi.laser.ring)} mm, filled</dd>` : ''}
+    ${f.hdi.buried ? `<dt>Buried vias</dt><dd>${esc(arr(f.hdi.buried.drill).join('–'))} mm, core at least ${esc(f.hdi.buried.core_min)} mm</dd>` : ''}</dl>` : '';
+  const counts = {};
+  for (const s of arr(f.stackups)) counts[s.layers] = (counts[s.layers] || 0) + 1;
+  return `<div class="card"><h2>${esc(f.name)}</h2><div class="muted">${esc(f.kind || 'board fab')} · checked ${esc(f.checked)}</div>
+    <p>${esc(f.service || '')}</p>${limitsTable(f)}
+    <h3>Layer build-ups</h3><p>${Object.entries(counts).map(([l, n]) => `<a href="#fabs" onclick="setTimeout(()=>{document.querySelector('#q').value='${esc(l)} layers';document.querySelector('#q').oninput()},0)">${esc(l)} layers</a> ${esc(n)}`).join(' · ')}</p>
+    ${hdi}
+    <h3>Notes</h3><ul>${arr(f.notes).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
+    <h3>Read from</h3><p>${arr(f.sources).map((s) => `<a href="${esc(s)}">${esc(s)}</a>`).join('<br>')}</p></div>`;
+}
+
+function runsOf(p) {
+  const rows = arr(p.runs).map((r, n) => {
+    const s = r.stackup || {};
+    const i = stackIndex(r.fab, s);
+    const f = fabOf(r.fab);
+    return `<tr><td><a href="#run/${esc(p.id)}/${n + 1}">${esc(r.on)}</a></td><td>${esc(r.rev || '')}</td><td>${f ? `<a href="#fab/${esc(f.id)}">${esc(f.name)}</a>` : esc(r.fab)}</td><td class="num">${esc(r.boards)}</td>
+      <td>${i >= 0 ? `<a href="#stackup/${esc(r.fab)}/${i}">${esc(stackName(s))}</a>` : esc(stackName(s))} <span class="muted">${esc(s.layers)} L, ${esc(s.thickness)} mm, ${esc(oz(s))}</span></td>
+      <td class="mono">${esc(r.order || '')}</td><td class="muted">${Object.entries(r.options || {}).map(([k, v]) => `${esc(k)} ${esc(v)}`).join(', ')}</td></tr>`;
+  }).join('');
+  return rows ? `<h3>Production runs</h3><div class="wide"><table><thead><tr><th>On</th><th>Rev</th><th>Fab</th><th>Boards</th><th>Build-up</th><th>Order</th><th>Chosen</th></tr></thead><tbody>${rows}</tbody></table></div>` : '';
+}
+
+function quotesOf(p) {
+  const rows = arr(p.quotes).map((q) => {
+    const f = q.figures || {};
+    const fab = q.fab || q.maker;
+    return `<tr><td>${esc(q.on)}</td><td>${esc(q.rev || '')}</td><td>${esc(fabOf(fab)?.name || fab)}</td><td class="num">${esc(q.boards)}</td><td class="num">${esc(Number(q.total).toFixed(2))} ${esc(q.currency)}</td><td class="num">${esc(Number(q.a_board).toFixed(2))}</td>
+      <td class="muted">${esc(f.width)} × ${esc(f.height)} mm, ${esc(f.layers)} L${f.thickness ? `, ${esc(f.thickness)} mm` : ''}</td>
+      <td class="muted">${Object.entries(q.lines || {}).map(([k, v]) => `${esc(k)} ${esc(v)}`).join(', ')}${q.options ? `<br>${Object.entries(q.options).map(([k, v]) => `${esc(k)} ${esc(v)}`).join(', ')}` : ''}</td></tr>`;
+  }).join('');
+  return rows ? `<h3>Quotes</h3><div class="wide"><table><thead><tr><th>On</th><th>Rev</th><th>Fab</th><th>Boards</th><th>Total</th><th>A board</th><th>Board</th><th>Lines</th></tr></thead><tbody>${rows}</tbody></table></div>` : '';
+}
+
+function viewRun(arg) {
+  const [id, n] = String(arg || '').split('/');
+  const p = arr(data.products).find((x) => x.id === id);
+  const r = p && arr(p.runs)[Number(n) - 1];
+  if (!r) return `<div class="empty">No such run.</div>`;
+  const s = r.stackup || {};
+  const f = fabOf(r.fab);
+  return `<div class="card"><h2><a href="#product/${esc(p.id)}">${esc(p.name || p.id)}</a>, run ${esc(n)}</h2>
+    <dl><dt>On</dt><dd>${esc(r.on)}</dd><dt>Revision</dt><dd>${esc(r.rev || '–')}</dd><dt>Fab</dt><dd>${f ? `<a href="#fab/${esc(f.id)}">${esc(f.name)}</a>` : esc(r.fab)}</dd>
+    <dt>Boards</dt><dd>${esc(r.boards)}</dd><dt>Order</dt><dd class="mono">${esc(r.order || '–')}</dd>
+    ${Object.entries(r.options || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}
+    ${r.note ? `<dt>Note</dt><dd>${esc(r.note)}</dd>` : ''}</dl>
+    <h3>Build-up as the fab had it then: ${esc(stackName(s))}</h3>
+    <div class="muted">${esc(s.layers)} layers · ${esc(s.thickness)} mm · ${esc(oz(s))}</div>
+    ${plies(s)}</div>`;
+}
+
 // ---------------------------------------------------------------- tables
 
 function filtered(t) {
   const q = $('#q').value.trim().toLowerCase();
   let rows = t.rows;
-  if (q) rows = rows.filter((r) => t.columns.some((c) => String(c.get(r) ?? '').toLowerCase().includes(q)) || JSON.stringify(r).toLowerCase().includes(q));
+  if (q && t.search) rows = rows.filter((r) => q.split(/\s+/).every((w) => t.search(r).toLowerCase().includes(w)));
+  else if (q) rows = rows.filter((r) => t.columns.some((c) => String(c.get(r) ?? '').toLowerCase().includes(q)) || JSON.stringify(r).toLowerCase().includes(q));
   if (sort.view === t.name && sort.key) {
     const c = t.columns.find((x) => x.key === sort.key);
     if (c) {
@@ -314,7 +449,7 @@ function drawTable(t) {
   const head = t.columns.map((c) => `<th data-k="${c.key}" class="${c.cls || ''} ${sort.view === t.name && sort.key === c.key ? `sorted${sort.up ? ' up' : ''}` : ''}">${esc(c.label)}</th>`).join('');
   const shown = rows.slice(0, 2000);
   const body = shown.map((r) => `<tr>${t.columns.map((c) => `<td class="${c.cls || ''}">${c.html ? c.html(r) : esc(c.get(r))}</td>`).join('')}</tr>`).join('');
-  $('#view').innerHTML = `${t.intro ? `<p class="muted">${esc(t.intro)}</p>` : ''}${rows.length ? `<div class="wide"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>` : '<div class="empty">Nothing here.</div>'}`;
+  $('#view').innerHTML = `${t.head || ''}${t.intro ? `<p class="muted">${esc(t.intro)}</p>` : ''}${rows.length ? `<div class="wide"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>` : '<div class="empty">Nothing here.</div>'}`;
   for (const th of document.querySelectorAll('th[data-k]')) {
     th.onclick = () => {
       sort = { view: t.name, key: th.dataset.k, up: sort.view === t.name && sort.key === th.dataset.k ? !sort.up : false };
@@ -339,19 +474,19 @@ function csvOf(t) {
 
 // ---------------------------------------------------------------- routing
 
-const VIEWS = { products: viewProducts, parts: viewParts, watch: viewWatch, stock: viewStock, needs: viewNeeds, facts: viewFacts };
+const VIEWS = { products: viewProducts, parts: viewParts, watch: viewWatch, stock: viewStock, needs: viewNeeds, facts: viewFacts, fabs: viewFabs };
 
 function route() {
   const h = decodeURIComponent(location.hash.slice(1) || 'watch');
   const [name, arg] = h.split(/\/(.*)/s);
-  for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.getAttribute('href') === `#${name}` || (name === 'part' && a.getAttribute('href') === '#parts') || (name === 'fact' && a.getAttribute('href') === '#facts') || (name === 'product' && a.getAttribute('href') === '#products'));
+  for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.getAttribute('href') === `#${name}` || (name === 'part' && a.getAttribute('href') === '#parts') || (name === 'fact' && a.getAttribute('href') === '#facts') || (['product', 'run'].includes(name) && a.getAttribute('href') === '#products') || (['fab', 'stackup'].includes(name) && a.getAttribute('href') === '#fabs'));
   const table = VIEWS[name];
   $('.bar').style.display = table ? '' : 'none';
   $('#qtyl').style.display = ['parts', 'watch'].includes(name) || name === 'part' ? '' : 'none';
   if (table) drawTable(table());
   else {
     current = null;
-    $('#view').innerHTML = name === 'part' ? viewPart(arg) : name === 'product' ? viewProduct(arg) : name === 'fact' ? viewFact(arg) : '<div class="empty">Not here.</div>';
+    $('#view').innerHTML = name === 'part' ? viewPart(arg) : name === 'product' ? viewProduct(arg) : name === 'fact' ? viewFact(arg) : name === 'fab' ? viewFab(arg) : name === 'stackup' ? viewStackup(arg) : name === 'run' ? viewRun(arg) : '<div class="empty">Not here.</div>';
   }
   const w = arr(data.watch).filter((x) => x.level === 'bad').length;
   const wa = document.querySelector('nav a[href="#watch"]');

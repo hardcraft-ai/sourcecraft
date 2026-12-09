@@ -33,3 +33,5 @@ SOURCECRAFT_TEST_DB=postgresql://user@host/sourcecraft_test sh rakenna.sh ci
   tables or figures into the repository.
 - An organisation's catalogue (parts, prices, stock, needs, products) never goes into this repository.
 - Ask before marking a part preferred, approving an alternate, or removing a part.
+- Everything the store keeps is shown in the web view (`web/app.js`, the bundle in `engine/src/web.rs`): a new field,
+  a new kind of record or a command whose result is kept comes with its place on the pages in the same change.
