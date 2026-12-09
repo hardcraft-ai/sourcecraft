@@ -30,7 +30,28 @@ pub fn early(state: &str) -> bool {
 }
 
 pub fn load(cat: &Catalog) -> Vec<Json> {
-    cat.doc("products").and_then(|j| j.get("products").map(|p| p.as_arr().to_vec())).unwrap_or_default()
+    let mut all = cat.doc("products").and_then(|j| j.get("products").map(|p| p.as_arr().to_vec())).unwrap_or_default();
+    for p in &mut all {
+        renamed_fab(p);
+    }
+    all
+}
+
+/// Quotes kept before fabs and sellers were told apart named the fab `maker`; the maker is a part's
+/// (Texas Instruments), the fab makes the boards. Read so, and written back so at the next change.
+fn renamed_fab(p: &mut Json) {
+    let Some(qs) = p.get("quotes").map(|q| q.as_arr().to_vec()) else { return };
+    if !qs.iter().any(|q| q.get("maker").is_some()) {
+        return;
+    }
+    let qs = qs
+        .into_iter()
+        .map(|q| match q {
+            Json::Obj(v) => Json::Obj(v.into_iter().map(|(k, x)| (if k == "maker" { "fab".to_string() } else { k }, x)).collect()),
+            other => other,
+        })
+        .collect();
+    p.set("quotes", Json::Arr(qs));
 }
 
 pub fn save(cat: &Catalog, products: &[Json]) -> Result<(), String> {
@@ -216,10 +237,10 @@ pub fn take_bom(cat: &Catalog, id: &str, file: &Path, rev: Option<&str>, number_
     Ok(r)
 }
 
-/// What a maker answered: who, the price of all of it, its own lines, and what was chosen on its form.
+/// What a fab answered: who, the price of all of it, its own lines, and what was chosen on its form.
 #[derive(Clone, Copy)]
 pub struct Quoted<'a> {
-    pub maker: &'a str,
+    pub fab: &'a str,
     pub total: f64,
     pub currency: &'a str,
     pub lines: &'a [(String, f64)],
@@ -228,26 +249,23 @@ pub struct Quoted<'a> {
     pub on: Option<&'a str>,
 }
 
-/// A maker's quote as it is kept: what was asked (the board's figures from `pcbcraft quote
-/// --json`: size, layers, joints, kinds of part), for how many boards, and what the maker said
-/// it costs, in all and line by line as the maker's page shows it (board, assembly, parts,
+/// A fab's quote as it is kept: what was asked (the board's figures from `pcbcraft quote
+/// --json`: size, layers, joints, kinds of part), for how many boards, and what the fab said
+/// it costs, in all and line by line as the fab's page shows it (board, assembly, parts,
 /// shipping). Quotes kept this way are what a later board is priced from before it is ordered.
 pub fn quote_record(asked: &Json, said: &Quoted) -> Result<Json, String> {
-    let Quoted { maker, total, currency, lines, options, note, on } = *said;
+    let Quoted { fab, total, currency, lines, options, note, on } = *said;
     let figures = asked.get("figures").filter(|f| f.get("layers").is_some()).ok_or("no figures of the board: the file is what pcbcraft quote BOARD --boards N --json prints")?;
     let boards = asked.get("boards").and_then(|b| b.as_f64()).filter(|b| *b >= 1.0).ok_or("the figures do not say for how many boards")?;
-    if maker.trim().is_empty() {
-        return Err("--maker NAME: who quoted (jlcpcb)".into());
+    if fab.trim().is_empty() {
+        return Err("--fab NAME: the board fab that quoted (jlcpcb)".into());
     }
     if total.is_nan() || total <= 0.0 {
-        return Err("--total PRICE: what the maker asks for all of it".into());
+        return Err("--total PRICE: what the fab asks for all of it".into());
     }
     let today = now_iso();
-    let on = on.unwrap_or(&today[..10]);
-    if on.len() != 10 || on.split('-').count() != 3 || on.split('-').any(|p| p.is_empty() || !p.chars().all(|c| c.is_ascii_digit())) {
-        return Err(format!("--on {on}: a date, 2026-12-07"));
-    }
-    let mut q = Json::obj(vec![("on", on.into()), ("maker", maker.trim().to_lowercase().into()), ("boards", boards.into()), ("total", total.into()), ("currency", currency.into()), ("a_board", ((total / boards * 100.0).round() / 100.0).into())]);
+    let on = date(on, &today)?;
+    let mut q = Json::obj(vec![("on", on.into()), ("fab", fab.trim().to_lowercase().into()), ("boards", boards.into()), ("total", total.into()), ("currency", currency.into()), ("a_board", ((total / boards * 100.0).round() / 100.0).into())]);
     if !lines.is_empty() {
         q.set("lines", Json::obj(lines.iter().map(|(k, v)| (k.as_str(), Json::from(*v))).collect()));
     }
@@ -278,7 +296,7 @@ pub fn add_quote(cat: &Catalog, id: &str, quote: Json) -> Result<(Json, f64), St
     p.set("quotes", Json::Arr(quotes));
     let pid = text(p, "id");
     save(cat, &all)?;
-    cat.commit(&format!("Product {pid}: a quote from {} for {} boards", text(&quote, "maker"), num(&quote, "boards")))?;
+    cat.commit(&format!("Product {pid}: a quote from {} for {} boards", text(&quote, "fab"), num(&quote, "boards")))?;
     let lines: f64 = quote.get("lines").map(|l| l.entries().filter_map(|(_, v)| v.as_f64()).sum()).unwrap_or(0.0);
     let rest = if quote.get("lines").is_some() { num(&quote, "total") - lines } else { 0.0 };
     Ok((quote, rest))
@@ -308,7 +326,99 @@ pub fn remove_quote(cat: &Catalog, id: &str, n: usize) -> Result<Json, String> {
     p.set("quotes", Json::Arr(quotes));
     let pid = text(p, "id");
     save(cat, &all)?;
-    cat.commit(&format!("Product {pid}: the quote from {} for {} boards taken away", text(&gone, "maker"), num(&gone, "boards")))?;
+    cat.commit(&format!("Product {pid}: the quote from {} for {} boards taken away", text(&gone, "fab"), num(&gone, "boards")))?;
+    Ok(gone)
+}
+
+/// A date as written on the command line, today when none: 2026-12-07.
+fn date<'a>(on: Option<&'a str>, today: &'a str) -> Result<&'a str, String> {
+    let on = on.unwrap_or(&today[..10]);
+    if on.len() != 10 || on.split('-').count() != 3 || on.split('-').any(|p| p.is_empty() || !p.chars().all(|c| c.is_ascii_digit())) {
+        return Err(format!("--on {on}: a date, 2026-12-07"));
+    }
+    Ok(on)
+}
+
+/// A production run as it was ordered: which fab, which of its layer build-ups, how many boards and
+/// what was chosen on its form.
+#[derive(Clone, Copy)]
+pub struct Ran<'a> {
+    pub fab: &'a str,
+    pub want: crate::fabs::Want<'a>,
+    pub boards: f64,
+    pub options: &'a [(String, String)],
+    pub order: Option<&'a str>,
+    pub note: Option<&'a str>,
+    pub on: Option<&'a str>,
+}
+
+/// A production run of the product's boards: the fab, the build-up it made them with as the fab's
+/// catalogue had it on the day (every ply, so a later change in the catalogue does not change what
+/// was made), the number of boards, the fab's order number and what was chosen on its form. What a
+/// board of the run is made of is known from here years after, when it is made again or fails.
+pub fn run_record(r: &Ran) -> Result<Json, String> {
+    let fab = crate::fabs::load(r.fab).map_err(|e| format!("--fab: {e}"))?;
+    if r.boards.is_nan() || r.boards < 1.0 {
+        return Err("--boards N: how many boards were ordered".into());
+    }
+    let mut st = fab.stackup(&r.want)?;
+    st.set("fab", fab.id.as_str().into());
+    let today = now_iso();
+    let on = date(r.on, &today)?;
+    let mut run = Json::obj(vec![("on", on.into()), ("fab", fab.id.as_str().into()), ("boards", r.boards.into()), ("layers", num(&st, "layers").into()), ("thickness", num(&st, "thickness").into()), ("stackup", st)]);
+    if !r.options.is_empty() {
+        run.set("options", Json::obj(r.options.iter().map(|(k, v)| (k.as_str(), Json::from(v.as_str()))).collect()));
+    }
+    if let Some(o) = r.order.filter(|o| !o.trim().is_empty()) {
+        run.set("order", o.trim().into());
+    }
+    if let Some(n) = r.note {
+        run.set("note", n.into());
+    }
+    run.set("at", today.into());
+    Ok(run)
+}
+
+/// Keep a run with its product, under the product's revision of the day.
+pub fn add_run(cat: &Catalog, id: &str, run: Json) -> Result<Json, String> {
+    let mut all = load(cat);
+    let p = find_mut(&mut all, id)?;
+    let mut run = run;
+    run.set("rev", text(p, "rev").into());
+    let mut runs: Vec<Json> = p.get("runs").map(|q| q.as_arr().to_vec()).unwrap_or_default();
+    runs.push(run.clone());
+    p.set("runs", Json::Arr(runs));
+    let pid = text(p, "id");
+    save(cat, &all)?;
+    cat.commit(&format!("Product {pid}: a run of {} boards at {} ({})", num(&run, "boards"), text(&run, "fab"), run.path(&["stackup", "name"]).and_then(|n| n.as_str()).unwrap_or("")))?;
+    Ok(run)
+}
+
+/// The runs kept, each with its product's id and its number among that product's runs, the oldest
+/// first; of one product when named.
+pub fn runs(cat: &Catalog, id: Option<&str>) -> Vec<(String, usize, Json)> {
+    let mut v: Vec<(String, usize, Json)> = load(cat)
+        .iter()
+        .filter(|p| id.is_none_or(|i| text(p, "id").eq_ignore_ascii_case(i)))
+        .flat_map(|p| p.get("runs").map(|q| q.as_arr().to_vec()).unwrap_or_default().into_iter().enumerate().map(|(n, q)| (text(p, "id"), n + 1, q)).collect::<Vec<_>>())
+        .collect();
+    v.sort_by_key(|(_, _, q)| (text(q, "on"), text(q, "at")));
+    v
+}
+
+/// Take the product's run number `n` away: one written down wrong.
+pub fn remove_run(cat: &Catalog, id: &str, n: usize) -> Result<Json, String> {
+    let mut all = load(cat);
+    let p = find_mut(&mut all, id)?;
+    let mut runs: Vec<Json> = p.get("runs").map(|q| q.as_arr().to_vec()).unwrap_or_default();
+    if n == 0 || n > runs.len() {
+        return Err(format!("{} has {} run(s), no number {n}: sourcecraft product runs {}", text(p, "id"), runs.len(), text(p, "id")));
+    }
+    let gone = runs.remove(n - 1);
+    p.set("runs", Json::Arr(runs));
+    let pid = text(p, "id");
+    save(cat, &all)?;
+    cat.commit(&format!("Product {pid}: the run of {} boards at {} taken away", num(&gone, "boards"), text(&gone, "fab")))?;
     Ok(gone)
 }
 
@@ -470,19 +580,45 @@ mod tests {
         let asked = Json::parse(r#"{"board":"node.kicad_pcb","boards":5,"figures":{"width":40,"height":320,"layers":4,"smd_joints":216,"kinds":27},"parts":{"basic_kinds":1,"extended_kinds":23}}"#).unwrap();
         let lines = vec![("board".to_string(), 30.0), ("assembly".to_string(), 80.5), ("parts".to_string(), 96.2)];
         let options = [("finish".to_string(), "enig".to_string())];
-        let said = Quoted { maker: " JLCPCB ", total: 230.0, currency: "USD", lines: &lines, options: &options, note: Some("first try"), on: Some("2026-12-07") };
+        let said = Quoted { fab: " JLCPCB ", total: 230.0, currency: "USD", lines: &lines, options: &options, note: Some("first try"), on: Some("2026-12-07") };
         let q = quote_record(&asked, &said).unwrap();
         assert_eq!(q.path(&["options", "finish"]).and_then(|v| v.as_str()), Some("enig"));
-        assert_eq!((text(&q, "maker").as_str(), num(&q, "boards"), num(&q, "a_board"), text(&q, "on").as_str()), ("jlcpcb", 5.0, 46.0, "2026-12-07"));
+        assert_eq!((text(&q, "fab").as_str(), num(&q, "boards"), num(&q, "a_board"), text(&q, "on").as_str()), ("jlcpcb", 5.0, 46.0, "2026-12-07"));
         assert_eq!(q.path(&["figures", "smd_joints"]).and_then(|v| v.as_f64()), Some(216.0));
         assert_eq!(q.path(&["lines", "assembly"]).and_then(|v| v.as_f64()), Some(80.5));
         assert_eq!(q.path(&["parts", "extended_kinds"]).and_then(|v| v.as_f64()), Some(23.0));
-        // Not a quote: no figures, no price, no maker, a date that is none.
-        let plain = Quoted { maker: "jlcpcb", total: 10.0, currency: "USD", lines: &[], options: &[], note: None, on: None };
+        // Not a quote: no figures, no price, no fab, a date that is none.
+        let plain = Quoted { fab: "jlcpcb", total: 10.0, currency: "USD", lines: &[], options: &[], note: None, on: None };
         assert!(quote_record(&Json::parse(r#"{"lines":[]}"#).unwrap(), &plain).unwrap_err().contains("pcbcraft quote"));
         assert!(quote_record(&asked, &Quoted { total: 0.0, ..plain }).is_err());
-        assert!(quote_record(&asked, &Quoted { maker: "", ..plain }).is_err());
+        assert!(quote_record(&asked, &Quoted { fab: "", ..plain }).is_err());
         assert!(quote_record(&asked, &Quoted { on: Some("7.12.2026"), ..plain }).is_err());
+    }
+
+    #[test]
+    fn a_run_keeps_the_build_up_as_the_fab_had_it() {
+        use crate::fabs::Want;
+        let options = [("finish".to_string(), "enig".to_string())];
+        let want = Want { layers: Some(4), thickness: Some(1.6), outer_oz: Some(1.0), inner_oz: Some(0.5), ..Default::default() };
+        let r = Ran { fab: "JLCPCB", want, boards: 50.0, options: &options, order: Some(" Y12-345 "), note: None, on: Some("2026-12-09") };
+        let run = run_record(&r).unwrap();
+        assert_eq!((text(&run, "fab").as_str(), num(&run, "layers"), num(&run, "thickness"), text(&run, "order").as_str()), ("jlcpcb", 4.0, 1.6, "Y12-345"));
+        assert_eq!(run.path(&["stackup", "template"]).and_then(|v| v.as_str()), Some("JLC04161H-7628"));
+        assert_eq!(run.path(&["stackup", "stack"]).map(|s| s.as_arr().len()), Some(7));
+        assert!(run_record(&Ran { fab: "nofab", ..r }).unwrap_err().contains("no fab"));
+        assert!(run_record(&Ran { boards: 0.0, ..r }).is_err());
+        assert!(run_record(&Ran { want: Want { layers: Some(4), ..Default::default() }, ..r }).unwrap_err().contains("say which"));
+        // A named build-up says its own layers and thickness.
+        let named = run_record(&Ran { want: Want { name: Some("JLC06161H-1080"), ..Default::default() }, ..r }).unwrap();
+        assert_eq!((num(&named, "layers"), num(&named, "thickness")), (6.0, 1.6));
+    }
+
+    #[test]
+    fn a_quote_kept_with_the_fab_as_maker_reads_as_the_fabs() {
+        let mut p = Json::parse(r#"{"id":"x","quotes":[{"maker":"jlcpcb","boards":5},{"fab":"jlcpcb","boards":2}]}"#).unwrap();
+        renamed_fab(&mut p);
+        let q = p.get("quotes").unwrap().as_arr();
+        assert!(q.iter().all(|q| text(q, "fab") == "jlcpcb" && q.get("maker").is_none()));
     }
 
     #[test]
