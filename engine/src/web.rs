@@ -58,7 +58,23 @@ pub fn bundle(cat: &Catalog, facts_dir: &Path, demo: bool) -> Json {
         ("products", Json::Arr(crate::products::load(cat))),
         ("watch", Json::Arr(watch.iter().map(|w| w.to_json()).collect())),
         ("facts", Json::Arr(all_facts)),
+        ("fabs", Json::Arr(fabs())),
     ])
+}
+
+/// The board fabs as the pages show them: the profile with its build-ups. Public data, the same for
+/// every organisation.
+fn fabs() -> Vec<Json> {
+    crate::fabs::names()
+        .into_iter()
+        .filter_map(|n| crate::fabs::load(n).ok())
+        .map(|f| {
+            let mut j = f.profile.clone();
+            j.set("id", f.id.as_str().into());
+            j.set("stackups", Json::Arr(f.stackups));
+            j
+        })
+        .collect()
 }
 
 /// Write the pages and the bundle into a folder.
