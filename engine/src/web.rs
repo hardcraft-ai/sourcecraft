@@ -59,6 +59,7 @@ pub fn bundle(cat: &Catalog, facts_dir: &Path, demo: bool) -> Json {
         ("watch", Json::Arr(watch.iter().map(|w| w.to_json()).collect())),
         ("facts", Json::Arr(all_facts)),
         ("fabs", Json::Arr(fabs())),
+        ("sellers", Json::Arr(catalog::sellers_json())),
     ])
 }
 

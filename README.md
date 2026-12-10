@@ -9,7 +9,7 @@ Part of [Hardcraft](https://hardcraft.ai): open bench tools for embedded develop
 
 > **Demo:** [sourcecraft.hardcraft.ai](https://sourcecraft.hardcraft.ai), a made-up organisation.
 >
-> **Status:** early. The catalogue, the sellers (DigiKey and JLCPCB), stock and needs, products with their states and
+> **Status:** early. The catalogue, the sellers (DigiKey, Mouser and JLCPCB), stock and needs, products with their states and
 > bills of materials, the watch, the web view, preferred parts and approved alternates work; the public facts have their first parts. The
 > plan is in [docs/catalogue.md](docs/catalogue.md).
 
@@ -35,8 +35,8 @@ production uses is what must not be lost: the watch measures the sellers' stock 
 tells end of life, last-time-buy, a single source and a short shelf, the worst first. Run `sourcecraft refresh` and
 `sourcecraft watch --keep` every night and it tells you what is new.
 
-**Sellers, fabs and makers** are three different things. A **seller** (DigiKey, JLCPCB's parts shop) sells parts
-and is asked their price and stock. A **fab** ([fabs/](fabs/), JLCPCB's board factory) makes and assembles boards:
+**Sellers, fabs and makers** are three different things. A **seller** (DigiKey, Mouser, JLCPCB's parts shop) sells
+parts and is asked their price, stock and lead time; `sourcecraft sellers` and the Sellers page list them. A **fab** ([fabs/](fabs/), JLCPCB's board factory) makes and assembles boards:
 what it can make is public, its smallest features without extra cost and its catalogue of layer build-ups, each
 ply with its thickness, material and dielectric constant. A **maker** (Texas Instruments, ST) makes a part. One
 company may be a seller and a fab, and is then in both lists. A product keeps the fab's quotes and its
@@ -86,6 +86,7 @@ sourcecraft product add sensor-node --state prod --build 2000
 sourcecraft product bom sensor-node bom.json --rev B   # from pcbcraft bom --json
 sourcecraft product quote sensor-node quote.json --fab jlcpcb --total 231.40   # a fab's price, with the board's figures (pcbcraft quote --json)
 sourcecraft product run sensor-node --fab jlcpcb --boards 50 --layers 4 --thickness 1.6 --copper 1/0.5 --order Y1234
+sourcecraft sellers                         # the sellers: how each is asked, whether its key is here, parts with an offer
 sourcecraft fabs                            # board fabs; fab show NAME, fab stackups NAME --layers 4
 sourcecraft watch                           # parts at risk, the worst first
 sourcecraft serve                           # the web view on this machine: parts, watch, shelf, needs, facts
@@ -94,8 +95,10 @@ sourcecraft help
 ```
 
 DigiKey is asked with your own key for its Product Information API (`DIGIKEY_CLIENT_ID`, `DIGIKEY_CLIENT_SECRET`, or
-on macOS the keychain item `digikey-api`). JLCPCB's public part search is asked slowly, one question every few
-seconds. Every answer is kept on your disk for a day.
+on macOS the keychain item `digikey-api`), Mouser with your own key for its Search API (`MOUSER_API_KEY`, or the
+keychain item `mouser-api`, account `api_key`; Mouser takes thirty questions a minute and a thousand a day, and
+SourceCraft keeps to the first). JLCPCB's public part search is asked slowly, one question every few seconds. Every
+answer is kept on your disk for a day. A seller whose key is missing is left out and said so; the others are asked.
 
 ## With your own AI assistant
 

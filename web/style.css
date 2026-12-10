@@ -74,3 +74,5 @@ footer { color: var(--muted); font-size: .85rem; padding: 1rem 1.2rem 2rem; text
   html { font-size: 16px; }
   .hide-s { display: none; }
 }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: .8rem; margin-bottom: .8rem; }
+.cards .card { margin: 0; }

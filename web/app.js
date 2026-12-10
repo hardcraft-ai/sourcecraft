@@ -256,9 +256,10 @@ function viewPart(id) {
   const needs = needsByPart().get(p.id) || [];
   const lots = arr(data.lots).filter((l) => l.part === p.id && (l.left || 0) > 0);
   const src = arr(p.sources).map((s) => `<tr>
-      <td>${esc(s.seller)}</td>
-      <td class="mono">${s.url && /^https:\/\//.test(s.url) ? `<a href="${esc(s.url)}" rel="noopener">${esc(s.code)}</a>` : esc(s.code)}</td>
+      <td><a href="#sellers" onclick="showSeller('${esc(s.seller)}')">${esc(sellerName(s.seller))}</a>${sellerSays(s, p)}</td>
+      <td class="mono">${offerLink(s)}</td>
       <td class="num">${esc(s.stock ?? '')}</td><td class="num">${esc(s.moq ?? '')}</td>
+      <td class="num">${s.lead_days ? esc(s.lead_days) : ''}</td>
       <td class="num">${esc(money(unitPrice(s, qty), s.currency))}</td>
       <td class="hide-s">${arr(s.breaks).map((b) => `${esc(b[0])}: ${esc(b[1])}`).join(' · ')}</td>
       <td class="muted hide-s">${esc(String(s.seen || '').slice(0, 10))}</td></tr>`).join('');
@@ -279,14 +280,72 @@ function viewPart(id) {
     </dl>
     ${p.facts ? factCard(p.facts) : '<p class="muted">Not checked against its datasheet yet: no public facts for this number.</p>'}
   </div>
-  <div class="wide"><table><thead><tr><th>Seller</th><th>Code</th><th>Stock</th><th>Min</th><th>Each for ${qty}</th><th class="hide-s">Price breaks</th><th class="hide-s">Seen</th></tr></thead>
-  <tbody>${src || '<tr><td colspan="7" class="muted">No seller known.</td></tr>'}</tbody></table></div>`;
+  <div class="wide"><table><thead><tr><th>Seller</th><th>Code</th><th>Stock</th><th>Min</th><th title="days the maker takes to deliver when the seller has none">Lead, days</th><th>Each for ${qty}</th><th class="hide-s">Price breaks</th><th class="hide-s">Seen</th></tr></thead>
+  <tbody>${src || '<tr><td colspan="8" class="muted">No seller known.</td></tr>'}</tbody></table></div>`;
 }
 
 function viewFact(mpn) {
   const f = arr(data.facts).find((x) => x.mpn === mpn);
   if (!f) return `<div class="empty">No facts for ${esc(mpn)}.</div>`;
   return `<div class="card"><h2 class="mono">${esc(f.mpn)}</h2><div class="muted">${esc(f.maker)}</div><p>${esc(f.description)}</p>${factCard(f)}</div>`;
+}
+
+// ---------------------------------------------------------------- sellers
+
+// A seller sells the parts. The engine tells which there are and how each is asked; what each
+// offers is with the parts.
+const sellerOf = (id) => arr(data.sellers).find((s) => s.id === id);
+const sellerName = (id) => sellerOf(id)?.name || id;
+const offerLink = (s) => (s.url && /^https:\/\//.test(s.url) ? `<a href="${esc(s.url)}" rel="noopener">${esc(s.code)}</a>` : esc(s.code));
+// The seller's own word of the part, when it is not the part's lifecycle.
+const sellerSays = (s, p) => (s.lifecycle && s.lifecycle !== p.lifecycle ? ` <span class="tag ${BAD_LIFE.includes(lifeWord(s.lifecycle)) ? 'warn' : 'info'}" title="what this seller says of the part">${esc(s.lifecycle)}</span>` : '');
+const SELLER_HOW = { key: 'asked with your own key', open: 'asked from its public search', recorded: 'not read yet: links and codes are recorded' };
+
+// Open the Sellers page with one seller's offers.
+function showSeller(id) {
+  setTimeout(() => { $('#q').value = sellerName(id); $('#q').oninput(); }, 0);
+}
+window.showSeller = showSeller;
+
+function viewSellers() {
+  const qty = qtyNow();
+  const rows = arr(data.parts).flatMap((p) => arr(p.sources).map((s) => ({ p, s })));
+  // Sellers the engine names, and any other a part has an offer from.
+  const ids = [...new Set([...arr(data.sellers).map((s) => s.id), ...rows.map((r) => r.s.seller)])];
+  const cheapest = new Map();
+  for (const p of arr(data.parts)) { const b = best(p, qty); if (b) cheapest.set(b.s.seller, (cheapest.get(b.s.seller) || 0) + 1); }
+  const head = ids.map((id) => {
+    const s = sellerOf(id) || { id, name: id };
+    const mine = rows.filter((r) => r.s.seller === id);
+    const parts = new Set(mine.map((r) => r.p.id)).size;
+    const inStock = new Set(mine.filter((r) => (r.s.stock || 0) >= qty).map((r) => r.p.id)).size;
+    const seen = mine.map((r) => String(r.s.seen || '')).sort().pop() || '';
+    const how = SELLER_HOW[s.how] || 'not a seller SourceCraft knows';
+    const key = s.how === 'key' && s.key === false ? ' <span class="tag warn" title="the machine that made these pages has no key for it">no key</span>' : '';
+    return `<div class="card"><h2>${s.url ? `<a href="${esc(s.url)}" rel="noopener">${esc(s.name)}</a>` : esc(s.name)}</h2>
+      <div class="muted">${esc(how)}${key}</div>
+      <p>${parts ? `<a href="#sellers" onclick="showSeller('${esc(id)}')">${parts} of ${arr(data.parts).length} parts</a>` : 'no part has an offer from it'}${parts ? ` · ${inStock} in stock for ${qty} · cheapest for ${cheapest.get(id) || 0}${seen ? ` · asked ${esc(seen.slice(0, 10))}` : ''}` : ''}</p></div>`;
+  }).join('');
+  return {
+    name: 'sellers',
+    rows,
+    head: `<div class="cards">${head}</div>`,
+    intro: 'Sellers sell the parts; board fabs make the boards. Below, every offer a seller has made for a part of the catalogue: filter by a seller, a number or a maker.',
+    columns: [
+      { key: 'seller', label: 'Seller', get: (r) => sellerName(r.s.seller), html: (r) => `${esc(sellerName(r.s.seller))}${sellerSays(r.s, r.p)}` },
+      { key: 'part', label: 'Part', get: (r) => r.p.id, html: (r) => `<a href="#part/${esc(r.p.id)}" class="mono">${esc(r.p.id)}</a>` },
+      { key: 'mpn', label: 'Number', get: (r) => r.p.mpn, html: (r) => `<span class="mono">${esc(r.p.mpn)}</span>` },
+      { key: 'maker', label: 'Maker', get: (r) => r.p.maker, cls: 'hide-s' },
+      { key: 'code', label: 'Code', get: (r) => r.s.code, html: (r) => `<span class="mono">${offerLink(r.s)}</span>` },
+      { key: 'stock', label: 'Stock', get: (r) => r.s.stock ?? -1, html: (r) => esc(r.s.stock ?? ''), csv: (r) => r.s.stock ?? '', cls: 'num' },
+      { key: 'moq', label: 'Min', get: (r) => r.s.moq ?? 0, html: (r) => esc(r.s.moq ?? ''), cls: 'num hide-s' },
+      { key: 'lead', label: 'Lead, days', get: (r) => r.s.lead_days || 0, html: (r) => (r.s.lead_days ? esc(r.s.lead_days) : ''), csv: (r) => r.s.lead_days || '', cls: 'num' },
+      { key: 'each', label: `Each for ${qty}`, get: (r) => { const u = unitPrice(r.s, qty); return u == null ? Infinity : inHome(u, r.s.currency); }, html: (r) => { const b = best(r.p, qty); return `${esc(money(unitPrice(r.s, qty), r.s.currency))}${b && b.s === r.s ? ' <span class="tag ok" title="the cheapest in stock for this many">best</span>' : ''}`; }, csv: (r) => `${unitPrice(r.s, qty) ?? ''} ${r.s.currency || ''}`.trim(), cls: 'num' },
+      { key: 'packaging', label: 'Packing', get: (r) => r.s.packaging || '', cls: 'hide-s' },
+      { key: 'seen', label: 'Seen', get: (r) => String(r.s.seen || '').slice(0, 10), cls: 'muted hide-s' },
+    ],
+    search: (r) => `${sellerName(r.s.seller)} ${r.s.seller} ${r.s.code} ${r.p.id} ${r.p.mpn} ${r.p.maker} ${r.s.lifecycle || ''} ${r.s.packaging || ''}`,
+  };
 }
 
 // ---------------------------------------------------------------- fabs and runs
@@ -474,7 +533,7 @@ function csvOf(t) {
 
 // ---------------------------------------------------------------- routing
 
-const VIEWS = { products: viewProducts, parts: viewParts, watch: viewWatch, stock: viewStock, needs: viewNeeds, facts: viewFacts, fabs: viewFabs };
+const VIEWS = { products: viewProducts, parts: viewParts, watch: viewWatch, stock: viewStock, needs: viewNeeds, facts: viewFacts, sellers: viewSellers, fabs: viewFabs };
 
 function route() {
   const h = decodeURIComponent(location.hash.slice(1) || 'watch');
@@ -482,7 +541,7 @@ function route() {
   for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.getAttribute('href') === `#${name}` || (name === 'part' && a.getAttribute('href') === '#parts') || (name === 'fact' && a.getAttribute('href') === '#facts') || (['product', 'run'].includes(name) && a.getAttribute('href') === '#products') || (['fab', 'stackup'].includes(name) && a.getAttribute('href') === '#fabs'));
   const table = VIEWS[name];
   $('.bar').style.display = table ? '' : 'none';
-  $('#qtyl').style.display = ['parts', 'watch'].includes(name) || name === 'part' ? '' : 'none';
+  $('#qtyl').style.display = ['parts', 'watch', 'sellers'].includes(name) || name === 'part' ? '' : 'none';
   if (table) drawTable(table());
   else {
     current = null;

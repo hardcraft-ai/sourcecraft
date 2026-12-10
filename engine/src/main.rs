@@ -28,6 +28,9 @@ or the tables of a database, see below)
                                                by the maker's number: a part known from one gets the other's code
   sourcecraft offer PART SELLER CODE --remove  take a seller's offer away from a part: a code that was never
                                                this part's
+  sourcecraft sellers [--json]                 the sellers: which are asked and how (DigiKey and Mouser with
+                                               your own key, JLCPCB's public search), whether this machine has
+                                               the key, and how many parts have an offer from each
   sourcecraft remove PART [--note WHY]         take a part out that should never have been in (a slip, one
                                                added twice): refused while a lot, a need or a product uses it.
                                                Its id is not given again; the settings keep what it was
@@ -218,6 +221,7 @@ fn main() {
         "serve" | "web" => web_cmd(cmd, &argv[1..]),
         "product" | "products" => product_cmd(cmd, &argv[1..]),
         "fab" | "fabs" => fab_cmd(cmd, &argv[1..]),
+        "sellers" | "seller" => sellers_cmd(&argv[1..]),
         "watch" => watch_cmd(&argv[1..]),
         "bom" => bom_cmd(&argv[1..]),
         "prefer" | "preferred" | "alternate" => preferred_cmd(cmd, &argv[1..]),
@@ -508,6 +512,37 @@ fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
         }
         other => Err(format!("sourcecraft product: add, state, set, bom, quote, quotes, run, runs, show or list, not '{other}'")),
     }
+}
+
+/// The sellers of parts: how each is asked, whether the key is here, what the catalogue has from it.
+fn sellers_cmd(argv: &[String]) -> Result<bool, String> {
+    let a = Args::parse(argv, &["json"])?;
+    let parts = Catalog::open(a.get("org")).map(|c| c.parts()).unwrap_or_default();
+    let count = |id: &str, in_stock: bool| parts.iter().filter(|p| p.get("sources").map(|l| l.as_arr()).unwrap_or(&[]).iter().any(|s| text(s, "seller") == id && (!in_stock || num(s, "stock") > 0.0))).count();
+    if a.has("json") {
+        let all: Vec<Json> = catalog::sellers_json()
+            .into_iter()
+            .map(|mut j| {
+                let id = text(&j, "id");
+                j.set("parts", count(&id, false).into());
+                j.set("in_stock", count(&id, true).into());
+                j
+            })
+            .collect();
+        println!("{}", Json::Arr(all).pretty());
+        return Ok(true);
+    }
+    println!("sellers    {} ({} parts in the catalogue)", catalog::SELLER_LIST.len(), parts.len());
+    for s in catalog::SELLER_LIST {
+        let how = match (s.how, catalog::seller_ready(s.id)) {
+            ("key", Some(true)) => "asked with your key".to_string(),
+            ("key", _) => format!("not asked: no key here ({})", s.key),
+            ("open", _) => "asked from its public search, slowly".to_string(),
+            _ => "not read yet: links and codes are recorded".to_string(),
+        };
+        println!("  {:<9} {:<9} {:>4} parts, {:>4} in stock   {how}", s.id, s.name, count(s.id, false), count(s.id, true));
+    }
+    Ok(true)
 }
 
 fn fab_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
@@ -1180,7 +1215,7 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
             }
             for s in p.get("sources").map(|l| l.as_arr()).unwrap_or(&[]) {
                 let breaks: Vec<String> = s.get("breaks").map(|b| b.as_arr()).unwrap_or(&[]).iter().filter_map(|b| Some(format!("{}: {}", b.as_arr().first()?.as_f64()?, b.as_arr().get(1)?.as_f64()?))).collect();
-                println!("  {:<9} {:<22} stock {:<9} {} {}  {}{}", text(s, "seller"), text(s, "code"), num(s, "stock"), text(s, "currency"), breaks.join("  "), text(s, "seen").get(..10).unwrap_or(""), if text(s, "last_buy").is_empty() { String::new() } else { format!("  last-time buy {}", text(s, "last_buy")) });
+                println!("  {:<9} {:<22} stock {:<9} {} {}  {}{}", text(s, "seller"), text(s, "code"), num(s, "stock"), text(s, "currency"), breaks.join("  "), text(s, "seen").get(..10).unwrap_or(""), [if text(s, "last_buy").is_empty() { String::new() } else { format!("  last-time buy {}", text(s, "last_buy")) }, if num(s, "lead_days") > 0.0 { format!("  lead {} days", num(s, "lead_days")) } else { String::new() }, if text(s, "lifecycle").is_empty() || text(s, "lifecycle") == text(&p, "lifecycle") { String::new() } else { format!("  {} says {}", text(s, "seller"), text(s, "lifecycle")) }].concat());
             }
             for l in &lots {
                 println!("  lot {}  {} of {} left  {}  {}", text(l, "id"), num(l, "left"), num(l, "qty"), if text(l, "place").is_empty() { "place unknown".to_string() } else { text(l, "place") }, text(l, "date"));

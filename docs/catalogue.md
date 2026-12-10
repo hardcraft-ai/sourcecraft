@@ -69,8 +69,9 @@ the list `quotes`, each with `on`, `fab`, `boards`, `total`, `currency`, `a_boar
 
 ## Sellers, fabs and makers
 
-Three kinds of company, kept apart (Ari 9.12.2026). A **seller** sells parts: DigiKey, JLCPCB's parts shop; it is
-asked for price and stock, and its offers are the part's. A **fab** makes boards and assembles them: JLCPCB's
+Three kinds of company, kept apart (Ari 9.12.2026). A **seller** sells parts: DigiKey, Mouser, JLCPCB's parts shop; it is
+asked for price, stock and lead time, and its offers are the part's (DigiKey and Mouser with the user's own key;
+the part's lifecycle is DigiKey's word when DigiKey has the part, and each seller's own word stays with its offer). A **fab** makes boards and assembles them: JLCPCB's
 board factory. A **maker** makes a part: Texas Instruments, ST; the part's number is the maker's. One company
 may be a seller and a fab: it is then in both lists, and the two have nothing else in common.
 
