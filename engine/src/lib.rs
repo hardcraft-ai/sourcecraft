@@ -33,6 +33,15 @@ pub fn home() -> PathBuf {
     }
 }
 
+/// The version as it is told: the number, and the commit a release was built from
+/// (`SOURCECRAFT_COMMIT` when the command is built, as the release run sets it).
+pub fn version() -> String {
+    match option_env!("SOURCECRAFT_COMMIT") {
+        Some(c) if !c.is_empty() => format!("{} (commit {})", env!("CARGO_PKG_VERSION"), &c[..c.len().min(7)]),
+        _ => format!("{} (a local build)", env!("CARGO_PKG_VERSION")),
+    }
+}
+
 /// The catalogue used when none is named: `SOURCECRAFT_ORG`, else `org` in `<home>/settings.json`.
 pub fn default_org() -> Option<String> {
     if let Ok(o) = std::env::var("SOURCECRAFT_ORG") {

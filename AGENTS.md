@@ -27,6 +27,28 @@ drop it, and is skipped otherwise:
 SOURCECRAFT_TEST_DB=postgresql://user@host/sourcecraft_test sh rakenna.sh ci
 ```
 
+## Versions and releases
+
+The version is `version` in `engine/Cargo.toml` (and `engine/Cargo.lock`), `X.Y.Z`. A change that users will see
+raises it in a commit of its own on main, `SourceCraft X.Y.Z: what is new`. Nothing is built by a push: the hosted
+machines run for pull requests and when asked.
+
+```sh
+gh workflow run build.yml --ref BRANCH                    # check a branch on Linux and Windows
+gh workflow run build.yml --ref main -f release=vX.Y.Z    # check main and release it
+```
+
+A release is made only when the person asks for one, from main, after `sh rakenna.sh ci` has passed there. The run
+checks that `vX.Y.Z` is the version in the code and that there is no such tag yet, builds and tests on Linux and
+Windows, builds the command for macOS on the Linux machine (the Mac is tested by `sh rakenna.sh ci` on a Mac before
+the merge), packs the command for each with the skills and the public facts, tries `install.sh` on what it packed,
+makes the tag and publishes the release with the list of changes since the release before. A run that fails leaves
+no tag: fix, and run the same version again. Do not push a tag by hand. A run without `release` packs the same
+files and keeps them with the run (`gh run download`), for trying before a release.
+
+`sourcecraft version` and the foot of the web view say the number and the commit of a release, or
+`a local build`.
+
 ## Rules
 
 - Facts only from the maker's datasheet, in your own words, with its address and where in it. Never copy its text,

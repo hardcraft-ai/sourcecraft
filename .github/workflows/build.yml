@@ -1,27 +1,173 @@
 name: build
 
-# Pushes are checked on the developers' own machines (sh rakenna.sh ci); the hosted machines run for pull
-# requests, release tags, and by hand.
+# Nothing is built by a push. Pushes are checked on the developers' own machines (sh rakenna.sh ci) before
+# they are merged; the hosted machines run for pull requests, and when someone asks:
+#
+#   gh workflow run build.yml --ref BRANCH                      # check a branch on Linux and Windows
+#   gh workflow run build.yml --ref main -f release=vX.Y.Z      # check main and release it
+#
+# A release is made from main in the one run that checks it. The tag is made by the run itself once the
+# checks have passed, so a run that fails leaves no tag behind and the same version is tried again.
+#
+# The command for macOS is built on the Linux machine, with zig as the linker: a hosted Mac is often
+# waited for longer than everything else here takes. The Mac is tested where the work is done
+# (sh rakenna.sh ci on a Mac before a merge), and on a hosted Mac for pull requests.
+# A run asked for by hand always packs the files of a release and keeps them with the run; they are
+# published only when a release was asked for.
 on:
-  push:
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Release this commit of main as vX.Y.Z when the checks pass (empty: the checks only)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
+env:
+  # The commit the command says it was built from (sourcecraft version, the foot of the web view).
+  SOURCECRAFT_COMMIT: ${{ github.sha }}
+  # The release asked for by hand; empty in every other run.
+  RELEASE: ${{ inputs.release }}
+
 jobs:
   engine:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: linux-x86_64
+            exe: sourcecraft
+          - os: windows-latest
+            name: windows-x86_64
+            exe: sourcecraft.exe
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
+      - name: the release asked for is the version of this commit of main, and is not there yet
+        if: inputs.release != '' && runner.os == 'Linux'
+        run: |
+          v="$(sed -n 's/^version = "\(.*\)"/\1/p' engine/Cargo.toml | head -1)"
+          [ "$RELEASE" = "v$v" ] || { echo "asked for $RELEASE, the code says v$v"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "a release is made from main, not from $GITHUB_REF"; exit 1; }
+          if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE" >/dev/null; then echo "the tag $RELEASE is there already"; exit 1; fi
       # The machine's own PostgreSQL, with a user and a database for the test of the database as the store.
       - name: A database to test in
+        if: runner.os == 'Linux'
         run: |
           sudo systemctl start postgresql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role sc login password 'sc'" -c "create database sourcecraft_test owner sc"
+          echo "SOURCECRAFT_TEST_DB=postgresql://sc@localhost/sourcecraft_test" >> "$GITHUB_ENV"
+          echo "PGPASSWORD=sc" >> "$GITHUB_ENV"
       - run: sh rakenna.sh ci
+      - name: the command says what it was built from
+        run: engine/target/release/${{ matrix.exe }} version | grep -F "(commit ${GITHUB_SHA:0:7})"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sourcecraft-${{ matrix.name }}
+          path: engine/target/release/${{ matrix.exe }}
+      - name: the command for macOS (Apple silicon), built here
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install -q cargo-zigbuild==0.24.1 ziglang==0.17.1
+          export PATH="$RUNNER_TEMP/zig/bin:$PATH"
+          rustup target add aarch64-apple-darwin
+          cd engine && cargo zigbuild --release --target aarch64-apple-darwin
+          file target/aarch64-apple-darwin/release/sourcecraft | grep -F "Mach-O 64-bit" | grep -F arm64
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: sourcecraft-macos-arm64
+          path: engine/target/aarch64-apple-darwin/release/sourcecraft
+
+  # A pull request is also tried on a hosted Mac; it may wait for one.
+  mac:
+    if: github.event_name == 'pull_request'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh rakenna.sh ci
+
+  # The files of a release: the command for each system, and the skills with the public facts.
+  # The installer is tried on them as a user would run it.
+  pack:
+    if: github.event_name == 'workflow_dispatch'
+    needs: engine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+      - name: pack
+        run: |
+          mkdir -p rel
+          chmod +x art/sourcecraft-linux-x86_64/sourcecraft art/sourcecraft-macos-arm64/sourcecraft
+          tar -czf rel/sourcecraft-linux-x86_64.tar.gz -C art/sourcecraft-linux-x86_64 sourcecraft
+          tar -czf rel/sourcecraft-macos-arm64.tar.gz -C art/sourcecraft-macos-arm64 sourcecraft
+          (cd art/sourcecraft-windows-x86_64 && zip -q ../../rel/sourcecraft-windows-x86_64.zip sourcecraft.exe)
+          tar -czf rel/sourcecraft-skills.tar.gz skill facts
+          ls -l rel
+      - name: the installer, on the files just packed
+        run: |
+          export HOME="$RUNNER_TEMP/home" && mkdir -p "$HOME"
+          SOURCECRAFT_BASE="file://$PWD/rel" sh install.sh
+          "$HOME/.local/bin/sourcecraft" version | grep -F "(commit ${GITHUB_SHA:0:7})"
+          test -f "$HOME/.claude/skills/sourcecraft/SKILL.md"
+          "$HOME/.local/bin/sourcecraft" facts check
+          SOURCECRAFT_BASE="file://$PWD/rel" sh install.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: rel/
+
+  release:
+    if: inputs.release != ''
+    needs: pack
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: rel
+      - name: publish
         env:
-          SOURCECRAFT_TEST_DB: postgresql://sc@localhost/sourcecraft_test
-          PGPASSWORD: sc
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prev="$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null || true)"
+          {
+            echo "Install, or update, the command, the skills and the public facts (macOS on Apple silicon, Linux):"
+            echo
+            echo '```sh'
+            echo 'curl -fsSL https://raw.githubusercontent.com/hardcraft-ai/sourcecraft/main/install.sh | sh'
+            echo '```'
+            echo
+            echo "Windows: unpack sourcecraft-windows-x86_64.zip onto your PATH."
+            if [ -n "$prev" ]; then
+              echo
+              echo "## Changes since $prev"
+              echo
+              git log --no-merges --pretty='- %s' "$prev..HEAD"
+            fi
+          } > notes.md
+          # The tag is made here, on the commit that was checked. A tag pushed with the run's own
+          # token starts no run of its own.
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "SourceCraft ${TAG#v}" "$GITHUB_SHA"
+          git push origin "$TAG"
+          gh release create "$TAG" rel/* --title "SourceCraft $TAG" --notes-file notes.md --verify-tag

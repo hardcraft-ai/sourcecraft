@@ -135,7 +135,7 @@ The web view (catalogue, shelf, needs, watch, facts)
   sourcecraft serve [--port 8780] [--org ORG]  in a browser on this machine, always up to date
   sourcecraft web DIR [--org ORG] [--demo]     the pages and the data as plain files, for any web server
 
-  sourcecraft version
+  sourcecraft version                          the number, and the commit a release was built from
 ";
 
 struct Args {
@@ -193,7 +193,7 @@ fn main() {
     // Help asked for after a command is the same help: one page says it all.
     let cmd = if argv.iter().skip(1).any(|w| w == "--help" || w == "-h") { "help" } else { cmd };
     // With a database as the store, say at once when it cannot be reached or has no tables.
-    if !matches!(cmd, "help" | "-h" | "--help" | "version" | "--version" | "db") {
+    if !matches!(cmd, "help" | "-h" | "--help" | "version" | "--version" | "-V" | "db") {
         if let Some(d) = sourcecraft::db::get() {
             if let Err(e) = d.hello() {
                 eprintln!("sourcecraft: {e}");
@@ -206,8 +206,8 @@ fn main() {
             print!("{USAGE}");
             Ok(true)
         }
-        "version" | "--version" => {
-            println!("sourcecraft {}", env!("CARGO_PKG_VERSION"));
+        "version" | "--version" | "-V" => {
+            println!("sourcecraft {}", sourcecraft::version());
             Ok(true)
         }
         "facts" => facts_cmd(&argv[1..]),
