@@ -3,11 +3,15 @@ name: build
 # Nothing is built by a push. Pushes are checked on the developers' own machines (sh rakenna.sh ci) before
 # they are merged; the hosted machines run for pull requests, and when someone asks:
 #
-#   gh workflow run build.yml --ref BRANCH                      # check a branch on Linux, macOS and Windows
+#   gh workflow run build.yml --ref BRANCH                      # check a branch on Linux and Windows
 #   gh workflow run build.yml --ref main -f release=vX.Y.Z      # check main and release it
 #
 # A release is made from main in the one run that checks it. The tag is made by the run itself once the
-# three systems have passed, so a run that fails leaves no tag behind and the same version is tried again.
+# checks have passed, so a run that fails leaves no tag behind and the same version is tried again.
+#
+# The command for macOS is built on the Linux machine, with zig as the linker: a hosted Mac is often
+# waited for longer than everything else here takes. The Mac is tested where the work is done
+# (sh rakenna.sh ci on a Mac before a merge), and on a hosted Mac for pull requests.
 # A run asked for by hand always packs the files of a release and keeps them with the run; they are
 # published only when a release was asked for.
 on:
@@ -36,9 +40,6 @@ jobs:
         include:
           - os: ubuntu-latest
             name: linux-x86_64
-            exe: sourcecraft
-          - os: macos-latest
-            name: macos-arm64
             exe: sourcecraft
           - os: windows-latest
             name: windows-x86_64
@@ -71,6 +72,28 @@ jobs:
         with:
           name: sourcecraft-${{ matrix.name }}
           path: engine/target/release/${{ matrix.exe }}
+      - name: the command for macOS (Apple silicon), built here
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install -q cargo-zigbuild==0.24.1 ziglang==0.17.1
+          export PATH="$RUNNER_TEMP/zig/bin:$PATH"
+          rustup target add aarch64-apple-darwin
+          cd engine && cargo zigbuild --release --target aarch64-apple-darwin
+          file target/aarch64-apple-darwin/release/sourcecraft | grep -F "Mach-O 64-bit" | grep -F arm64
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: sourcecraft-macos-arm64
+          path: engine/target/aarch64-apple-darwin/release/sourcecraft
+
+  # A pull request is also tried on a hosted Mac; it may wait for one.
+  mac:
+    if: github.event_name == 'pull_request'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh rakenna.sh ci
 
   # The files of a release: the command for each system, and the skills with the public facts.
   # The installer is tried on them as a user would run it.
