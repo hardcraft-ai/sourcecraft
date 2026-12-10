@@ -50,7 +50,7 @@ pub fn bundle(cat: &Catalog, facts_dir: &Path, demo: bool) -> Json {
         ("currency", settings.as_ref().and_then(|s| s.get("currency")).cloned().unwrap_or(Json::Null)),
         ("rates", settings.as_ref().and_then(|s| s.get("rates")).cloned().unwrap_or(Json::Null)),
         ("generated", now_iso().into()),
-        ("version", env!("CARGO_PKG_VERSION").into()),
+        ("version", crate::version().into()),
         ("parts", Json::Arr(parts)),
         ("lots", Json::Arr(cat.stock())),
         ("needs", Json::Arr(needs)),

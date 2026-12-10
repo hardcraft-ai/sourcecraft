@@ -43,12 +43,34 @@ company may be a seller and a fab, and is then in both lists. A product keeps th
 **production runs**: which fab made the boards, with which build-up as the fab's catalogue had it on that day,
 how many, the fab's order number and what was chosen on its form.
 
-## Use
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/hardcraft-ai/sourcecraft/main/install.sh | sh
+```
+
+On macOS (Apple silicon) and Linux (x86_64) this puts the `sourcecraft` command into `~/.local/bin`, the skills for
+your AI assistant and the public facts into `~/.local/share/sourcecraft`, links the skills into `~/.claude/skills`
+and the facts to `~/SourceCraft/facts` when nothing is there yet. Run it again to update; `SOURCECRAFT_VERSION=v0.0.13`
+before `sh` installs that release. Your catalogues, settings and database are never touched. On Windows, unpack
+`sourcecraft-windows-x86_64.zip` from the [latest release](https://github.com/hardcraft-ai/sourcecraft/releases/latest)
+onto your PATH.
+
+`sourcecraft version` says which release is installed and the commit it was built from; so does the foot of the
+web view. Releases are numbered `vX.Y.Z` and listed with what changed in each on the
+[releases page](https://github.com/hardcraft-ai/sourcecraft/releases).
+
+### From source
 
 ```sh
 cd engine && cargo build --release          # no dependencies: Rust's standard library only
-sourcecraft init myorg
 ln -s "$PWD/../facts" ~/SourceCraft/facts   # the public facts, where SourceCraft looks (or SOURCECRAFT_FACTS)
+```
+
+## Use
+
+```sh
+sourcecraft init myorg
 sourcecraft add "https://www.digikey.com/en/products/detail/…"   # or a JLCPCB code, or a maker's number
 sourcecraft list --qty 100                  # cheapest offer in stock for 100 pieces, own stock
 sourcecraft refresh                         # ask the sellers again; changes go to each part's history

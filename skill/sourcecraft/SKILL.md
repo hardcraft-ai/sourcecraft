@@ -193,6 +193,29 @@ everything out as files. Setting a database up, and its tables for asking in SQL
 SourceCraft repository. When a command says another session changed something meanwhile, nothing was written:
 run it again.
 
+## Installing and updating
+
+Installing and updating are your work, not the user's. `sourcecraft version` says which release is installed and
+the commit it was built from (`a local build` when it was built from the source). The newest release:
+`curl -fsSL https://api.github.com/repos/hardcraft-ai/sourcecraft/releases/latest | grep tag_name`; its page lists
+what changed. To install or update on macOS and Linux:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/hardcraft-ai/sourcecraft/main/install.sh | sh
+```
+
+It replaces the command in `~/.local/bin`, these skills and the public facts in `~/.local/share/sourcecraft`, and
+touches no catalogue, setting or database. `SOURCECRAFT_VERSION=vX.Y.Z` before `sh` installs that release, which is
+also the way back when a new one misbehaves. On Windows, unpack `sourcecraft-windows-x86_64.zip` from the release
+onto the PATH.
+
+After an update with a database as the store: `sourcecraft db init` (safe to run again; it brings the tables up to
+the new version), then `sourcecraft db import --from ~/.local/share/sourcecraft` takes in the public facts the
+database does not have yet. A web view that is served (`sourcecraft serve` kept running by the system) is started
+again so that it runs the new command; pages written with `sourcecraft web DIR` are written again. Then tell the
+user the version they now have and what is new in it. Every machine that uses the same database is updated in the
+same go, so that none of them writes with an older command into newer tables.
+
 ## Never without asking
 
 - Changing which part is preferred, approving or removing an alternate, or removing a part.

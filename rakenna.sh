@@ -3,6 +3,7 @@
 #   sh rakenna.sh              release build
 #   sh rakenna.sh test         unit tests
 #   sh rakenna.sh ci           build, tests, clippy, every fact file checked
+# Releases are built by the hosted machines when asked for (.github/workflows/build.yml, AGENTS.md).
 # The test of the database as the store runs when SOURCECRAFT_TEST_DB names a database to test in (or
 # "test_db" in ~/SourceCraft/settings.json does); it is skipped otherwise.
 set -e

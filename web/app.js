@@ -503,7 +503,7 @@ async function main() {
   }
   $('#org').textContent = data.name || data.org || '';
   $('#demo').hidden = !data.demo;
-  $('#gen').textContent = `${arr(data.parts).length} parts, made ${String(data.generated || '').slice(0, 16).replace('T', ' ')} UTC`;
+  $('#gen').textContent = `${arr(data.parts).length} parts, made ${String(data.generated || '').slice(0, 16).replace('T', ' ')} UTC${data.version ? `, SourceCraft ${data.version}` : ''}`;
   document.title = `SourceCraft · ${data.name || data.org}`;
   $('#q').oninput = () => current && drawTable(current);
   $('#qty').oninput = () => route();
