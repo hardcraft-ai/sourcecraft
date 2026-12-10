@@ -78,7 +78,12 @@ with the alternatives you find, not a verdict.
 sourcecraft refresh [PART..] [--all-sellers]
 ```
 
-Asks every seller again and writes a line to the part's history whenever price or stock changed. JLCPCB is asked
+Asks every seller again and writes a line to the part's history for every answer, changed or not: the stock and
+the price over time are drawn on the part's page, and `sourcecraft show PART` says the trend (`stock -11.1 a day,
+gone in about 60 days at this rate`). It is a straight line through the last 30 days' answers, three at least: say
+it to the user as what it is, a rate so far, not a promise. When no part is named, a seller with a daily quota
+(Mouser) is asked only about the parts of active products; `sourcecraft product hold ID` sets a product aside for
+now (`--no` takes it up again), which is the user's word to give. JLCPCB is asked
 slowly on purpose (a few seconds between questions), so a large catalogue takes a while: run it in the background.
 A part is asked of the sellers it has an offer from; `--all-sellers` asks the others too, by the maker's number,
 so a part known only from DigiKey gets its JLCPCB code (and the other way round). Name the parts when you use it:

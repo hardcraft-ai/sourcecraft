@@ -37,15 +37,23 @@ pub struct Seller {
     pub how: &'static str,
     /// Where the key is looked for, when one is needed.
     pub key: &'static str,
+    /// Questions a day the seller takes when that is few enough to run out (0: no such limit).
+    /// A refresh of the whole catalogue asks such a seller only about the parts of active products.
+    pub daily: u32,
 }
 
 pub const SELLER_LIST: &[Seller] = &[
-    Seller { id: "digikey", name: "DigiKey", url: "https://www.digikey.com", how: "key", key: "DIGIKEY_CLIENT_ID and DIGIKEY_CLIENT_SECRET, or the keychain item digikey-api" },
-    Seller { id: "mouser", name: "Mouser", url: "https://www.mouser.com", how: "key", key: "MOUSER_API_KEY, or the keychain item mouser-api" },
-    Seller { id: "jlcpcb", name: "JLCPCB", url: "https://jlcpcb.com/parts", how: "open", key: "" },
-    Seller { id: "lcsc", name: "LCSC", url: "https://www.lcsc.com", how: "recorded", key: "" },
-    Seller { id: "farnell", name: "Farnell", url: "https://www.farnell.com", how: "recorded", key: "" },
+    Seller { id: "digikey", name: "DigiKey", url: "https://www.digikey.com", how: "key", key: "DIGIKEY_CLIENT_ID and DIGIKEY_CLIENT_SECRET, or the keychain item digikey-api", daily: 0 },
+    Seller { id: "mouser", name: "Mouser", url: "https://www.mouser.com", how: "key", key: "MOUSER_API_KEY, or the keychain item mouser-api", daily: 1000 },
+    Seller { id: "jlcpcb", name: "JLCPCB", url: "https://jlcpcb.com/parts", how: "open", key: "", daily: 0 },
+    Seller { id: "lcsc", name: "LCSC", url: "https://www.lcsc.com", how: "recorded", key: "", daily: 0 },
+    Seller { id: "farnell", name: "Farnell", url: "https://www.farnell.com", how: "recorded", key: "", daily: 0 },
 ];
+
+/// Does the seller take so few questions a day that they can run out?
+pub fn has_quota(id: &str) -> bool {
+    SELLER_LIST.iter().any(|s| s.id == id && s.daily > 0)
+}
 
 /// Can the seller be asked from this machine now: `Some(false)` when its key is missing, None
 /// for a seller that needs none or is not read.
@@ -66,6 +74,9 @@ pub fn sellers_json() -> Vec<Json> {
             let mut j = Json::obj(vec![("id", s.id.into()), ("name", s.name.into()), ("url", s.url.into()), ("how", s.how.into())]);
             if let Some(r) = seller_ready(s.id) {
                 j.set("key", r.into());
+            }
+            if s.daily > 0 {
+                j.set("daily", (s.daily as usize).into());
             }
             j
         })
@@ -228,6 +239,14 @@ impl Catalog {
     /// The price and stock changes of a part, oldest first.
     pub fn history(&self, id: &str) -> Vec<Json> {
         store::read(&self.dir.join("prices").join(format!("{id}.jsonl"))).map(|t| t.lines().filter_map(|l| Json::parse(l).ok()).collect()).unwrap_or_default()
+    }
+
+    /// Every part's history at once, by part id: for the pages, which draw them all.
+    pub fn histories(&self) -> std::collections::HashMap<String, Vec<Json>> {
+        store::read_all(&self.dir.join("prices"), "jsonl")
+            .into_iter()
+            .filter_map(|(f, t)| Some((f.file_stem()?.to_string_lossy().to_string(), t.lines().filter_map(|l| Json::parse(l).ok()).collect())))
+            .collect()
     }
 
     fn note_history(&self, id: &str, line: &Json) -> Result<(), String> {
@@ -895,6 +914,9 @@ fn history_line(o: &Offer) -> Json {
     if o.lead_days > 0.0 {
         j.set("lead_days", o.lead_days.into());
     }
+    if !o.lifecycle.is_empty() {
+        j.set("lifecycle", o.lifecycle.as_str().into());
+    }
     j
 }
 
@@ -907,11 +929,20 @@ pub struct Change {
 }
 
 /// Ask every seller again for the parts named (all when none) and record what changed. Sellers
-/// whose offers cannot be read yet are left as they are. With `all_sellers` the sellers a part has
+/// whose offers cannot be read yet are left as they are. When no part is named, a seller with a
+/// daily quota is asked only about the parts of active products (all parts in a catalogue without
+/// products): the quota is for the boards being made, not for everything on the shelf. With `all_sellers` the sellers a part has
 /// no offer from are asked too, by the maker's number: a part known from one seller gets the
 /// other's code.
 pub fn refresh(cat: &Catalog, only: &[String], all_sellers: bool, mut say: impl FnMut(&str)) -> Result<Vec<Change>, String> {
     let mut changes = Vec::new();
+    let active = if only.is_empty() { crate::products::active_parts(cat) } else { None };
+    let spared = |seller: &str, id: &str| has_quota(seller) && active.as_ref().is_some_and(|a| !a.contains(id));
+    let mut not_asked: Vec<(String, usize)> = Vec::new();
+    let mut spare = |seller: &str| match not_asked.iter_mut().find(|(s, _)| s == seller) {
+        Some((_, n)) => *n += 1,
+        None => not_asked.push((seller.to_string(), 1)),
+    };
     for part in cat.parts() {
         let id = text(&part, "id");
         if !only.is_empty() && !only.iter().any(|w| cat.find(w).is_some_and(|p| text(&p, "id") == id)) {
@@ -927,6 +958,10 @@ pub fn refresh(cat: &Catalog, only: &[String], all_sellers: bool, mut say: impl 
         for s in sources.iter_mut() {
             let seller = text(s, "seller");
             if !SELLERS.contains(&seller.as_str()) {
+                continue;
+            }
+            if spared(&seller, &id) {
+                spare(&seller);
                 continue;
             }
             let code = text(s, "code");
@@ -960,8 +995,10 @@ pub fn refresh(cat: &Catalog, only: &[String], all_sellers: bool, mut say: impl 
             if !o.lifecycle.is_empty() && o.lifecycle != said && seller != "digikey" && (!said.is_empty() || crate::preferred::life_level(&o.lifecycle).is_some()) {
                 what.push(if said.is_empty() { format!("{seller} says {}", o.lifecycle) } else { format!("{seller} says {said} -> {}", o.lifecycle) });
             }
+            // Every answer is a line of the history, changed or not: the stock and the price over
+            // time are drawn, and their slopes read, from what was seen each time.
+            lines.push(history_line(&o));
             if !what.is_empty() {
-                lines.push(history_line(&o));
                 found.push(Change { id: id.clone(), seller: seller.clone(), code: o.code.clone(), what: what.join(", ") });
             }
             *s = new;
@@ -977,6 +1014,10 @@ pub fn refresh(cat: &Catalog, only: &[String], all_sellers: bool, mut say: impl 
         let has = |sources: &[Json], seller: &str| sources.iter().any(|s| text(s, "seller") == seller || (seller == "jlcpcb" && text(s, "seller") == "lcsc"));
         for seller in SELLERS.iter().filter(|_| all_sellers && !mpn.is_empty()) {
             if has(&sources, seller) {
+                continue;
+            }
+            if spared(seller, &id) {
+                spare(seller);
                 continue;
             }
             match offer(seller, None, Some(&mpn), Some(&maker).filter(|m| !m.is_empty()).map(|m| m.as_str()), true) {
@@ -1003,6 +1044,9 @@ pub fn refresh(cat: &Catalog, only: &[String], all_sellers: bool, mut say: impl 
             cat.note_history(&id, l)?;
         }
         changes.extend(found);
+    }
+    for (seller, n) in &not_asked {
+        say(&format!("{seller}: {n} parts not asked, they are in no active product and {seller} takes a limited number of questions a day (sourcecraft refresh PART.. asks any part)"));
     }
     cat.commit(&format!("Refresh: {} changes", changes.len()))?;
     Ok(changes)

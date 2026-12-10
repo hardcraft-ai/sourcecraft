@@ -18,6 +18,7 @@ pub mod sellers;
 pub mod store;
 pub mod time;
 pub mod transfer;
+pub mod trend;
 pub mod web;
 
 use std::path::PathBuf;

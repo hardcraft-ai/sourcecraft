@@ -9,7 +9,7 @@
   :root {
     --bg: #121514; --fg: #e4e9e6; --muted: #98a39e; --line: #2a302d; --card: #191d1b;
     --accent: #7fd1b0; --accent-fg: #0f1f19; --soft: #1e2b26;
-    --bad: #ff8a80; --bad-bg: #3a1c1a; --warn: #ffcc66; --warn-bg: #352a12; --info: #9dbcf2; --info-bg: #1b2538;
+    --bad: #ff8a80; --bad-bg: #3a1c1a; --warn: #ffcc66; --warn-bg: #352a12; --info: #9dbcf2; --info-bg: #1b2538;    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05; --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
   }
 }
 * { box-sizing: border-box; }
@@ -76,3 +76,19 @@ footer { color: var(--muted); font-size: .85rem; padding: 1rem 1.2rem 2rem; text
 }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: .8rem; margin-bottom: .8rem; }
 .cards .card { margin: 0; }
+/* Charts: a seller keeps its colour everywhere (the order of the sellers), light and dark steps of the same hues. */
+:root { --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600; --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647; }
+.chart { display: block; width: 100%; height: auto; touch-action: none; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .tick { fill: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .dot { stroke: var(--card); stroke-width: 2; }
+.chart .trend { stroke-width: 1.5; stroke-dasharray: 4 4; stroke-linecap: round; opacity: .75; }
+.chart .cross { stroke: var(--muted); stroke-width: 1; }
+.chart .cross[hidden] { display: none; }
+.ctitle { color: var(--muted); font-size: .85rem; margin: .6rem 0 .1rem; }
+.key { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: .45rem; }
+.tip { position: fixed; z-index: 5; pointer-events: none; background: var(--card); color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: .35rem .55rem; font-size: .85rem; box-shadow: 0 2px 8px rgba(0, 0, 0, .18); }
+.tip strong { color: var(--fg); font-weight: 600; }
+details { margin: .6rem 0 1rem; }
+summary { cursor: pointer; color: var(--muted); }

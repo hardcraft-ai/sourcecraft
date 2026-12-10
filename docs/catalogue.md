@@ -71,7 +71,10 @@ the list `quotes`, each with `on`, `fab`, `boards`, `total`, `currency`, `a_boar
 
 Three kinds of company, kept apart (Ari 9.12.2026). A **seller** sells parts: DigiKey, Mouser, JLCPCB's parts shop; it is
 asked for price, stock and lead time, and its offers are the part's (DigiKey and Mouser with the user's own key;
-the part's lifecycle is DigiKey's word when DigiKey has the part, and each seller's own word stays with its offer). A **fab** makes boards and assembles them: JLCPCB's
+the part's lifecycle is DigiKey's word when DigiKey has the part, and each seller's own word stays with its offer).
+Every answer is kept as a line of the part's history (Ari 11.12.2026): the series over time is what the charts and
+the trends are read from. A seller with a daily quota is asked, in a refresh of everything, only about the parts
+of active products (not obsolete, not on hold); sellers without one are asked freely. A **fab** makes boards and assembles them: JLCPCB's
 board factory. A **maker** makes a part: Texas Instruments, ST; the part's number is the maker's. One company
 may be a seller and a fab: it is then in both lists, and the two have nothing else in common.
 

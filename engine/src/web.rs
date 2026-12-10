@@ -29,11 +29,21 @@ pub fn bundle(cat: &Catalog, facts_dir: &Path, demo: bool) -> Json {
         let nums = catalog::numbers(p);
         all_facts.iter().find(|f| nums.iter().any(|n| n.eq_ignore_ascii_case(&text(f, "mpn")))).cloned().unwrap_or(Json::Null)
     };
+    // The history of each part as the pages draw it, and where each seller's stock and price are going.
+    let histories = cat.histories();
+    let today = crate::trend::day_of(&now_iso()).unwrap_or(0.0);
     let parts: Vec<Json> = cat
         .parts()
         .into_iter()
         .map(|p| {
             let mut j = p.clone();
+            if let Some(h) = histories.get(&text(&p, "id")) {
+                j.set("history", Json::Arr(crate::trend::thinned(h, today, 180.0)));
+                let t = crate::trend::trends(h, today);
+                if !t.is_empty() {
+                    j.set("trends", Json::Arr(t.iter().map(|t| t.to_json()).collect()));
+                }
+            }
             j.set("on_shelf", cat.on_shelf(&text(&p, "id")).into());
             j.set("facts", fact_of(&p));
             j.set("gaps", Json::Arr(crate::preferred::gaps(&p, &all_facts).into_iter().map(Json::from).collect()));
