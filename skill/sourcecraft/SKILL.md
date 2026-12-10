@@ -21,8 +21,12 @@ sourcecraft add C1525                     # a JLCPCB / LCSC code
 sourcecraft add TPS62840DLCR --note "buck for the sensor board"
 ```
 
-DigiKey, Mouser, Farnell, LCSC and JLCPCB links are read as they are. The sellers that can be asked (now DigiKey and
-JLCPCB) are asked by the maker's number, and every offer is kept. Show the user what each seller said.
+DigiKey, Mouser, Farnell, LCSC and JLCPCB links are read as they are. The sellers that can be asked (now DigiKey,
+Mouser and JLCPCB) are asked by the maker's number, and every offer is kept. Show the user what each seller said.
+`sourcecraft sellers` says which are asked from this machine: DigiKey and Mouser each need the user's own key
+(`MOUSER_API_KEY`, or on a Mac `security add-generic-password -s mouser-api -a api_key -w`, typed by the user; the
+key is free from Mouser's "Search API" page). Mouser takes a thousand questions a day: a refresh of a large
+catalogue with `--all-sellers` is one for the night, and when Mouser says it is full, the rest waits for tomorrow.
 
 A maker's own page (or any other page) carries no number the tool can read. Open the page, find the exact orderable
 number (with its package and packing suffix, not the family name), confirm it with the user when the page lists
@@ -62,8 +66,10 @@ sourcecraft list [WORD] [--qty N]         # cheapest offer in stock for N pieces
 sourcecraft show PART --history           # every offer, its price breaks, and how they changed
 ```
 
-Prices are in each seller's own currency (JLCPCB in USD, DigiKey in what `DIGIKEY_CURRENCY` says). Say which one
-when you compare; do not add up across currencies. Out of stock, NRND or Obsolete is something to tell the user,
+Prices are in each seller's own currency (JLCPCB in USD, DigiKey in what `DIGIKEY_CURRENCY` says, Mouser in the
+currency of the account the key belongs to). Say which one when you compare; do not add up across currencies.
+DigiKey and Mouser also tell the maker's lead time in days (`lead` on the offer's line): with nothing in stock
+anywhere it is how long the part is away, and worth saying. Out of stock, NRND or Obsolete is something to tell the user,
 with the alternatives you find, not a verdict.
 
 ## 3. Prices and stock over time
@@ -226,6 +232,6 @@ same go, so that none of them writes with an older command into newer tables.
 
 ## Not yet
 
-Mouser, Farnell and LCSC offers (their links are recorded with the code), 3D models for a part, the KiCad
+Farnell and LCSC offers (their links are recorded with the code), 3D models for a part, the KiCad
 library made from the catalogue and the `PCBCraft` field that ties a schematic symbol to a part,
 and what a board needs set against what is on the shelf.

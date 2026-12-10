@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Asking the sellers: JLCPCB's public part search (the one its own web page uses, asked slowly, one
-//! question every few seconds) and DigiKey's Product Information API with the user's own key. Every
-//! answer is kept on disk (`~/.cache/sourcecraft/<seller>/`), so a part is looked up once a day at most.
+//! question every few seconds), DigiKey's Product Information API and Mouser's Search API, each of
+//! the two with the user's own key. Every answer is kept on disk
+//! (`~/.cache/sourcecraft/<seller>/`), so a part is looked up once a day at most.
 
 use crate::json::Json;
 use std::io::Write;
@@ -27,6 +28,30 @@ fn hash(text: &str) -> String {
     format!("{h:016x}")
 }
 
+/// Keep `seconds` between two questions to a seller, whoever asked the one before (another session
+/// of the same user too: the time of the last question is a file in the seller's folder).
+fn keep_distance(dir: &std::path::Path, seconds: f64, asked: &str) {
+    let stamp = dir.join("last-request");
+    if let Some(age) = std::fs::metadata(&stamp).and_then(|m| m.modified()).ok().and_then(|t| SystemTime::now().duration_since(t).ok()) {
+        let wait = seconds - age.as_secs_f64();
+        if wait > 0.0 {
+            std::thread::sleep(Duration::from_secs_f64(wait));
+        }
+    }
+    let _ = std::fs::write(&stamp, asked);
+}
+
+/// A key of the user's own: from the environment, or on macOS from a keychain item.
+fn secret(env: &str, service: &str, account: &str) -> Option<String> {
+    std::env::var(env).ok().filter(|v| !v.is_empty()).or_else(|| {
+        if !cfg!(target_os = "macos") {
+            return None;
+        }
+        let o = Command::new("security").args(["find-generic-password", "-s", service, "-a", account, "-w"]).output().ok()?;
+        o.status.success().then(|| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|v| !v.is_empty())
+    })
+}
+
 /// Ask JLCPCB's part search, or the answer kept from an earlier question. The second value says
 /// whether the maker was asked now.
 pub fn jlcpcb_search(keyword: &str, cache_days: f64) -> Result<(Json, bool), String> {
@@ -39,15 +64,7 @@ pub fn jlcpcb_search(keyword: &str, cache_days: f64) -> Result<(Json, bool), Str
             return Ok((j, false));
         }
     }
-    // Keep our distance from the previous question, whoever asked it.
-    let stamp = dir.join("last-request");
-    if let Some(age) = std::fs::metadata(&stamp).and_then(|m| m.modified()).ok().and_then(|t| SystemTime::now().duration_since(t).ok()) {
-        let wait = INTERVAL - age.as_secs_f64();
-        if wait > 0.0 {
-            std::thread::sleep(Duration::from_secs_f64(wait));
-        }
-    }
-    let _ = std::fs::write(&stamp, keyword);
+    keep_distance(&dir, INTERVAL, keyword);
     let body = Json::obj(vec![("keyword", keyword.into()), ("currentPage", 1usize.into()), ("pageSize", 25usize.into())]).write();
     let out = Command::new("curl")
         .args(["-s", "-m", "40", "-X", "POST", SEARCH_URL, "-H", "Content-Type: application/json", "-H", "Accept: application/json"])
@@ -70,16 +87,12 @@ static TOKEN: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 /// (DIGIKEY_CLIENT_ID, DIGIKEY_CLIENT_SECRET), or on macOS from the keychain items
 /// `digikey-api` with accounts `client_id` and `client_secret`.
 fn credentials() -> Option<(String, String)> {
-    let one = |env: &str, account: &str| {
-        std::env::var(env).ok().filter(|v| !v.is_empty()).or_else(|| {
-            if !cfg!(target_os = "macos") {
-                return None;
-            }
-            let o = Command::new("security").args(["find-generic-password", "-s", "digikey-api", "-a", account, "-w"]).output().ok()?;
-            o.status.success().then(|| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|v| !v.is_empty())
-        })
-    };
-    Some((one("DIGIKEY_CLIENT_ID", "client_id")?, one("DIGIKEY_CLIENT_SECRET", "client_secret")?))
+    Some((secret("DIGIKEY_CLIENT_ID", "digikey-api", "client_id")?, secret("DIGIKEY_CLIENT_SECRET", "digikey-api", "client_secret")?))
+}
+
+/// Is there a key to ask DigiKey with?
+pub fn digikey_ready() -> bool {
+    credentials().is_some()
 }
 
 fn base() -> &'static str {
@@ -203,3 +216,63 @@ pub fn digikey_product(code: &str, cache_days: f64) -> Result<Option<(Json, bool
     Ok(Some((j, true)))
 }
 
+
+const MOUSER_URL: &str = "https://api.mouser.com/api/v1/search/partnumber";
+/// Seconds kept between two questions to Mouser: its interface takes thirty a minute.
+const MOUSER_INTERVAL: f64 = 2.1;
+/// What Mouser said when it would take no more questions (a thousand a day): not asked again by
+/// this command.
+static MOUSER_FULL: Mutex<Option<String>> = Mutex::new(None);
+
+/// The key of the user's Mouser Search API: from the environment (MOUSER_API_KEY), or on macOS
+/// from the keychain item `mouser-api` with the account `api_key`.
+fn mouser_key() -> Option<String> {
+    secret("MOUSER_API_KEY", "mouser-api", "api_key")
+}
+
+/// Is there a key to ask Mouser with?
+pub fn mouser_ready() -> bool {
+    mouser_key().is_some()
+}
+
+/// What Mouser has under a number, its own or a maker's, from disk when asked before: the answer
+/// of its search by part number, whose `SearchResults.Parts` lists every product whose number
+/// begins so (the caller picks the exact one). None when there is no key.
+pub fn mouser_search(number: &str, cache_days: f64) -> Result<Option<(Json, bool)>, String> {
+    let dir = cache_dir("mouser");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let file = dir.join(format!("{}.json", hash(number)));
+    let fresh = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| SystemTime::now().duration_since(t).ok()).map(|age| age.as_secs_f64() < cache_days * 86400.0).unwrap_or(false);
+    if fresh {
+        if let Ok(j) = std::fs::read_to_string(&file).map_err(|e| e.to_string()).and_then(|t| Json::parse(&t)) {
+            return Ok(Some((j, false)));
+        }
+    }
+    let Some(key) = mouser_key() else { return Ok(None) };
+    if let Some(said) = MOUSER_FULL.lock().map_err(|e| e.to_string())?.clone() {
+        return Err(said);
+    }
+    keep_distance(&dir, MOUSER_INTERVAL, number);
+    let ask = Json::obj(vec![("SearchByPartRequest", Json::obj(vec![("mouserPartNumber", number.into()), ("partSearchOptions", "Exact".into())]))]).write().replace('\\', "\\\\").replace('"', "\\\"");
+    let cfg = format!("url = \"{MOUSER_URL}?apiKey={key}\"\nrequest = \"POST\"\nheader = \"Content-Type: application/json\"\nheader = \"Accept: application/json\"\ndata = \"{ask}\"\n");
+    let (status, body) = curl(&cfg)?;
+    let j = Json::parse(&body).map_err(|_| format!("Mouser did not answer as expected (HTTP {status}): stop and try later"))?;
+    if let Some(e) = j.get("Errors").map(|e| e.as_arr()).unwrap_or(&[]).first() {
+        let s = |k: &str| e.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let (code, message, about) = (s("Code"), s("Message"), s("PropertyName"));
+        if about.eq_ignore_ascii_case("API Key") {
+            return Err(format!("Mouser refused the key ({message}): check MOUSER_API_KEY or the keychain item mouser-api"));
+        }
+        let said = format!("Mouser refused: {}", if message.is_empty() { code.clone() } else { message.clone() });
+        let all = format!("{code} {message}").to_lowercase();
+        if status == 429 || ["toomany", "too many", "maximum", "exceed", "limit"].iter().any(|w| all.contains(w)) {
+            *MOUSER_FULL.lock().map_err(|e| e.to_string())? = Some(format!("{said} (thirty questions a minute, a thousand a day)"));
+        }
+        return Err(said);
+    }
+    if status != 200 {
+        return Err(format!("Mouser answered HTTP {status}"));
+    }
+    let _ = std::fs::write(&file, j.write());
+    Ok(Some((j, true)))
+}

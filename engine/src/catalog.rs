@@ -21,11 +21,56 @@ use crate::time::now_iso;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The sellers an offer can be read from now, by the name used in the catalogue.
-pub const SELLERS: &[&str] = &["digikey", "jlcpcb"];
-/// Sellers a link is recognised for, whose offers are not read yet: the part is recorded with the
-/// link and their code, and the offer waits for an interface key.
+/// The sellers an offer can be read from now, by the name used in the catalogue, in the order
+/// they are asked about a new part.
+pub const SELLERS: &[&str] = &["digikey", "jlcpcb", "mouser"];
+/// Sellers a link is recognised for. Those not among `SELLERS` are not read yet: the part is
+/// recorded with the link and their code.
 pub const KNOWN: &[&str] = &["digikey", "jlcpcb", "lcsc", "mouser", "farnell"];
+
+/// A seller of parts, as the pages and `sourcecraft sellers` tell it.
+pub struct Seller {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub url: &'static str,
+    /// How its offers are read: with the user's own key, from its public search, or not yet.
+    pub how: &'static str,
+    /// Where the key is looked for, when one is needed.
+    pub key: &'static str,
+}
+
+pub const SELLER_LIST: &[Seller] = &[
+    Seller { id: "digikey", name: "DigiKey", url: "https://www.digikey.com", how: "key", key: "DIGIKEY_CLIENT_ID and DIGIKEY_CLIENT_SECRET, or the keychain item digikey-api" },
+    Seller { id: "mouser", name: "Mouser", url: "https://www.mouser.com", how: "key", key: "MOUSER_API_KEY, or the keychain item mouser-api" },
+    Seller { id: "jlcpcb", name: "JLCPCB", url: "https://jlcpcb.com/parts", how: "open", key: "" },
+    Seller { id: "lcsc", name: "LCSC", url: "https://www.lcsc.com", how: "recorded", key: "" },
+    Seller { id: "farnell", name: "Farnell", url: "https://www.farnell.com", how: "recorded", key: "" },
+];
+
+/// Can the seller be asked from this machine now: `Some(false)` when its key is missing, None
+/// for a seller that needs none or is not read.
+pub fn seller_ready(id: &str) -> Option<bool> {
+    match id {
+        "digikey" => Some(sellers::digikey_ready()),
+        "mouser" => Some(sellers::mouser_ready()),
+        _ => None,
+    }
+}
+
+/// The sellers as the pages show them: name, address, how the offers are read and whether the
+/// machine that made the pages has the key.
+pub fn sellers_json() -> Vec<Json> {
+    SELLER_LIST
+        .iter()
+        .map(|s| {
+            let mut j = Json::obj(vec![("id", s.id.into()), ("name", s.name.into()), ("url", s.url.into()), ("how", s.how.into())]);
+            if let Some(r) = seller_ready(s.id) {
+                j.set("key", r.into());
+            }
+            j
+        })
+        .collect()
+}
 
 /// Where the catalogues are.
 pub fn root() -> PathBuf {
@@ -322,6 +367,8 @@ pub struct Offer {
     pub packaging: String,
     pub stock: f64,
     pub moq: f64,
+    /// Days the maker takes to deliver when the seller has none, when the seller says.
+    pub lead_days: f64,
     pub currency: String,
     /// (from this many, unit price), smallest quantity first.
     pub breaks: Vec<(f64, f64)>,
@@ -354,6 +401,13 @@ impl Offer {
         }
         if !self.last_buy.is_empty() {
             j.set("last_buy", self.last_buy.as_str().into());
+        }
+        if self.lead_days > 0.0 {
+            j.set("lead_days", self.lead_days.into());
+        }
+        // The seller's own word of the part: the part's lifecycle is DigiKey's when it has one.
+        if !self.lifecycle.is_empty() {
+            j.set("lifecycle", self.lifecycle.as_str().into());
         }
         j
     }
@@ -391,6 +445,7 @@ fn jlcpcb(key: &str, want_code: bool, maker: Option<&str>, fresh: bool) -> Resul
         url: if suffix.is_empty() { String::new() } else { format!("https://jlcpcb.com/partdetail/{suffix}") },
         stock: num(c, "stockCount"),
         moq: num(c, "minPurchaseNum").max(1.0),
+        lead_days: 0.0,
         currency: "USD".into(),
         breaks,
         basic: text(c, "componentLibraryType") == "base" || c.get("preferredComponentFlag").and_then(|v| v.as_bool()).unwrap_or(false),
@@ -406,13 +461,18 @@ fn maker_words(name: &str) -> Vec<String> {
 /// The one of several makers' products of the same number that is `maker`'s: the name the same
 /// word for word, else the only one whose name begins with the same word.
 fn of_maker<'a>(products: &'a [Json], maker: &str) -> Option<&'a Json> {
+    let all: Vec<&Json> = products.iter().collect();
+    pick_maker(&all, maker, |p| p.path(&["Manufacturer", "Name"]).and_then(|n| n.as_str()).unwrap_or("").to_string())
+}
+
+/// The same, for any seller's products: `name` gives a product's maker as the seller writes it.
+fn pick_maker<'a>(products: &[&'a Json], maker: &str, name: impl Fn(&Json) -> String) -> Option<&'a Json> {
     let want = maker_words(maker);
-    let name = |p: &Json| maker_words(p.path(&["Manufacturer", "Name"]).and_then(|n| n.as_str()).unwrap_or(""));
     if want.is_empty() {
         return None;
     }
-    let same: Vec<&Json> = products.iter().filter(|p| name(p) == want).collect();
-    let alike: Vec<&Json> = products.iter().filter(|p| name(p).first() == want.first()).collect();
+    let same: Vec<&Json> = products.iter().copied().filter(|p| maker_words(&name(p)) == want).collect();
+    let alike: Vec<&Json> = products.iter().copied().filter(|p| maker_words(&name(p)).first() == want.first()).collect();
     match (same.len(), alike.len()) {
         (1, _) => Some(same[0]),
         (0, 1) => Some(alike[0]),
@@ -469,7 +529,105 @@ fn digikey(key: &str, maker: Option<&str>, fresh: bool) -> Result<Option<Offer>,
         url: s(prod.get("ProductUrl")),
         stock: if vars.is_empty() { n(prod.get("QuantityAvailable")) } else { stock(var) },
         moq: moq(var),
+        lead_days: leading_number(&s(prod.get("ManufacturerLeadWeeks"))) * 7.0,
         currency: std::env::var("DIGIKEY_CURRENCY").unwrap_or_else(|_| "USD".into()),
+        breaks,
+        basic: false,
+    }))
+}
+
+/// The number a text begins with (`280 Days`, `217632 In Stock`); 0 when it begins with none.
+fn leading_number(t: &str) -> f64 {
+    t.trim().chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().unwrap_or(0.0)
+}
+
+/// A price as a seller prints it (`5,27 €`, `$1,234.50`), for an answer without the price as a
+/// number: the last comma or point is taken for the decimal mark, the others group thousands.
+fn printed_price(t: &str) -> Option<f64> {
+    let kept: String = t.chars().filter(|c| c.is_ascii_digit() || *c == ',' || *c == '.').collect();
+    let mark = kept.rfind([',', '.']);
+    let (whole, part) = match mark {
+        Some(i) => (&kept[..i], &kept[i + 1..]),
+        None => (kept.as_str(), ""),
+    };
+    let digits = |s: &str| s.chars().filter(|c| c.is_ascii_digit()).collect::<String>();
+    format!("{}.{}", digits(whole), if part.is_empty() { "0" } else { part }).parse().ok()
+}
+
+fn mouser(key: &str, maker: Option<&str>, fresh: bool) -> Result<Option<Offer>, String> {
+    let Some((j, _)) = sellers::mouser_search(key, cache_days(fresh))? else {
+        return Err("no Mouser API key (MOUSER_API_KEY, or the keychain item mouser-api)".into());
+    };
+    mouser_offer(&j, key, maker)
+}
+
+/// The offer in Mouser's answer to a search by `key`, its own number or a maker's. The search
+/// lists every product whose number begins with the key, also those Mouser knows but does not
+/// sell (no number of its own): the product of Mouser's number when the key is one, else the
+/// maker's when the part's maker is known, else the only one it sells.
+fn mouser_offer(answer: &Json, key: &str, maker: Option<&str>) -> Result<Option<Offer>, String> {
+    let s = |v: Option<&Json>| v.and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let parts = answer.path(&["SearchResults", "Parts"]).map(|p| p.as_arr()).unwrap_or(&[]);
+    let code = |p: &Json| s(p.get("MouserPartNumber"));
+    let sold = |p: &Json| !code(p).is_empty() && !code(p).eq_ignore_ascii_case("N/A");
+    let made_by = |p: &Json| s(p.get("Manufacturer"));
+    let prod = match parts.iter().find(|p| sold(p) && code(p).eq_ignore_ascii_case(key)) {
+        Some(p) => p,
+        None => {
+            // Each maker's product of the number once, the one Mouser sells before one it does not.
+            let mut all: Vec<&Json> = Vec::new();
+            for want_sold in [true, false] {
+                for p in parts.iter().filter(|p| sold(p) == want_sold && s(p.get("ManufacturerPartNumber")).eq_ignore_ascii_case(key)) {
+                    if !all.iter().any(|o| made_by(o) == made_by(p)) {
+                        all.push(p);
+                    }
+                }
+            }
+            match maker.and_then(|m| pick_maker(&all, m, made_by)) {
+                Some(p) if sold(p) => p,
+                Some(_) => return Ok(None),
+                None => {
+                    let sells: Vec<&Json> = all.iter().copied().filter(|p| sold(p)).collect();
+                    match sells.len() {
+                        0 => return Ok(None),
+                        1 => sells[0],
+                        _ => return Err(format!("{SEVERAL} ({}): say which with --maker", sells.iter().map(|p| made_by(p)).collect::<Vec<_>>().join(", "))),
+                    }
+                }
+            }
+        }
+    };
+    let list = |k: &str| prod.get(k).map(|l| l.as_arr()).unwrap_or(&[]);
+    let mut breaks: Vec<(f64, f64)> = list("PriceBreaks").iter().filter_map(|b| Some((b.get("Quantity")?.as_f64()?, b.get("RawPrice").and_then(|v| v.as_f64()).or_else(|| printed_price(&s(b.get("Price"))))?))).filter(|b| b.1 > 0.0).collect();
+    breaks.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut packaging: Vec<String> = Vec::new();
+    for a in list("ProductAttributes").iter().filter(|a| s(a.get("AttributeName")) == "Packaging") {
+        let v = s(a.get("AttributeValue"));
+        if !v.is_empty() && !packaging.contains(&v) {
+            packaging.push(v);
+        }
+    }
+    let stock = match leading_number(&s(prod.get("AvailabilityInStock"))) {
+        n if n > 0.0 => n,
+        _ => leading_number(&s(prod.get("Availability"))),
+    };
+    Ok(Some(Offer {
+        seller: "mouser".into(),
+        code: code(prod),
+        mpn: s(prod.get("ManufacturerPartNumber")),
+        maker: made_by(prod),
+        description: s(prod.get("Description")),
+        package: String::new(),
+        category: s(prod.get("Category")),
+        datasheet: s(prod.get("DataSheetUrl")),
+        lifecycle: s(prod.get("LifecycleStatus")),
+        last_buy: String::new(),
+        packaging: packaging.join(", "),
+        url: s(prod.get("ProductDetailUrl")),
+        stock,
+        moq: leading_number(&s(prod.get("Min"))).max(1.0),
+        lead_days: leading_number(&s(prod.get("LeadTime"))),
+        currency: list("PriceBreaks").first().map(|b| s(b.get("Currency"))).unwrap_or_default(),
         breaks,
         basic: false,
     }))
@@ -488,7 +646,11 @@ pub fn offer(seller: &str, code: Option<&str>, mpn: Option<&str>, maker: Option<
             Some(k) => digikey(k, maker, fresh),
             None => Ok(None),
         },
-        other if KNOWN.contains(&other) => Err(format!("{other}: offers are not read yet, only recorded (PCB-71)")),
+        "mouser" => match code.or(mpn) {
+            Some(k) => mouser(k, maker, fresh),
+            None => Ok(None),
+        },
+        other if KNOWN.contains(&other) => Err(format!("{other}: offers are not read yet, only recorded")),
         other => Err(format!("{other}: not a seller PCBCraft knows ({})", KNOWN.join(", "))),
     }
 }
@@ -604,9 +766,12 @@ pub fn add(cat: &Catalog, input: &str, mpn: Option<&str>, maker: Option<&str>, n
         fill(&mut part, "package", &o.package);
         fill(&mut part, "category", &o.category);
         fill(&mut part, "datasheet", &o.datasheet);
-        if !o.lifecycle.is_empty() {
-            part.set("lifecycle", o.lifecycle.as_str().into());
-        }
+    }
+    // The part's lifecycle is DigiKey's word when DigiKey has the part; another seller's only
+    // when it does not (their words differ, and each is kept with the seller's offer).
+    let digikey_has = offers.iter().any(|o| o.seller == "digikey") || part.get("sources").map(|l| l.as_arr()).unwrap_or(&[]).iter().any(|s| text(s, "seller") == "digikey");
+    if let Some(o) = offers.iter().find(|o| o.seller == "digikey" && !o.lifecycle.is_empty()).or_else(|| offers.iter().find(|o| !digikey_has && !o.lifecycle.is_empty())) {
+        part.set("lifecycle", o.lifecycle.as_str().into());
     }
     if let Some(n) = note {
         part.set("note", n.into());
@@ -719,14 +884,18 @@ pub fn number_of(seller: &str, code: &str) -> Result<Option<String>, String> {
 }
 
 fn history_line(o: &Offer) -> Json {
-    Json::obj(vec![
+    let mut j = Json::obj(vec![
         ("at", now_iso().into()),
         ("seller", o.seller.as_str().into()),
         ("code", o.code.as_str().into()),
         ("stock", o.stock.into()),
         ("currency", o.currency.as_str().into()),
         ("breaks", Json::Arr(o.breaks.iter().map(|b| Json::Arr(vec![b.0.into(), b.1.into()])).collect())),
-    ])
+    ]);
+    if o.lead_days > 0.0 {
+        j.set("lead_days", o.lead_days.into());
+    }
+    j
 }
 
 /// A change a refresh found.
@@ -754,6 +923,7 @@ pub fn refresh(cat: &Catalog, only: &[String], all_sellers: bool, mut say: impl 
         let (mut lines, mut found) = (Vec::new(), Vec::new());
         let (mpn, maker) = (text(&part, "mpn"), text(&part, "maker"));
         let mut sources: Vec<Json> = part.get("sources").map(|l| l.as_arr().to_vec()).unwrap_or_default();
+        let digikey_has = sources.iter().any(|s| text(s, "seller") == "digikey");
         for s in sources.iter_mut() {
             let seller = text(s, "seller");
             if !SELLERS.contains(&seller.as_str()) {
@@ -785,12 +955,18 @@ pub fn refresh(cat: &Catalog, only: &[String], all_sellers: bool, mut say: impl 
                 let p1 = |b: &Json| b.as_arr().first().and_then(|x| x.as_arr().get(1)).and_then(|v| v.as_f64());
                 what.push(format!("price {} -> {} {}", p1(&old_breaks).map(|v| format!("{v}")).unwrap_or("?".into()), o.price_at(1.0).map(|v| format!("{v}")).unwrap_or("?".into()), o.currency));
             }
+            // The seller's own word of the part, when it changes or is a warning seen the first time.
+            let said = text(s, "lifecycle");
+            if !o.lifecycle.is_empty() && o.lifecycle != said && seller != "digikey" && (!said.is_empty() || crate::preferred::life_level(&o.lifecycle).is_some()) {
+                what.push(if said.is_empty() { format!("{seller} says {}", o.lifecycle) } else { format!("{seller} says {said} -> {}", o.lifecycle) });
+            }
             if !what.is_empty() {
                 lines.push(history_line(&o));
                 found.push(Change { id: id.clone(), seller: seller.clone(), code: o.code.clone(), what: what.join(", ") });
             }
             *s = new;
-            if !o.lifecycle.is_empty() && o.lifecycle != text(&part, "lifecycle") {
+            // The part's lifecycle is DigiKey's word when DigiKey has the part.
+            if !o.lifecycle.is_empty() && o.lifecycle != text(&part, "lifecycle") && (seller == "digikey" || !digikey_has) {
                 if !text(&part, "lifecycle").is_empty() {
                     found.push(Change { id: id.clone(), seller: seller.clone(), code: o.code.clone(), what: format!("{} -> {}", text(&part, "lifecycle"), o.lifecycle) });
                 }
@@ -1192,6 +1368,39 @@ mod tests {
         // Only the marketplace has it: that is what there is.
         let only = Json::parse(&format!(r#"{{"Products":[{}]}}"#, p("Acme Resale", "GATE00", true))).unwrap();
         assert_eq!(sellers::exact_products(&only, "GATE00").len(), 1);
+    }
+
+    #[test]
+    fn mouser_tells_its_own_product_from_the_ones_it_only_knows() {
+        // A made-up answer in the shape of Mouser's search by part number.
+        let part = |maker: &str, mpn: &str, code: &str, stock: &str, extra: &str| format!(r#"{{"Manufacturer":"{maker}","ManufacturerPartNumber":"{mpn}","MouserPartNumber":"{code}","AvailabilityInStock":{stock},"Min":"1","LeadTime":"84 Days","Category":"Gates","Description":"Gates made-up gate","ProductDetailUrl":"https://www.mouser.com/ProductDetail/x"{extra}}}"#);
+        let prices = r#","PriceBreaks":[{"Quantity":10,"Price":"0,147 €","Currency":"EUR"},{"Quantity":1,"Price":"0,329 €","RawPrice":0.329,"Currency":"EUR"}],"ProductAttributes":[{"AttributeName":"Packaging","AttributeValue":"Reel"},{"AttributeName":"Packaging","AttributeValue":"Cut Tape"},{"AttributeName":"Standard Pack Qty","AttributeValue":"3000"}]"#;
+        let answer = Json::parse(&format!(
+            r#"{{"Errors":[],"SearchResults":{{"NumberOfResult":4,"Parts":[{},{},{},{}]}}}}"#,
+            part("Acme Semi", "GATE00", "999-GATE00", r#""1200""#, prices),
+            part("Other Works", "GATE00", "N/A", "null", ""),
+            part("Acme Semi", "GATE00TR", "999-GATE00TR", r#""0""#, r#","LifecycleStatus":"Obsolete""#),
+            part("Third Fab", "GATE00", "777-GATE00", r#""5""#, ""),
+        ))
+        .unwrap();
+        // By Mouser's own number: that product, whatever else begins the same.
+        let o = mouser_offer(&answer, "999-gate00", None).unwrap().unwrap();
+        assert_eq!((o.code.as_str(), o.mpn.as_str(), o.stock, o.lead_days, o.currency.as_str()), ("999-GATE00", "GATE00", 1200.0, 84.0, "EUR"));
+        assert_eq!(o.breaks, vec![(1.0, 0.329), (10.0, 0.147)]);
+        assert_eq!(o.packaging, "Reel, Cut Tape");
+        let old = mouser_offer(&answer, "999-GATE00TR", None).unwrap().unwrap();
+        assert_eq!((old.lifecycle.as_str(), old.stock, old.breaks.len()), ("Obsolete", 0.0, 0));
+        // By the maker's number: the part's maker decides; two makers' that Mouser sells and no maker named is asked back.
+        assert_eq!(mouser_offer(&answer, "GATE00", Some("Acme")).unwrap().unwrap().code, "999-GATE00");
+        assert_eq!(mouser_offer(&answer, "GATE00", Some("Third Fab")).unwrap().unwrap().code, "777-GATE00");
+        assert!(mouser_offer(&answer, "GATE00", None).unwrap_err().starts_with(SEVERAL));
+        // A maker's part Mouser knows but does not sell is not another maker's offer.
+        assert!(mouser_offer(&answer, "GATE00", Some("Other Works")).unwrap().is_none());
+        assert!(mouser_offer(&answer, "GATE99", None).unwrap().is_none());
+        assert_eq!((printed_price("5,27 €"), printed_price("$1,234.50"), printed_price("12")), (Some(5.27), Some(1234.5), Some(12.0)));
+        // The seller's word and the lead time are kept with the offer.
+        let j = old.to_json();
+        assert_eq!((text(&j, "lifecycle").as_str(), num(&j, "lead_days")), ("Obsolete", 84.0));
     }
 
     #[test]
