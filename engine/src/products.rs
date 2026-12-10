@@ -119,6 +119,40 @@ pub fn set_state(cat: &Catalog, id: &str, state: &str) -> Result<String, String>
     Ok(was)
 }
 
+/// Is the product being worked on or made now: not obsolete, and not put on hold. The parts of
+/// active products are the ones a seller with a daily quota is asked about night after night.
+pub fn active(p: &Json) -> bool {
+    text(p, "state") != "obsolete" && p.get("hold").and_then(|h| h.as_bool()) != Some(true)
+}
+
+/// The ids of the parts the active products use; None when the catalogue has no product at all
+/// (then there is nothing to tell the parts apart by).
+pub fn active_parts(cat: &Catalog) -> Option<std::collections::HashSet<String>> {
+    let all = load(cat);
+    if all.is_empty() {
+        return None;
+    }
+    Some(all.iter().filter(|p| active(p)).flat_map(|p| p.get("bom").map(|b| b.as_arr().to_vec()).unwrap_or_default()).map(|l| text(&l, "part")).filter(|id| !id.is_empty()).collect())
+}
+
+/// Put a product on hold (set aside for now), or take it up again. Says whether that changed it.
+pub fn set_hold(cat: &Catalog, id: &str, hold: bool) -> Result<bool, String> {
+    let mut all = load(cat);
+    let p = find_mut(&mut all, id)?;
+    let was = p.get("hold").and_then(|h| h.as_bool()) == Some(true);
+    if was == hold {
+        return Ok(false);
+    }
+    p.set("hold", hold.into());
+    let mut st: Vec<Json> = p.get("states").map(|s| s.as_arr().to_vec()).unwrap_or_default();
+    st.push(Json::obj(vec![("state", text(p, "state").into()), ("hold", hold.into()), ("at", now_iso().into())]));
+    p.set("states", Json::Arr(st));
+    let pid = text(p, "id");
+    save(cat, &all)?;
+    cat.commit(&format!("Product {pid}: {}", if hold { "on hold" } else { "taken up again" }))?;
+    Ok(true)
+}
+
 pub fn set(cat: &Catalog, id: &str, name: Option<&str>, build: Option<f64>) -> Result<(), String> {
     let mut all = load(cat);
     let p = find_mut(&mut all, id)?;
@@ -644,6 +678,26 @@ mod tests {
         assert!(why("NEW-PART", "C7", "jlcpcb").unwrap().starts_with("could not be checked"));
         // A seller that is only recorded keeps its code.
         assert_eq!(why("NEW-PART", "123-456", "mouser"), None);
+    }
+
+    #[test]
+    fn the_parts_of_active_products_are_told_from_the_rest() {
+        let products = r#"{"products":[{"id":"now","state":"poc","bom":[{"part":"P0001","qty":1},{"part":"","value":"10k"}]},
+                                        {"id":"aside","state":"dev","hold":true,"bom":[{"part":"P0002","qty":1}]},
+                                        {"id":"gone","state":"obsolete","bom":[{"part":"P0003","qty":1}]}]}"#;
+        let cat = cat_with(&[r#"{"id":"P0001","mpn":"A"}"#], products, r#"{"needs":[]}"#);
+        // A change of a product is a commit of the catalogue's repository.
+        for args in [vec!["init", "-q"], vec!["config", "user.email", "t@t"], vec!["config", "user.name", "t"]] {
+            let _ = std::process::Command::new("git").arg("-C").arg(&cat.dir).args(&args).output();
+        }
+        let active = active_parts(&cat).unwrap();
+        assert_eq!(active.iter().cloned().collect::<Vec<_>>(), vec!["P0001".to_string()]);
+        // Taken up again, its parts are asked about; a catalogue without products tells no part from another.
+        assert!(set_hold(&cat, "aside", false).unwrap() && !set_hold(&cat, "aside", false).unwrap());
+        assert!(active_parts(&cat).unwrap().contains("P0002"));
+        assert!(set_hold(&cat, "now", true).unwrap() && !active_parts(&cat).unwrap().contains("P0001"));
+        std::fs::write(cat.dir.join("products.json"), r#"{"products":[]}"#).unwrap();
+        assert!(active_parts(&cat).is_none());
     }
 
     fn cat_with(parts: &[&str], products: &str, needs: &str) -> Catalog {

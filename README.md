@@ -73,7 +73,7 @@ ln -s "$PWD/../facts" ~/SourceCraft/facts   # the public facts, where SourceCraf
 sourcecraft init myorg
 sourcecraft add "https://www.digikey.com/en/products/detail/…"   # or a JLCPCB code, or a maker's number
 sourcecraft list --qty 100                  # cheapest offer in stock for 100 pieces, own stock
-sourcecraft refresh                         # ask the sellers again; changes go to each part's history
+sourcecraft refresh                         # ask the sellers again; every answer is a line of the part's history
 sourcecraft refresh P0012 --all-sellers     # also the sellers the part has no offer from yet
 sourcecraft stock PART --add 100 --place A3
 sourcecraft facts show STM32F072C8T6        # the public facts of a part
@@ -88,6 +88,7 @@ sourcecraft product quote sensor-node quote.json --fab jlcpcb --total 231.40   #
 sourcecraft product run sensor-node --fab jlcpcb --boards 50 --layers 4 --thickness 1.6 --copper 1/0.5 --order Y1234
 sourcecraft sellers                         # the sellers: how each is asked, whether its key is here, parts with an offer
 sourcecraft fabs                            # board fabs; fab show NAME, fab stackups NAME --layers 4
+sourcecraft product hold sensor-node        # set a product aside for now (--no takes it up again)
 sourcecraft watch                           # parts at risk, the worst first
 sourcecraft serve                           # the web view on this machine: parts, watch, shelf, needs, facts
 sourcecraft db                              # where the store is: files, or your database (docs/database.md)
@@ -99,6 +100,13 @@ on macOS the keychain item `digikey-api`), Mouser with your own key for its Sear
 keychain item `mouser-api`, account `api_key`; Mouser takes thirty questions a minute and a thousand a day, and
 SourceCraft keeps to the first). JLCPCB's public part search is asked slowly, one question every few seconds. Every
 answer is kept on your disk for a day. A seller whose key is missing is left out and said so; the others are asked.
+
+**Over time.** Every answer of a seller is a line of the part's history, changed or not, so a part's page draws
+each seller's stock and price over time, and `sourcecraft show PART` says where they are going: the slope of the
+last 30 days and, for a stock going down, the day it is gone at that rate. A seller that takes a limited number of
+questions a day (Mouser) is asked, by a refresh that names no part, only about the parts of **active products**: those
+neither obsolete nor on hold. The other sellers are asked about every part; a catalogue without products asks
+everything; `sourcecraft refresh PART..` asks any part from all.
 
 ## With your own AI assistant
 

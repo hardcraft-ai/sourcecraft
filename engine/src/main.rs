@@ -23,14 +23,15 @@ or the tables of a database, see below)
                                                read, and lookup asks only for its symbol and footprint (cad)
   sourcecraft list [WORD] [--qty N] [--json]   parts, the cheapest offer in stock for N, own stock
   sourcecraft show PART [--history] [--json]   one part: links, offers and price breaks, lots on the shelf
-  sourcecraft refresh [PART..] [--all-sellers] ask every seller again; changes go to the part's history.
+  sourcecraft refresh [PART..] [--all-sellers] ask every seller again; every answer goes to the part's history.
                                                --all-sellers asks also those a part has no offer from yet,
                                                by the maker's number: a part known from one gets the other's code
   sourcecraft offer PART SELLER CODE --remove  take a seller's offer away from a part: a code that was never
                                                this part's
   sourcecraft sellers [--json]                 the sellers: which are asked and how (DigiKey and Mouser with
                                                your own key, JLCPCB's public search), whether this machine has
-                                               the key, and how many parts have an offer from each
+                                               the key, the questions a day it takes when those are few, and
+                                               how many parts have an offer from each
   sourcecraft remove PART [--note WHY]         take a part out that should never have been in (a slip, one
                                                added twice): refused while a lot, a need or a product uses it.
                                                Its id is not given again; the settings keep what it was
@@ -53,6 +54,10 @@ Products (the boards made, each in a state: poc, dev, pilot, prod, obsolete)
   sourcecraft product add ID [--name N] [--state S] [--build N]
                                                --build: boards a year, what the sellers' stock is measured against
   sourcecraft product state ID poc|dev|pilot|prod|obsolete
+  sourcecraft product hold ID [--no]           set a product aside for now, or take it up again. A product
+                                               is active when it is neither on hold nor obsolete: a seller
+                                               with a daily quota (Mouser) is asked about the parts of
+                                               active products only, when a refresh names no part
   sourcecraft product set ID [--name N] [--build N]
   sourcecraft product bom ID FILE.json [--rev R]
                                                the bill of materials from pcbcraft bom --json; new parts are added.
@@ -319,7 +324,7 @@ fn web_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
 
 fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
     use sourcecraft::products;
-    let a = Args::parse(argv, &["json", "remove"])?;
+    let a = Args::parse(argv, &["json", "remove", "no"])?;
     let cat = Catalog::open(a.get("org"))?;
     let sub = if cmd == "products" { "list" } else { a.pos.first().map(|s| s.as_str()).unwrap_or("list") };
     let arg = |i: usize, what: &str| a.pos.get(i).map(|s| s.as_str()).ok_or_else(|| format!("sourcecraft product {sub} {what}"));
@@ -338,7 +343,7 @@ fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
                 let mine: Vec<&products::Warning> = w.iter().filter(|x| x.used_by.iter().any(|u| u == &id || u.starts_with(&format!("{id} ")))).collect();
                 let bad = mine.iter().filter(|x| x.level == "bad").count();
                 let warn = mine.iter().filter(|x| x.level == "warn").count();
-                println!("  {:<20} {:<9} rev {:<4} {:>4} lines  {:>6}/year  {}", id, text(p, "state"), text(p, "rev"), p.get("bom").map(|b| b.as_arr().len()).unwrap_or(0), num(p, "build"), if bad + warn == 0 { "ok".to_string() } else { format!("{bad} bad, {warn} warnings") });
+                println!("  {:<20} {:<9} rev {:<4} {:>4} lines  {:>6}/year  {}{}", id, text(p, "state"), text(p, "rev"), p.get("bom").map(|b| b.as_arr().len()).unwrap_or(0), num(p, "build"), if bad + warn == 0 { "ok".to_string() } else { format!("{bad} bad, {warn} warnings") }, if p.get("hold").and_then(|h| h.as_bool()) == Some(true) { "  on hold" } else { "" });
             }
             Ok(true)
         }
@@ -351,6 +356,13 @@ fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
             let (id, st) = (arg(1, "ID STATE")?, arg(2, "ID STATE")?);
             let was = products::set_state(&cat, id, st)?;
             println!("product    {id}: {was} -> {st}");
+            Ok(true)
+        }
+        "hold" => {
+            let id = arg(1, "ID")?;
+            let hold = !a.has("no");
+            let changed = products::set_hold(&cat, id, hold)?;
+            println!("product    {id}: {}{}", if hold { "on hold" } else { "active" }, if changed { "" } else { " already" });
             Ok(true)
         }
         "set" => {
@@ -381,7 +393,7 @@ fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
                 println!("{}", p.pretty());
                 return Ok(true);
             }
-            println!("{}  {}  {}  rev {}  {}/year", text(&p, "id"), text(&p, "name"), text(&p, "state"), text(&p, "rev"), num(&p, "build"));
+            println!("{}  {}  {}{}  rev {}  {}/year", text(&p, "id"), text(&p, "name"), text(&p, "state"), if p.get("hold").and_then(|h| h.as_bool()) == Some(true) { " (on hold)" } else { "" }, text(&p, "rev"), num(&p, "build"));
             let parts = cat.parts();
             for l in p.get("bom").map(|b| b.as_arr()).unwrap_or(&[]) {
                 let part = parts.iter().find(|x| text(x, "id") == text(l, "part"));
@@ -535,6 +547,7 @@ fn sellers_cmd(argv: &[String]) -> Result<bool, String> {
     println!("sellers    {} ({} parts in the catalogue)", catalog::SELLER_LIST.len(), parts.len());
     for s in catalog::SELLER_LIST {
         let how = match (s.how, catalog::seller_ready(s.id)) {
+            ("key", Some(true)) if s.daily > 0 => format!("asked with your key, {} questions a day: a refresh of everything asks it about the parts of active products", s.daily),
             ("key", Some(true)) => "asked with your key".to_string(),
             ("key", _) => format!("not asked: no key here ({})", s.key),
             ("open", _) => "asked from its public search, slowly".to_string(),
@@ -1190,7 +1203,10 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
             if json {
                 let mut j = p.clone();
                 j.set("lots", Json::Arr(lots));
-                j.set("history", Json::Arr(cat.history(&id)));
+                let history = cat.history(&id);
+                let today = sourcecraft::trend::day_of(&sourcecraft::time::now_iso()).unwrap_or(0.0);
+                j.set("trends", Json::Arr(sourcecraft::trend::trends(&history, today).iter().map(|t| t.to_json()).collect()));
+                j.set("history", Json::Arr(history));
                 println!("{}", j.pretty());
                 return Ok(true);
             }
@@ -1220,8 +1236,13 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
             for l in &lots {
                 println!("  lot {}  {} of {} left  {}  {}", text(l, "id"), num(l, "left"), num(l, "qty"), if text(l, "place").is_empty() { "place unknown".to_string() } else { text(l, "place") }, text(l, "date"));
             }
+            let history = cat.history(&id);
+            let today = sourcecraft::trend::day_of(&sourcecraft::time::now_iso()).unwrap_or(0.0);
+            for t in sourcecraft::trend::trends(&history, today) {
+                println!("  trend     {:<9} {}", t.seller, t.say());
+            }
             if a.has("history") {
-                for h in cat.history(&id) {
+                for h in history {
                     let p1 = h.get("breaks").map(|b| b.as_arr()).and_then(|b| b.first()).and_then(|b| b.as_arr().get(1)).and_then(|v| v.as_f64());
                     println!("  {}  {:<9} {:<20} stock {:<9} {}", text(&h, "at").get(..16).unwrap_or(""), text(&h, "seller"), text(&h, "code"), num(&h, "stock"), p1.map(|v| money(v, &text(&h, "currency"))).unwrap_or_default());
                 }

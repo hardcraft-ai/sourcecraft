@@ -124,7 +124,7 @@ function viewProducts() {
     columns: [
       { key: 'id', label: 'Product', get: (p) => p.id, html: (p) => `<a href="#product/${esc(p.id)}">${esc(p.id)}</a>` },
       { key: 'name', label: 'Name', get: (p) => p.name },
-      { key: 'state', label: 'State', get: (p) => order[p.state] ?? 9, html: (p) => `<span class="tag ${p.state === 'prod' ? 'ok' : p.state === 'obsolete' ? 'warn' : 'info'}">${esc(p.state)}</span>`, csv: (p) => p.state },
+      { key: 'state', label: 'State', get: (p) => order[p.state] ?? 9, html: (p) => `<span class="tag ${p.state === 'prod' ? 'ok' : p.state === 'obsolete' ? 'warn' : 'info'}">${esc(p.state)}</span>${p.hold ? ' <span class="tag warn" title="set aside for now: sellers with a daily quota are not asked about its parts">on hold</span>' : ''}`, csv: (p) => `${p.state}${p.hold ? ' (on hold)' : ''}` },
       { key: 'rev', label: 'Rev', get: (p) => p.rev || '' },
       { key: 'build', label: 'Boards a year', get: (p) => p.build || 0, cls: 'num' },
       { key: 'lines', label: 'Lines', get: (p) => arr(p.bom).length, cls: 'num' },
@@ -166,8 +166,8 @@ function viewProduct(id) {
       <td class="muted hide-s"><div class="clip">${esc(l.refs)}</div></td></tr>`;
   }).join('');
   return `<div class="card"><h2>${esc(p.name || p.id)}</h2>
-    <div><span class="tag ${p.state === 'prod' ? 'ok' : 'info'}">${esc(p.state)}</span> <span class="muted">${esc(p.id)}${p.rev ? ` · rev ${esc(p.rev)}` : ''} · ${esc(p.build || 0)} boards a year · parts ${esc(cost(p).text)} a board</span></div>
-    ${arr(p.states).length ? `<p class="muted">${arr(p.states).map((s) => `${esc(s.state)} ${esc(String(s.at || '').slice(0, 10))}`).join(' → ')}</p>` : ''}
+    <div><span class="tag ${p.state === 'prod' ? 'ok' : 'info'}">${esc(p.state)}</span>${p.hold ? ' <span class="tag warn" title="set aside for now: sellers with a daily quota are not asked about its parts">on hold</span>' : ''} <span class="muted">${esc(p.id)}${p.rev ? ` · rev ${esc(p.rev)}` : ''} · ${esc(p.build || 0)} boards a year · parts ${esc(cost(p).text)} a board</span></div>
+    ${arr(p.states).length ? `<p class="muted">${arr(p.states).map((s) => `${esc(s.hold === true ? 'on hold' : s.hold === false ? 'taken up again' : s.state)} ${esc(String(s.at || '').slice(0, 10))}`).join(' → ')}</p>` : ''}
   </div>
   <div class="wide"><table><thead><tr><th>Qty</th><th>Part</th><th>Value</th><th class="hide-s">Footprint</th><th>Each for ${esc(n)} boards</th><th>Watch</th><th class="hide-s">References</th></tr></thead>
   <tbody>${rows || '<tr><td colspan="7" class="muted">No bill of materials yet.</td></tr>'}</tbody></table></div>
@@ -281,13 +281,134 @@ function viewPart(id) {
     ${p.facts ? factCard(p.facts) : '<p class="muted">Not checked against its datasheet yet: no public facts for this number.</p>'}
   </div>
   <div class="wide"><table><thead><tr><th>Seller</th><th>Code</th><th>Stock</th><th>Min</th><th title="days the maker takes to deliver when the seller has none">Lead, days</th><th>Each for ${qty}</th><th class="hide-s">Price breaks</th><th class="hide-s">Seen</th></tr></thead>
-  <tbody>${src || '<tr><td colspan="8" class="muted">No seller known.</td></tr>'}</tbody></table></div>`;
+  <tbody>${src || '<tr><td colspan="8" class="muted">No seller known.</td></tr>'}</tbody></table></div>
+  ${overTime(p, qty)}`;
 }
 
 function viewFact(mpn) {
   const f = arr(data.facts).find((x) => x.mpn === mpn);
   if (!f) return `<div class="empty">No facts for ${esc(mpn)}.</div>`;
   return `<div class="card"><h2 class="mono">${esc(f.mpn)}</h2><div class="muted">${esc(f.maker)}</div><p>${esc(f.description)}</p>${factCard(f)}</div>`;
+}
+
+// ---------------------------------------------------------------- stock and price over time
+
+// Every answer of a seller is a line of the part's history. Each seller gets its own pair of small
+// charts (its stock from zero, its price in its own currency), so that a seller with millions on
+// the shelf does not flatten one with hundreds, and no two currencies share an axis. The engine
+// reads the slope of the last weeks (`trends`); the dashed line carries it on.
+const DAY = 86400000;
+const seriesColor = (id) => { const i = arr(data.sellers).findIndex((s) => s.id === id); return i >= 0 && i < 8 ? `var(--series-${i + 1})` : 'var(--muted)'; };
+const compact = (v) => (Math.abs(v) >= 1e6 ? `${+(v / 1e6).toFixed(Math.abs(v) >= 1e7 ? 0 : 1)}M` : Math.abs(v) >= 1e4 ? `${Math.round(v / 1e3)}K` : Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : String(+v.toPrecision(3)));
+function niceTop(v) {
+  if (!(v > 0)) return 1;
+  const p = 10 ** Math.floor(Math.log10(v));
+  return [1, 2, 2.5, 5, 10].map((m) => m * p).find((x) => x >= v);
+}
+const dayText = (t) => new Date(t).toISOString().slice(0, 10);
+
+let charts = []; // the charts on the page, for the pointer: { points: [{ t, v, say }], x, y }
+
+// One line over time. `zero`: the axis starts from nothing (stock); else it fits the values (price).
+// `perDay`: the slope to carry on from the last point, dashed.
+function lineChart({ points, color, zero, perDay, unit }) {
+  const W = 320, H = 120, L = 46, R = 12, T = 10, B = 22;
+  const t0 = points[0].t, tl = points[points.length - 1].t;
+  const ahead = perDay ? Math.min(30 * DAY, Math.max(3 * DAY, (tl - t0) * 0.5)) : 0;
+  const tEnd = Math.max(tl + ahead, t0 + DAY);
+  const vals = points.map((p) => p.v);
+  let lo = zero ? 0 : Math.min(...vals), hi = Math.max(...vals);
+  if (zero) hi = niceTop(hi);
+  else {
+    // A price moves little: the axis spans a tenth above and below at least, so that a change of a
+    // thousandth does not look like a fall.
+    const mid = (lo + hi) / 2, half = Math.max((hi - lo) * 0.6, Math.abs(mid) * 0.1) || 1;
+    lo = Math.max(0, mid - half); hi = mid + half;
+  }
+  const x = (t) => L + ((t - t0) / (tEnd - t0)) * (W - L - R);
+  const y = (v) => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B);
+  const ticks = [lo, (lo + hi) / 2, hi];
+  const grid = ticks.map((v) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="tick" x="${L - 6}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="end">${esc(zero ? compact(v) : v >= 100 ? v.toFixed(0) : v >= 1 ? v.toFixed(2) : String(+v.toPrecision(2)))}</text>`).join('');
+  const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('');
+  const dots = (points.length <= 14 ? points : points.slice(-1)).map((p) => `<circle class="dot" cx="${x(p.t).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="4" fill="${color}"/>`).join('');
+  let trend = '';
+  if (perDay) {
+    const last = points[points.length - 1];
+    let te = tEnd, ve = last.v + (perDay * (te - last.t)) / DAY;
+    if (ve < lo) { te = last.t + ((lo - last.v) / perDay) * DAY; ve = lo; }
+    if (ve > hi) { te = last.t + ((hi - last.v) / perDay) * DAY; ve = hi; }
+    trend = `<line class="trend" x1="${x(last.t).toFixed(1)}" y1="${y(last.v).toFixed(1)}" x2="${x(te).toFixed(1)}" y2="${y(ve).toFixed(1)}" stroke="${color}"/>`;
+  }
+  const n = charts.push({ points, x, y, W, H, T, B }) - 1;
+  const dates = `<text class="tick" x="${L}" y="${H - 6}">${esc(dayText(t0))}</text>${tl - t0 >= DAY ? `<text class="tick" x="${x(tl).toFixed(1)}" y="${H - 6}" text-anchor="${ahead ? 'middle' : 'end'}">${esc(dayText(tl))}</text>` : ''}`;
+  return `<svg class="chart" data-n="${n}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(unit)}: ${esc(compact(points[0].v))} on ${esc(dayText(t0))}, ${esc(compact(vals[vals.length - 1]))} on ${esc(dayText(tl))}">
+    ${grid}${dates}${trend}<path class="line" d="${path}" stroke="${color}"/>${dots}<line class="cross" y1="${T}" y2="${H - B}" hidden/></svg>`;
+}
+
+// What the engine read from the history, in words.
+function trendWords(t) {
+  if (!t) return 'A trend needs three answers over two days.';
+  const per = t.stock_per_day;
+  const stock = Math.abs(per) < 0.005 ? 'Stock steady' : `Stock ${per > 0 ? '+' : '−'}${compact(Math.abs(per))} a day${t.out_in_days != null ? `, gone in about ${Math.round(t.out_in_days)} days at this rate (${dayText(Date.now() + t.out_in_days * DAY)})` : ''}`;
+  const month = t.price ? ((t.price_per_day || 0) * 30) / t.price * 100 : 0;
+  const price = t.price == null ? '' : Math.abs(month) < 0.1 ? ', price steady' : `, price ${month > 0 ? '+' : '−'}${Math.abs(month).toFixed(1)} % a month`;
+  return `${stock}${price}. ${t.points} answers in ${Math.round(t.days)} days.`;
+}
+
+function overTime(p, qty) {
+  const hist = arr(p.history).filter((h) => h.at && h.seller);
+  if (!hist.length) return '';
+  const sellers = [...new Set(hist.map((h) => h.seller))];
+  const cards = sellers.map((id) => {
+    // The code the seller answers with now: another packing is another stock.
+    const mine = hist.filter((h) => h.seller === id);
+    const code = mine[mine.length - 1].code;
+    const lines = mine.filter((h) => h.code === code).map((h) => ({ h, t: Date.parse(h.at) })).filter((l) => !Number.isNaN(l.t));
+    const t = arr(p.trends).find((x) => x.seller === id && x.code === code);
+    const cur = lines[lines.length - 1].h.currency || '';
+    const color = seriesColor(id);
+    const stock = lines.map(({ h, t: at }) => ({ t: at, v: h.stock || 0, say: `${(h.stock || 0).toLocaleString('en-US')} in stock` }));
+    const price = lines.map(({ h, t: at }) => ({ t: at, v: unitPrice(h, qty), say: `${money(unitPrice(h, qty), h.currency)} each for ${qty}` })).filter((x) => x.v != null);
+    const priceSlope = t && t.price ? ((t.price_per_day || 0) / t.price) * (price.length ? price[price.length - 1].v : 0) : 0;
+    return `<div class="card">
+      <h3><span class="key" style="background:${color}"></span>${esc(sellerName(id))} <span class="mono muted">${esc(code)}</span></h3>
+      <div class="ctitle">Stock, pieces</div>${lineChart({ points: stock, color, zero: true, perDay: t ? t.stock_per_day : 0, unit: `${sellerName(id)} stock` })}
+      ${price.length ? `<div class="ctitle">Each for ${esc(qty)}, ${esc(cur)}</div>${lineChart({ points: price, color, zero: false, perDay: priceSlope, unit: `${sellerName(id)} price` })}` : ''}
+      <p class="muted">${esc(trendWords(t))}</p></div>`;
+  }).join('');
+  const rows = [...hist].reverse().map((h) => `<tr><td>${esc(String(h.at).slice(0, 16).replace('T', ' '))}</td><td>${esc(sellerName(h.seller))}</td><td class="mono">${esc(h.code)}</td><td class="num">${esc(h.stock ?? '')}</td><td class="num">${esc(money(unitPrice(h, qty), h.currency))}</td><td class="num">${h.lead_days ? esc(h.lead_days) : ''}</td></tr>`).join('');
+  return `<h3>Stock and price over time</h3>
+    <p class="muted">Every answer of a seller is kept, one a day shown here, the last 180 days. The dashed line carries on the slope of the last 30 days.</p>
+    <div class="cards">${cards}</div>
+    <details><summary>Every answer shown above, as a table (${hist.length})</summary>
+    <div class="wide"><table><thead><tr><th>Asked (UTC)</th><th>Seller</th><th>Code</th><th>Stock</th><th>Each for ${esc(qty)}</th><th>Lead, days</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
+}
+
+// The pointer finds the day: a hairline snaps to the nearest answer and a note says what it was.
+function wireCharts() {
+  const tip = $('#tip');
+  for (const svg of document.querySelectorAll('svg.chart')) {
+    const c = charts[Number(svg.dataset.n)];
+    const cross = svg.querySelector('.cross');
+    if (!c) continue;
+    const show = (e) => {
+      const box = svg.getBoundingClientRect();
+      const px = ((e.clientX - box.left) / box.width) * c.W;
+      const near = c.points.reduce((a, b) => (Math.abs(c.x(b.t) - px) < Math.abs(c.x(a.t) - px) ? b : a));
+      cross.setAttribute('x1', c.x(near.t)); cross.setAttribute('x2', c.x(near.t)); cross.removeAttribute('hidden');
+      tip.textContent = '';
+      const strong = document.createElement('strong');
+      strong.textContent = near.say;
+      tip.append(strong, document.createElement('br'), document.createTextNode(new Date(near.t).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'));
+      tip.hidden = false;
+      const w = tip.offsetWidth;
+      tip.style.left = `${Math.min(window.innerWidth - w - 8, Math.max(8, e.clientX + 12))}px`;
+      tip.style.top = `${e.clientY + 14}px`;
+    };
+    svg.addEventListener('pointermove', show);
+    svg.addEventListener('pointerdown', show);
+    svg.addEventListener('pointerleave', () => { cross.setAttribute('hidden', ''); tip.hidden = true; });
+  }
 }
 
 // ---------------------------------------------------------------- sellers
@@ -323,7 +444,7 @@ function viewSellers() {
     const how = SELLER_HOW[s.how] || 'not a seller SourceCraft knows';
     const key = s.how === 'key' && s.key === false ? ' <span class="tag warn" title="the machine that made these pages has no key for it">no key</span>' : '';
     return `<div class="card"><h2>${s.url ? `<a href="${esc(s.url)}" rel="noopener">${esc(s.name)}</a>` : esc(s.name)}</h2>
-      <div class="muted">${esc(how)}${key}</div>
+      <div class="muted">${esc(how)}${key}${s.daily ? `<br>${esc(s.daily)} questions a day: a refresh of everything asks it about the parts of active products only` : ''}</div>
       <p>${parts ? `<a href="#sellers" onclick="showSeller('${esc(id)}')">${parts} of ${arr(data.parts).length} parts</a>` : 'no part has an offer from it'}${parts ? ` · ${inStock} in stock for ${qty} · cheapest for ${cheapest.get(id) || 0}${seen ? ` · asked ${esc(seen.slice(0, 10))}` : ''}` : ''}</p></div>`;
   }).join('');
   return {
@@ -540,12 +661,15 @@ function route() {
   const [name, arg] = h.split(/\/(.*)/s);
   for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.getAttribute('href') === `#${name}` || (name === 'part' && a.getAttribute('href') === '#parts') || (name === 'fact' && a.getAttribute('href') === '#facts') || (['product', 'run'].includes(name) && a.getAttribute('href') === '#products') || (['fab', 'stackup'].includes(name) && a.getAttribute('href') === '#fabs'));
   const table = VIEWS[name];
+  charts = [];
+  $('#tip').hidden = true;
   $('.bar').style.display = table ? '' : 'none';
   $('#qtyl').style.display = ['parts', 'watch', 'sellers'].includes(name) || name === 'part' ? '' : 'none';
   if (table) drawTable(table());
   else {
     current = null;
     $('#view').innerHTML = name === 'part' ? viewPart(arg) : name === 'product' ? viewProduct(arg) : name === 'fact' ? viewFact(arg) : name === 'fab' ? viewFab(arg) : name === 'stackup' ? viewStackup(arg) : name === 'run' ? viewRun(arg) : '<div class="empty">Not here.</div>';
+    wireCharts();
   }
   const w = arr(data.watch).filter((x) => x.level === 'bad').length;
   const wa = document.querySelector('nav a[href="#watch"]');

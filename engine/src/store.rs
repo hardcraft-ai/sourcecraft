@@ -342,6 +342,11 @@ pub fn read_all(dir: &Path, ext: &str) -> Vec<(PathBuf, String)> {
     match place(dir) {
         Some((d, Place::Parts(o))) if ext == "json" => through(rows(d, "part", "id", format!("org = {}", lit(&o)))),
         Some((d, Place::Maker(t, m))) if (t == "fact" && ext == "json") || (t == "digest" && ext == "md") => through(rows(d, t, "mpn", format!("maker = {}", lit(&m)))),
+        // Every part's price history in one question: a file of lines for each part that has any.
+        Some((d, Place::PriceDir(o))) if ext == "jsonl" => {
+            let got = failed(d.ask(&format!("select coalesce(json_agg(json_build_object('k', part, 'b', lines) order by part), '[]') from (select part, json_agg(body order by n) as lines from price where org = {} group by part) t", lit(&o))));
+            got.map(|j| j.as_arr().iter().filter_map(|r| Some((dir.join(format!("{}.{ext}", r.get("k")?.as_str()?)), r.get("b")?.as_arr().iter().map(|l| l.write()).collect::<Vec<_>>().join("\n")))).collect()).unwrap_or_default()
+        }
         Some(_) => Vec::new(),
         None => {
             let mut files: Vec<PathBuf> = std::fs::read_dir(dir).map(|r| r.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == ext)).collect()).unwrap_or_default();

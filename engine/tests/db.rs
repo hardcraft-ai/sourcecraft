@@ -74,7 +74,9 @@ fn a_home_of_files_goes_into_the_database_is_used_there_and_comes_back() {
     second.set("id", "P0002".into());
     second.set("mpn", "REG50".into());
     write(&files.join("acme/parts/P0002.json"), &(second.pretty() + "\n"));
-    write(&files.join("acme/prices/P0001.jsonl"), "{\"at\":\"2026-12-01T06:00:00Z\",\"seller\":\"digikey\",\"code\":\"ACME-REG33-ND\",\"stock\":120,\"currency\":\"USD\",\"breaks\":[[1,0.42]]}\n{\"at\":\"2026-12-02T06:00:00Z\",\"seller\":\"digikey\",\"code\":\"ACME-REG33-ND\",\"stock\":90,\"currency\":\"USD\",\"breaks\":[[1,0.44]]}\n");
+    // The history is of yesterday and today: the pages show the last months only.
+    let day = |ago: u64| sourcecraft::time::iso(std::time::SystemTime::now() - std::time::Duration::from_secs(ago * 86400))[..10].to_string();
+    write(&files.join("acme/prices/P0001.jsonl"), &"{\"at\":\"DAY1T06:00:00Z\",\"seller\":\"digikey\",\"code\":\"ACME-REG33-ND\",\"stock\":120,\"currency\":\"USD\",\"breaks\":[[1,0.42]]}\n{\"at\":\"DAY2T06:00:00Z\",\"seller\":\"digikey\",\"code\":\"ACME-REG33-ND\",\"stock\":90,\"currency\":\"USD\",\"breaks\":[[1,0.44]]}\n".replace("DAY1", &day(1)).replace("DAY2", &day(0)));
     write(&files.join("acme/stock.json"), &(Json::parse(r#"{"lots":[{"id":"L0001","part":"P0001","qty":10,"left":10,"place":"A1"}]}"#).unwrap().pretty() + "\n"));
     write(&files.join("facts/Acme/REG33.json"), &Json::parse(FACT).unwrap().pretty());
     write(&files.join("digests/Acme/REG33.md"), DIGEST);
@@ -104,6 +106,17 @@ fn a_home_of_files_goes_into_the_database_is_used_there_and_comes_back() {
         let (from_files, from_db) = (run(&files, "files", &schema, &args), sc(&args));
         assert_eq!((from_files.code, from_files.out), (from_db.code, from_db.out), "sourcecraft {args:?}");
     }
+    // The pages get every part's history in one question, the same from the database as from the files.
+    let (wf, wd) = (base.join("web-files").to_string_lossy().to_string(), base.join("web-db").to_string_lossy().to_string());
+    assert_eq!(run(&files, "files", &schema, &["web", &wf, "--org", "acme"]).code, 0);
+    ok(&["web", &wd, "--org", "acme"]);
+    let drawn = |d: &str| {
+        let bundle = Json::parse(&std::fs::read_to_string(Path::new(d).join("data/catalogue.json")).unwrap()).unwrap();
+        let parts = bundle.get("parts").map(|p| p.as_arr().to_vec()).unwrap_or_default();
+        parts.iter().find(|p| p.get("id").and_then(|i| i.as_str()) == Some("P0001")).and_then(|p| p.get("history").map(|h| h.write())).unwrap_or_default()
+    };
+    assert!(drawn(&wd).matches("ACME-REG33-ND").count() == 2, "{}", drawn(&wd));
+    assert_eq!(drawn(&wf), drawn(&wd));
     let known = Json::parse(&sc(&["lookup", "REG33", "--json"]).out).unwrap();
     assert_eq!(known.path(&["digest", "read"]).and_then(|r| r.as_str()), Some("2026-12-07"));
     assert_eq!(known.path(&["catalogue", "id"]).and_then(|r| r.as_str()), Some("P0001"));
