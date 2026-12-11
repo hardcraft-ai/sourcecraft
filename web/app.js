@@ -129,6 +129,7 @@ function partColumns(qty) {
     { key: 'package', label: 'Package', get: (p) => p.facts?.package?.name || p.package, html: (p) => (p.facts ? `${esc(p.facts.package?.name)} <span class="tag ok" title="checked against the datasheet">✓</span>` : esc(p.package)) },
     { key: 'best', label: `Best for ${qty}`, get: (p) => { const b = best(p, qty); return b ? inHome(b.p, b.s.currency) : Infinity; }, html: (p) => { const b = best(p, qty); return b ? `${esc(money(b.p, b.s.currency))} <span class="muted">${esc(b.s.seller)}</span>` : '<span class="muted">none in stock</span>'; }, csv: (p) => { const b = best(p, qty); return b ? `${b.p} ${b.s.currency} ${b.s.seller} ${b.s.code}` : ''; }, cls: 'num' },
     { key: 'on_shelf', label: 'Shelf', get: (p) => p.on_shelf || 0, cls: 'num' },
+    { key: 'trend', label: 'Stock', get: (p) => goneOf(p)?.days ?? Infinity, html: (p) => `${spark(p)}${goneWords(p) ? `<div class="small">${goneWords(p)}</div>` : ''}`, csv: (p) => { const g = goneOf(p); return g ? `out ${g.on}` : ''; }, cls: 'hide-s' },
     { key: 'problems', label: 'Notes', get: (p) => problems(p, qty).length, html: (p) => problems(p, qty).map(tag).join(''), csv: (p) => problems(p, qty).map((x) => x[1]).join('; ') },
   ];
 }
@@ -144,12 +145,14 @@ function viewWatch() {
   return {
     name: 'watch',
     rows: arr(data.watch),
+    head: runningOut(),
     intro: 'Parts at risk, the worst first: those of products in pilot or production, then products in development or proof of concept, then what projects need and the preferred parts. End of life, too little stock anywhere for a year of building, a single source, short on the shelf. A part no seller has is measured against its alternates: one that fits the board may be fitted on its conditions; when only a functional one is left, the board needs a new revision.',
     columns: [
       { key: 'level', label: 'Level', get: (w) => rank[w.level] ?? 3, html: (w) => tag([w.level, w.level]), csv: (w) => w.level },
       { key: 'part', label: 'Part', get: (w) => w.part, html: (w) => (w.part ? `<a href="#part/${esc(w.part)}" class="mono">${esc(w.part)}</a>` : '') },
       { key: 'mpn', label: 'Number', get: (w) => parts.get(w.part)?.mpn || '', html: (w) => `<span class="mono">${esc(parts.get(w.part)?.mpn || '')}</span>` },
-      { key: 'what', label: 'What', get: (w) => w.what, html: (w) => `${w.flag === 'revision' ? '<span class="tag bad" title="the part is gone and what could take its place does not fit the board">new revision needed</span> ' : ''}${esc(w.what)}` },
+      { key: 'what', label: 'What', get: (w) => w.what, html: (w) => `${w.flag === 'revision' ? '<span class="tag bad" title="the part is gone and what could take its place does not fit the board">new revision needed</span> ' : ''}${w.flag === 'find-alternate' ? '<span class="tag bad" title="the part is going out of production and nothing that fits is recorded in its place: find an alternate now">find alternate</span> ' : ''}${esc(w.what)}` },
+      { key: 'trend', label: 'Stock', get: (w) => goneOf(parts.get(w.part) || {})?.days ?? Infinity, html: (w) => { const p = parts.get(w.part); return p ? `${spark(p)}${goneWords(p) ? `<div class="small">${goneWords(p)}</div>` : ''}` : ''; }, csv: (w) => { const g = goneOf(parts.get(w.part) || {}); return g ? `out ${g.on}` : ''; } },
       { key: 'used_by', label: 'Used by', get: (w) => arr(w.used_by).join(', '), html: (w) => arr(w.used_by).map((u) => { const m = /^(.*) \((\w+)\)$/.exec(u); return m ? `<a href="#product/${esc(m[1])}">${esc(m[1])}</a> <span class="tag ${m[2] === 'prod' ? 'ok' : 'info'}">${esc(m[2])}</span>` : esc(u); }).join(' ') },
     ],
   };
@@ -395,12 +398,97 @@ function lineChart({ points, color, zero, perDay, unit, need, until }) {
     if (ve > hi) { te = last.t + ((hi - last.v) / perDay) * DAY; ve = hi; }
     trend = `<line class="trend" x1="${x(last.t).toFixed(1)}" y1="${y(last.v).toFixed(1)}" x2="${x(te).toFixed(1)}" y2="${y(ve).toFixed(1)}" stroke="${color}"/>`;
   }
-  const needLine = need ? `<line class="need" x1="${L}" x2="${W - R}" y1="${y(need).toFixed(1)}" y2="${y(need).toFixed(1)}"/><text class="tick need" x="${W - R}" y="${(y(need) - 3).toFixed(1)}" text-anchor="end">need ${esc(compact(need))}</text>` : '';
+  const needLine = need ? `<line class="need" x1="${L}" x2="${W - R}" y1="${y(need).toFixed(1)}" y2="${y(need).toFixed(1)}"/><text class="tick need" x="${L + 3}" y="${(y(need) - 3).toFixed(1)}">need ${esc(compact(need))}</text>` : '';
   const dayMark = until && until <= tEnd && until >= t0 ? `<line class="need" x1="${x(until).toFixed(1)}" x2="${x(until).toFixed(1)}" y1="${T}" y2="${H - B}"/><text class="tick need" x="${(x(until) - 3).toFixed(1)}" y="${(H - B - 4).toFixed(1)}" text-anchor="end">order</text>` : '';
   const n = charts.push({ points, x, y, W, H, T, B }) - 1;
   const dates = `<text class="tick" x="${L}" y="${H - 6}">${esc(dayText(t0))}</text>${tl - t0 >= DAY ? `<text class="tick" x="${x(tl).toFixed(1)}" y="${H - 6}" text-anchor="${ahead ? 'middle' : 'end'}">${esc(dayText(tl))}</text>` : ''}`;
   return `<svg class="chart" data-n="${n}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(unit)}: ${esc(compact(points[0].v))} on ${esc(dayText(t0))}, ${esc(compact(vals[vals.length - 1]))} on ${esc(dayText(tl))}">
     ${grid}${dates}${needLine}${dayMark}${trend}<path class="line" d="${path}" stroke="${color}"/>${dots}<line class="cross" y1="${T}" y2="${H - B}" hidden/></svg>`;
+}
+
+// All the sellers' stock of a part over time: each answer updates its seller, the rest carry on.
+function stockSeries(p) {
+  const hist = arr(p.history).filter((h) => h.at && h.seller).map((h) => ({ h, t: Date.parse(h.at) })).filter((x) => !Number.isNaN(x.t)).sort((a, b) => a.t - b.t);
+  // A seller first asked later is counted from the start with its first answer: else the sum
+  // would seem to rise the day it was first asked.
+  const now = new Map();
+  for (const { h } of hist) if (!now.has(h.seller)) now.set(h.seller, h.stock || 0);
+  const out = [];
+  for (const { h, t } of hist) {
+    now.set(h.seller, h.stock || 0);
+    const v = [...now.values()].reduce((a, b) => a + b, 0);
+    if (out.length && t - out[out.length - 1].t < DAY / 2) out[out.length - 1] = { t, v, say: `${v.toLocaleString('en-US')} in stock, all sellers` };
+    else out.push({ t, v, say: `${v.toLocaleString('en-US')} in stock, all sellers` });
+  }
+  return out;
+}
+
+// How fast the part goes at all sellers together this week, pieces a day.
+const burnAll = (p) => arr(p.burns).reduce((a, b) => a + (b.per_day > 0 ? b.per_day : 0), 0);
+
+// When every seller is out, in days, and whether that comes before the coming order.
+function goneOf(p) {
+  const f = p.forecast;
+  if (!f || f.gone_in_days == null) return null;
+  const before = p.order_need ? f.gone_in_days < p.order_need.days : false;
+  return { days: f.gone_in_days, on: dayText(Date.now() + f.gone_in_days * DAY), last: f.last, before };
+}
+
+// A small picture of a part's stock: the line of all sellers, dashed on at this week's rate, and
+// the order's need when one is coming. Red when every seller is out within a month or before the order.
+function spark(p) {
+  const pts = stockSeries(p);
+  if (pts.length < 2) return '';
+  const W = 96, H = 26, P = 2;
+  const t0 = pts[0].t, tl = pts[pts.length - 1].t;
+  const g = goneOf(p);
+  const per = burnAll(p);
+  const ahead = per > 0 ? Math.min(30 * DAY, Math.max(3 * DAY, (tl - t0) * 0.3)) : 0;
+  const tEnd = Math.max(tl + ahead, t0 + DAY);
+  const need = p.order_need && p.order_need.short > 0 ? p.order_need.short : 0;
+  const hi = Math.max(...pts.map((x) => x.v), need, 1);
+  const x = (t) => P + ((t - t0) / (tEnd - t0)) * (W - 2 * P);
+  const y = (v) => P + (1 - v / hi) * (H - 2 * P);
+  const d = pts.map((q, i) => `${i ? 'L' : 'M'}${x(q.t).toFixed(1)},${y(q.v).toFixed(1)}`).join('');
+  const alarm = g && (g.days <= 30 || g.before);
+  const ink = alarm ? 'var(--bad)' : 'var(--accent)';
+  let trend = '';
+  if (per > 0) {
+    const last = pts[pts.length - 1];
+    let te = tEnd, ve = last.v - (per * (te - last.t)) / DAY;
+    if (ve < 0) { te = last.t + (last.v / per) * DAY; ve = 0; }
+    trend = `<line class="trend" x1="${x(last.t).toFixed(1)}" y1="${y(last.v).toFixed(1)}" x2="${x(te).toFixed(1)}" y2="${y(ve).toFixed(1)}" stroke="${ink}"/>`;
+  }
+  const needLine = need ? `<line class="need" x1="${P}" x2="${W - P}" y1="${y(need).toFixed(1)}" y2="${y(need).toFixed(1)}"/>` : '';
+  const say = `${compact(pts[pts.length - 1].v)} in stock now${per > 0 ? `, going ${compact(per)} a day` : ''}${g ? `, every seller out about ${g.on}` : ''}${need ? `; the order needs ${compact(need)}` : ''}`;
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(say)}"><title>${esc(say)}</title>${needLine}<path class="line" d="${d}" stroke="${ink}"/>${trend}</svg>`;
+}
+
+// The forecast in words, for a table cell.
+function goneWords(p) {
+  const g = goneOf(p);
+  if (!g || (g.days > 365 && !g.before)) return '';
+  const n = Math.max(1, Math.round(g.days));
+  return `out in ~${n} d <span class="muted">${esc(g.on)}</span>${g.before ? ' <span class="tag bad" title="every seller is out before the order day">before order</span>' : ''}`;
+}
+
+// The parts that run out soonest, each with its stock drawn large: every seller out within 60 days
+// or before the coming order.
+function runningOut() {
+  const list = arr(data.parts).filter((p) => { const g = goneOf(p); return g && (g.days <= 60 || g.before); }).sort((a, b) => goneOf(a).days - goneOf(b).days).slice(0, 12);
+  if (!list.length) return '';
+  const cards = list.map((p) => {
+    const pts = stockSeries(p);
+    if (pts.length < 2) return '';
+    const g = goneOf(p);
+    const need = p.order_need && p.order_need.short > 0 ? p.order_need.short : 0;
+    const until = p.order_need ? Date.parse(`${p.order_need.on}T12:00:00Z`) : 0;
+    const color = g.days <= 30 || g.before ? 'var(--bad)' : 'var(--warn)';
+    return `<div class="card"><h3><a href="#part/${esc(p.id)}" class="mono">${esc(p.mpn || p.id)}</a> <span class="muted">${esc(p.id)}</span></h3>
+      ${lineChart({ points: pts, color, zero: true, perDay: -burnAll(p), unit: `${p.mpn} stock, all sellers`, need, until })}
+      <p class="muted">Going ${esc(compact(burnAll(p)))} a day this week: every seller out in about ${esc(Math.max(1, Math.round(g.days)))} days (${esc(g.on)}, ${esc(sellerName(g.last))} the last)${p.order_need ? `; the order of ${esc(p.order_need.on)} needs ${esc(p.order_need.short)}` : ''}.</p></div>`;
+  }).join('');
+  return `<h3>Running out</h3><p class="muted">The stock of all sellers together, the dashed line at the rate it went this week, the grey line and mark the coming order.</p><div class="cards fill">${cards}</div>`;
 }
 
 // What the engine read from the history, in words.
@@ -724,6 +812,7 @@ function filtered(t) {
 
 function drawTable(t) {
   current = t;
+  charts = [];
   const rows = filtered(t);
   $('#count').textContent = `${rows.length} of ${t.rows.length}`;
   const head = t.columns.map((c) => `<th data-k="${c.key}" class="${c.cls || ''} ${sort.view === t.name && sort.key === c.key ? `sorted${sort.up ? ' up' : ''}` : ''}">${esc(c.label)}</th>`).join('');
@@ -736,6 +825,7 @@ function drawTable(t) {
       drawTable(t);
     };
   }
+  wireCharts();
 }
 
 function download(name, type, text) {

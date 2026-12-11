@@ -270,6 +270,14 @@ impl Going {
     }
 }
 
+/// When the part is gone from every seller at the rate each one's stock goes this week: the days
+/// left and the seller that lasts longest. None when some seller that has it is not going.
+pub fn forecast(p: &Json, history: &[Json], today: f64) -> Option<(f64, String)> {
+    let g = going(p, history, today);
+    let outs: Option<Vec<(f64, String)>> = g.iter().filter(|x| x.stock > 0.0).map(|x| x.gone_in().map(|d| (d, x.seller.clone()))).collect();
+    outs?.into_iter().max_by(|a, b| a.0.total_cmp(&b.0))
+}
+
 fn going(p: &Json, history: &[Json], today: f64) -> Vec<Going> {
     p.get("sources")
         .map(|s| s.as_arr())
@@ -762,7 +770,16 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
         let fact = crate::preferred::fact_of(p, facts);
         let life = crate::preferred::lifecycle(p, fact);
         if let Some(level) = crate::preferred::life_level(&life) {
-            warn!(soften(level), life.clone());
+            // Going out of production: what may take its place, or a call to find one now.
+            let stand = crate::preferred::standing(p, &parts);
+            let fits = stand.iter().find(|(a, n)| crate::preferred::fits_board(&a.kind) && n.unwrap_or(0.0) > 0.0);
+            let other = stand.iter().find(|(a, n)| !crate::preferred::fits_board(&a.kind) && n.unwrap_or(0.0) > 0.0);
+            match (fits, other) {
+                (Some((a, _)), _) => warn!(soften(level), format!("{life}; {} ({}) may take its place", a.mpn, if a.kind.is_empty() { "alternate" } else { &a.kind })),
+                (None, Some((a, _))) if u.board => flagged(soften(level), format!("{life}; only {} ({}) is in stock and it does not fit the board: find one that fits, or a new revision", a.mpn, a.kind), "find-alternate", None),
+                (None, Some((a, _))) => warn!(soften(level), format!("{life}; {} ({}) is in stock, and the board can still change", a.mpn, a.kind)),
+                (None, None) => flagged(soften(level), format!("{life}; no alternate in stock is recorded: find one now"), "find-alternate", None),
+            }
         }
         let sources = p.get("sources").map(|s| s.as_arr().to_vec()).unwrap_or_default();
         // The seller's last day to order, the earliest one still ahead: half a year or less is a stop
@@ -967,7 +984,9 @@ mod tests {
     }
 
     fn cat_with(parts: &[&str], products: &str, needs: &str) -> Catalog {
-        let dir = std::env::temp_dir().join(format!("sourcecraft-products-{}-{}", std::process::id(), parts.len()));
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("sourcecraft-products-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("parts")).unwrap();
         for p in parts {
@@ -1067,18 +1086,21 @@ mod tests {
                 r#"{"id":"P0002","mpn":"ONE","lifecycle":"Active","sources":[{"seller":"digikey","code":"b","stock":100}]}"#,
                 r#"{"id":"P0003","mpn":"DEVONLY","lifecycle":"Obsolete","sources":[{"seller":"digikey","code":"c","stock":5}]}"#,
                 r#"{"id":"P0004","mpn":"SHELFOLD","lifecycle":"Obsolete","sources":[]}"#,
+                r#"{"id":"P0005","mpn":"OLD2","lifecycle":"Obsolete","sources":[{"seller":"digikey","code":"d","stock":10}],"alternates":[{"part":"P0002","mpn":"ONE","kind":"drop-in"}]}"#,
             ],
-            r#"{"products":[{"id":"node","state":"prod","build":500,"bom":[{"part":"P0001","qty":1},{"part":"P0002","qty":2},{"part":"","value":"10k","footprint":"R_0603","refs":"R1"}]},
+            r#"{"products":[{"id":"node","state":"prod","build":500,"bom":[{"part":"P0001","qty":1},{"part":"P0005","qty":1},{"part":"P0002","qty":2},{"part":"","value":"10k","footprint":"R_0603","refs":"R1"}]},
                            {"id":"next","state":"dev","build":0,"bom":[{"part":"P0003","qty":1}]}]}"#,
             r#"{"needs":[],"orders":[]}"#,
         );
         let w = watch(&c, &[]);
         let said: Vec<String> = w.iter().map(|w| format!("{} {} {}", w.level, w.part, w.what)).collect();
-        assert_eq!(said[0], "bad P0001 Obsolete", "{said:?}");
+        assert_eq!(said[0], "bad P0001 Obsolete; no alternate in stock is recorded: find one now", "{said:?}");
+        assert_eq!(w[0].flag, "find-alternate");
         assert!(said.iter().any(|s| s == "warn P0002 sellers have 100, a year of building needs 1000"), "{said:?}");
         assert!(said.iter().any(|s| s == "warn P0002 single source, no approved alternate"), "{said:?}");
         assert!(said.iter().any(|s| s.starts_with("warn  10k R_0603 (R1) has no number")), "{said:?}");
-        assert!(said.iter().any(|s| s == "warn P0003 Obsolete"), "in dev one step milder: {said:?}");
+        assert!(said.iter().any(|s| s == "warn P0003 Obsolete; no alternate in stock is recorded: find one now"), "in dev one step milder: {said:?}");
+        assert!(said.iter().any(|s| s == "bad P0005 Obsolete; ONE (drop-in) may take its place"), "{said:?}");
         assert!(!said.iter().any(|s| s.contains("P0004")), "nobody uses it: {said:?}");
         let (new, gone) = keep_watch(&c, &w).unwrap_or_else(|_| (w.clone(), vec![]));
         assert_eq!(new.len(), w.len());

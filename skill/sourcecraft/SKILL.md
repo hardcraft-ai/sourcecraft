@@ -246,6 +246,15 @@ What the watch then says, and what to tell the user:
   alternate into the parts of an order for it. Say so plainly, with what the wait for the original is (`lead`).
 - `…; X (functional) is in stock, and the board can still change`: the product is a proof of concept; X may be
   designed in.
+- `Obsolete; no alternate in stock is recorded: find one now` (`flag: find-alternate`; also for NRND and last-time
+  buy, and `…only X (functional) is in stock and it does not fit the board`): the part is going out of production
+  and nothing that fits the board stands in for it. Do not wait to be asked: search at once in the order above,
+  link what you find with `sourcecraft alternate`, and tell the user what was found and what it costs the board.
+- `Obsolete; X (drop-in) may take its place`: a stand-in is linked and in stock. Tell the user; nothing urgent.
+
+The pages draw the same: a small chart of each part's stock (all sellers together, dashed on at this week's rate)
+in the Parts and Watch tables, and on the Watch page the parts that run out within 60 days or before a coming
+order, drawn large with the order's need and day.
 
 `sourcecraft product show ID` lists every alternate under its line with its conditions. Never fit one silently:
 an order's parts list names the alternate and its conditions.

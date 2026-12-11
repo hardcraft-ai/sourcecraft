@@ -100,3 +100,9 @@ footer { color: var(--muted); font-size: .85rem; padding: 1rem 1.2rem 2rem; text
 .tip strong { color: var(--fg); font-weight: 600; }
 details { margin: .6rem 0 1rem; }
 summary { cursor: pointer; color: var(--muted); }
+.spark { display: block; }
+.spark .line { fill: none; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.spark .trend { stroke-width: 1.5; stroke-dasharray: 3 3; opacity: .8; }
+.spark .need { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 2; }
+.small { font-size: .8rem; white-space: nowrap; }
+.cards.fill { grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); }

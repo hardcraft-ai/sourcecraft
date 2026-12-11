@@ -53,6 +53,10 @@ pub fn bundle(cat: &Catalog, facts_dir: &Path, demo: bool) -> Json {
                 if !burns.is_empty() {
                     j.set("burns", Json::Arr(burns));
                 }
+                // When every seller is out at this week's rate.
+                if let Some((days, last)) = crate::products::forecast(&p, h, today) {
+                    j.set("forecast", Json::obj(vec![("gone_in_days", ((days * 10.0).round() / 10.0).into()), ("last", last.as_str().into())]));
+                }
             }
             if let Some(n) = orders_need.get(&text(&p, "id")) {
                 let shelf = cat.on_shelf(&text(&p, "id"));
