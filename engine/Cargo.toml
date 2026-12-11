@@ -1,6 +1,6 @@
 [package]
 name = "sourcecraft"
-version = "0.0.25"
+version = "0.0.26"
 edition = "2021"
 description = "Component watch: an organisation's parts catalogue, public part facts, sellers' offers, stock on the shelf, lifecycle warnings"
 license = "Apache-2.0"
