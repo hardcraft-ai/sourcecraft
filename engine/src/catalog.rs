@@ -962,6 +962,63 @@ pub fn compliance_of(sources: &[Json]) -> Json {
 }
 
 /// A notice of a change to the part, as a seller or a maker gave it: kept with the part, newest last.
+/// One of DigiKey's notices of change as the catalogue keeps it: `date` is the day the maker
+/// gave the notice, read from its number (PCN20230306005) or its words (16/Mar/2023), empty when
+/// neither tells; `listed` is DigiKey's PcnChangeDate, the day DigiKey last changed its list.
+pub fn pcn_of(n: &Json) -> Json {
+    let what = text(n, "PcnDescription");
+    let link = text(n, "PcnLink");
+    Json::obj(vec![
+        ("date", pcn_issued(&what, &link).unwrap_or_default().into()),
+        ("listed", text(n, "PcnChangeDate").get(..10).unwrap_or("").into()),
+        ("type", text(n, "PcnType").into()),
+        ("what", what.into()),
+        ("link", link.into()),
+    ])
+}
+
+/// How a notice of change is told: by the maker's date when known, else by DigiKey's.
+pub fn pcn_words(n: &Json) -> String {
+    let (date, listed) = (text(n, "date"), text(n, "listed"));
+    let when = if !date.is_empty() { format!("of {date}") } else if !listed.is_empty() { format!("listed by DigiKey {listed}") } else { String::new() };
+    format!("{} {when}: {}", text(n, "type"), text(n, "what")).replace("  ", " ")
+}
+
+/// The day a maker gave a notice of change: "PCN" and eight digits in its address or name
+/// (yyyymmdd), else a day written d/Mon/yyyy in its words.
+pub fn pcn_issued(what: &str, link: &str) -> Option<String> {
+    let valid = |y: u32, m: u32, d: u32| (1990..=2100).contains(&y) && (1..=12).contains(&m) && (1..=31).contains(&d);
+    for s in [link, what] {
+        let up = s.to_uppercase();
+        let mut from = 0;
+        while let Some(i) = up[from..].find("PCN") {
+            let at = from + i + 3;
+            let digits: String = up[at..].chars().take_while(|c| c.is_ascii_digit()).collect();
+            if digits.len() >= 8 {
+                let (y, m, d) = (digits[..4].parse().ok()?, digits[4..6].parse().ok()?, digits[6..8].parse().ok()?);
+                if valid(y, m, d) {
+                    return Some(format!("{y:04}-{m:02}-{d:02}"));
+                }
+            }
+            from = at;
+        }
+    }
+    const MONTHS: [&str; 12] = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    for word in what.split(|c: char| c.is_whitespace() || c == ',' || c == '(' || c == ')') {
+        let parts: Vec<&str> = word.split('/').collect();
+        if parts.len() != 3 {
+            continue;
+        }
+        let m = MONTHS.iter().position(|m| parts[1].to_lowercase().starts_with(m)).map(|i| i as u32 + 1);
+        if let (Ok(d), Some(m), Ok(y)) = (parts[0].parse::<u32>(), m, parts[2].parse::<u32>()) {
+            if valid(y, m, d) {
+                return Some(format!("{y:04}-{m:02}-{d:02}"));
+            }
+        }
+    }
+    None
+}
+
 pub fn note_notice(part: &mut Json, seller: &str, kind: &str, what: &str, link: &str) {
     let mut all: Vec<Json> = part.get("notices").map(|n| n.as_arr().to_vec()).unwrap_or_default();
     if all.iter().any(|n| text(n, "kind") == kind && text(n, "what") == what) {
@@ -1169,14 +1226,26 @@ pub fn refresh(cat: &Catalog, only: &[String], all_sellers: bool, mut say: impl 
             match sellers::digikey_pcns(&code) {
                 Ok(Some(list)) => {
                     let old: Vec<String> = part.get("pcns").map(|l| l.as_arr().iter().map(|p| text(p, "link")).collect()).unwrap_or_default();
-                    let now: Vec<Json> = list
-                        .iter()
-                        .map(|n| Json::obj(vec![("date", text(n, "PcnChangeDate").get(..10).unwrap_or("").into()), ("type", text(n, "PcnType").into()), ("what", text(n, "PcnDescription").into()), ("link", text(n, "PcnLink").into())]))
-                        .collect();
+                    let now: Vec<Json> = list.iter().map(pcn_of).collect();
+                    // Before, an old notice was told as news by DigiKey's date: such are taken away.
+                    let stale = |n: &Json| {
+                        text(n, "kind") == "pcn"
+                            && now.iter().any(|p| {
+                                text(p, "link") == text(n, "link")
+                                    && crate::time::days_of(&text(p, "date")).zip(crate::time::days_of(text(n, "at").get(..10).unwrap_or(""))).is_some_and(|(given, told)| told - given > 90)
+                            })
+                    };
+                    if let Some(all) = part.get("notices").map(|l| l.as_arr().to_vec()) {
+                        if all.iter().any(stale) {
+                            part.set("notices", Json::Arr(all.into_iter().filter(|n| !stale(n)).collect()));
+                        }
+                    }
                     for n in now.iter().filter(|n| !old.contains(&text(n, "link"))) {
-                        let said = format!("{} {}: {}", text(n, "type"), text(n, "date"), text(n, "what"));
-                        // The first reading takes the old notices in as they are; the last three months' are news.
-                        let recent = crate::time::days_until(&text(n, "date")).is_some_and(|d| d >= -90);
+                        let said = pcn_words(n);
+                        // The first reading takes the old notices in as they are; the last three months' are news,
+                        // by the maker's own date (DigiKey's date is when DigiKey last touched its list).
+                        let day = if text(n, "date").is_empty() { text(n, "listed") } else { text(n, "date") };
+                        let recent = crate::time::days_until(&day).is_some_and(|d| d >= -90);
                         if part.get("pcns").is_some() || recent {
                             found.push(Change { id: id.clone(), seller: "digikey".into(), code: code.clone(), what: said.clone() });
                             note_notice(&mut part, "digikey", "pcn", &said, &text(n, "link"));
@@ -1552,6 +1621,25 @@ pub fn add_need(cat: &Catalog, project: &str, what: &str, qty: f64, note: Option
     write_needs(cat, &needs, &orders)?;
     cat.commit(&format!("Need {} for {project}: {qty} x {what}", text(&keep, "id")))?;
     Ok(keep)
+}
+
+#[cfg(test)]
+mod pcn_tests {
+    use super::*;
+
+    #[test]
+    fn a_notice_of_change_is_dated_by_the_maker_not_by_digikey() {
+        let link = "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/4913/PCN20230306005.0.pdf";
+        assert_eq!(pcn_issued("Mult Dev Marking Chgs 16/Mar/2023", link).as_deref(), Some("2023-03-06"));
+        assert_eq!(pcn_issued("ADS1220 Datasheet Update 23/Feb/2015", "https://x/docus/2119/notice.pdf").as_deref(), Some("2015-02-23"));
+        assert_eq!(pcn_issued("Assembly site added", "https://x/a.pdf"), None);
+        let raw = Json::obj(vec![("PcnChangeDate", "2026-12-10T00:00:00".into()), ("PcnType", "PCN Design/Specification".into()), ("PcnDescription", "Mult Dev Marking Chgs 16/Mar/2023".into()), ("PcnLink", link.into())]);
+        let n = pcn_of(&raw);
+        assert_eq!((text(&n, "date"), text(&n, "listed")), ("2023-03-06".to_string(), "2026-12-10".to_string()));
+        assert_eq!(pcn_words(&n), "PCN Design/Specification of 2023-03-06: Mult Dev Marking Chgs 16/Mar/2023");
+        let none = pcn_of(&Json::obj(vec![("PcnChangeDate", "2026-12-10".into()), ("PcnType", "PCN Assembly/Origin".into()), ("PcnDescription", "Site added".into())]));
+        assert_eq!(pcn_words(&none), "PCN Assembly/Origin listed by DigiKey 2026-12-10: Site added");
+    }
 }
 
 #[cfg(test)]

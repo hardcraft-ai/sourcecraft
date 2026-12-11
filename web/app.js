@@ -359,7 +359,7 @@ function lifeCard(p) {
   const comp = Object.keys(names).filter((k) => c[k]).map((k) => `<dt>${esc(names[k])}</dt><dd>${esc(c[k])}</dd>`).join('');
   const findings = arr(p.compliance_findings).map((f) => `<div>${tag([f.level, f.level])} ${esc(f.what)}</div>`).join('');
   const notices = [...arr(p.notices)].reverse().map((n) => `<tr><td>${esc(String(n.at || '').slice(0, 10))}</td><td>${esc(sellerName(n.seller))}</td><td>${esc(n.kind)}</td><td>${esc(n.what)}${n.link && /^https:\/\//.test(n.link) ? ` <a href="${esc(n.link)}" rel="noopener">notice</a>` : ''}</td></tr>`).join('');
-  const pcns = arr(p.pcns).map((n) => `<tr><td>${esc(n.date)}</td><td>${esc(n.type)}</td><td>${esc(n.what)}${n.link && /^https:\/\//.test(n.link) ? ` <a href="${esc(n.link)}" rel="noopener">PDF</a>` : ''}</td></tr>`).join('');
+  const pcns = arr(p.pcns).map((n) => `<tr><td>${esc(n.date || '')}</td><td>${esc(n.listed || '')}</td><td>${esc(n.type)}</td><td>${esc(n.what)}${n.link && /^https:\/\//.test(n.link) ? ` <a href="${esc(n.link)}" rel="noopener">PDF</a>` : ''}</td></tr>`).join('');
   return `<div class="card"><h3>Life and compliance</h3>
     <div>${lifeTag(p)} <span class="muted">kind: ${esc(l.kind || 'part')}</span></div>
     ${arr(l.why).length ? `<ul class="why">${arr(l.why).map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '<p class="muted">Nothing the sellers say, nor its age, tells that it is going.</p>'}
@@ -372,7 +372,7 @@ function lifeCard(p) {
     </dl>
     ${!comp && !d.checked ? '<p class="muted">Nothing said of its compliance yet: a refresh reads what the sellers say; the maker\'s declaration is kept with sourcecraft declare.</p>' : ''}
     ${notices ? `<details open><summary>Notices of change (${arr(p.notices).length})</summary><div class="wide"><table><thead><tr><th>Seen</th><th>From</th><th>Kind</th><th>What</th></tr></thead><tbody>${notices}</tbody></table></div></details>` : ''}
-    ${pcns ? `<details><summary>The maker's notices of change, as DigiKey lists them (${arr(p.pcns).length})</summary><div class="wide"><table><thead><tr><th>Day</th><th>Type</th><th>What</th></tr></thead><tbody>${pcns}</tbody></table></div></details>` : ''}
+    ${pcns ? `<details><summary>The maker's notices of change, as DigiKey lists them (${arr(p.pcns).length})</summary><div class="wide"><table><thead><tr><th>Given</th><th>Listed by DigiKey</th><th>Type</th><th>What</th></tr></thead><tbody>${pcns}</tbody></table></div></details>` : ''}
   </div>`;
 }
 
