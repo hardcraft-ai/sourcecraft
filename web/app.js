@@ -544,6 +544,40 @@ function limitsTable(f) {
   return `<div class="wide"><table class="limits"><thead><tr><th>Layers</th><th>Track</th><th>Space</th><th>Via drill / pad</th><th>To edge</th><th title="between two via holes / between two pad holes">Hole to hole, via / pad</th><th title="from the hole's wall to a track of another net: a via / a plated pad hole / an unplated hole">Hole to track, via / plated / unplated</th><th title="on inner layers, from the hole's wall to any copper of another net: a via / a plated pad hole">Hole to inner copper, via / plated</th></tr></thead><tbody>${keys.map(row).join('')}</tbody></table></div><p class="muted">Smallest features made without extra cost, mm.${f.via_in_pad ? ` Vias in pads: ${esc(f.via_in_pad.fill)}, the default from ${esc(f.via_in_pad.default_from_layers)} layers, vias ${esc(arr(f.via_in_pad.via)[0])} to ${esc(arr(f.via_in_pad.via)[1])} mm.` : ''}</p>`;
 }
 
+// What a fab says beyond its smallest features: its wish beside each least, what costs more, its
+// tolerances, solder mask and print, and how it assembles. A board drawn at the wish keeps a margin.
+function marginsOf(f) {
+  const w = f.wished || {};
+  const keys = Object.keys(w).sort((a, b) => a - b);
+  const l = f.limits || {};
+  const pair = (k, key) => (w[k][key] != null && l[k][key] != null ? `${esc(w[k][key])} <span class="muted">(least ${esc(l[k][key])})</span>` : '');
+  const wished = keys.length ? `<h3>Wished, and the least</h3><div class="wide"><table class="limits"><thead><tr><th>Layers</th><th title="copper left round a plated pad's hole, each side">Ring of a plated pad</th><th>Plated pad's hole to track</th><th title="how much wider a via's pad is than its hole">Via pad over its hole</th><th title="two tracks of one net: this far apart, or joined">Same net's tracks</th><th>To a V-cut edge</th></tr></thead>
+    <tbody>${keys.map((k) => `<tr><td>${esc(k)}${k === keys[keys.length - 1] && keys.length > 1 ? '+' : ''}</td><td class="num">${pair(k, 'ring')}</td><td class="num">${pair(k, 'pth_to_track')}</td><td class="num">${pair(k, 'via_dia_over_drill')}</td><td class="num">${esc(l[k].same_net_space ?? '')}</td><td class="num">${esc(l[k].edge_vcut ?? '')}</td></tr>`).join('')}</tbody></table></div>
+    <p class="muted">mm. The fab's wish where it names more than a minimum: a board drawn so keeps a margin against the fab's own tolerances.</p>` : '';
+  const t = f.tolerances;
+  const tol = t ? `<dt>Tolerances</dt><dd>track width ±${esc(t.track_width_pct)} %, hole +${esc(arr(t.hole)[0])}/${esc(arr(t.hole)[1])} mm, hole's place ±${esc(t.hole_position)} mm, plating in holes ${esc(t.plating_um)} µm, outline ±${esc(t.outline)} mm (V-cut ±${esc(t.vcut)}), thickness ±${esc(t.thickness_pct)} %, impedance ±${esc(t.impedance_pct)} %</dd>` : '';
+  const v = f.via;
+  const via = v ? `<dt>Vias</dt><dd>smallest ${esc(v.smallest?.drill)}/${esc(v.smallest?.dia)} mm${v.smallest_thin ? ` (${esc(v.smallest_thin.drill)}/${esc(v.smallest_thin.dia)} on boards up to ${esc(v.smallest_thin.max_thickness)} mm with ${esc(v.smallest_thin.finish)})` : ''}; extra cost for ${arr(v.extra_cost).map((e) => (e.dia_under ? `a hole of ${esc(e.drill_at_most)} or less with a pad under ${esc(e.dia_under)}` : `a hole of ${esc(e.drill_at_most)} or less`)).join(', or ')}</dd>` : '';
+  const cu = f.copper ? `<dt>Track and space by copper</dt><dd>${arr(f.copper.track_space).map((r) => `${esc(r.oz)} oz ${r.layers <= 2 ? '2 layers' : 'more layers'} ${esc(r.min)}`).join(' · ')} mm</dd>` : '';
+  const m = f.mask;
+  const mask = m ? `<dt>Solder mask</dt><dd>opening ${m.expansion ? `${esc(m.expansion)} mm wider than the pad` : "the pad's own size"}; a bridge between two pads needs a gap of ${arr(m.bridge_needs_gap).map((g) => `${esc(g.oz)} oz ${esc(arr(g.colours).join('/') || 'any colour')}: ${esc(g.gap)}`).join(' · ')} mm. The colour is a choice of making.</dd>` : '';
+  const si = f.silk ? `<dt>Print</dt><dd>line ${esc(f.silk.line)} mm, text ${esc(f.silk.height)} mm high, ${esc(f.silk.to_pad)} mm from a pad</dd>` : '';
+  const a = f.assembly;
+  let asm = '';
+  if (a) {
+    const ks = Object.entries(a.kinds || {});
+    const attr = [['Sides with parts', (k) => k.sides], ['Layers', (k) => arr(k.layers).join(k.sides === 1 ? ', ' : '–')], ['Thickness, mm', (k) => (k.thickness ? arr(k.thickness).join('–') : 'any')], ['Board, mm', (k) => arr(k.board).map((b) => arr(b).join(' × ')).join(' to ')], ['Smallest chip', (k) => k.smallest_chip], ['Pin pitch from, mm', (k) => k.pin_pitch], ['BGA pitch from, mm', (k) => k.bga_pitch], ['Paste inspected', (k) => (k.paste_inspection ? 'yes' : 'no')], ['Reflow peak, °C', (k) => k.reflow_peak], ['Rails and fiducials', (k) => (k.rails ? 'needed' : 'not needed')]];
+    const kinds = a.spacing ? arr(a.spacing.packages) : [];
+    const at = new Map(arr(a.spacing?.pairs).flatMap(([x, y, mm]) => [[`${x}/${y}`, mm], [`${y}/${x}`, mm]]));
+    const spacing = kinds.length ? `<h3>Room between parts</h3><div class="wide"><table class="limits spacing"><thead><tr><th></th>${kinds.map((k) => `<th>${esc(k)}</th>`).join('')}</tr></thead><tbody>${kinds.map((x, i) => `<tr><th>${esc(x)}</th>${kinds.map((y, j) => `<td class="num${j < i ? ' muted' : ''}">${esc(at.get(`${x}/${y}`) ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <p class="muted">The least room the fab's assembly recommends between two parts, mm, edge to edge: for paste printing, inspection and rework, and placing. Round a QFN or a BGA it is far wider than placing needs, which collides with a bypass capacitor's wish to sit close: a choice to show, not to make silently. <span class="mono">sourcecraft fab spacing ${esc(f.id)} A B</span></p>` : '';
+    asm = `<h3>Assembly</h3><div class="wide"><table class="limits"><thead><tr><th></th>${ks.map(([n]) => `<th>${esc(n)}</th>`).join('')}</tr></thead><tbody>${attr.map(([label, g]) => `<tr><td>${esc(label)}</td>${ks.map(([, k]) => `<td>${esc(g(k) ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <p class="muted">A board past any gate of the cheaper kind goes to the other.${a.rails && a.fiducial ? ` Rails ${esc(a.rails.width)} mm wide; fiducials of ${esc(a.fiducial.copper)} mm copper in a ${esc(a.fiducial.opening)} mm mask opening, ${esc(a.fiducial.to_edge)} mm from the edge.` : ''}</p>${spacing}`;
+  }
+  const dl = [via, cu, tol, mask, si].join('');
+  return `${wished}${dl ? `<dl>${dl}</dl>` : ''}${asm}`;
+}
+
 function viewFabs() {
   const rows = arr(data.fabs).flatMap((f) => arr(f.stackups).map((s, i) => ({ ...s, fab: f.id, fabName: f.name, i })));
   const runs = new Map();
@@ -608,6 +642,7 @@ function viewFab(id) {
   for (const s of arr(f.stackups)) counts[s.layers] = (counts[s.layers] || 0) + 1;
   return `<div class="card"><h2>${esc(f.name)}</h2><div class="muted">${esc(f.kind || 'board fab')} · checked ${esc(f.checked)}</div>
     <p>${esc(f.service || '')}</p>${limitsTable(f)}
+    ${marginsOf(f)}
     <h3>Layer build-ups</h3><p>${Object.entries(counts).map(([l, n]) => `<a href="#fabs" onclick="setTimeout(()=>{document.querySelector('#q').value='${esc(l)} layers';document.querySelector('#q').oninput()},0)">${esc(l)} layers</a> ${esc(n)}`).join(' · ')}</p>
     ${hdi}
     <h3>Notes</h3><ul>${arr(f.notes).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>

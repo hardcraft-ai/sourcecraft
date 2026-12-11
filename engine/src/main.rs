@@ -101,6 +101,8 @@ makers of parts: one company may be a seller and a fab, and is then in both)
   sourcecraft fabs [--json]                    the fabs there are, with the layer counts of their build-ups
   sourcecraft fab show NAME [--layers N] [--json]
                                                a fab: its smallest features without extra cost, where it was read
+  sourcecraft fab spacing NAME PACKAGE PACKAGE  the least room the fab's assembly wants between two
+                                               parts, by their packages (0402, QFN, SOP, SOT, BGA …)
   sourcecraft fab stackups NAME [--layers N] [--thickness MM] [--copper O/I] [--stackup NAME] [--json]
                                                the fab's layer build-ups, each ply with thickness, material and
                                                dielectric constant (--json); PCBCraft reads the same catalogue
@@ -615,6 +617,64 @@ fn sellers_cmd(argv: &[String]) -> Result<bool, String> {
     Ok(true)
 }
 
+/// Under a layer count's limits: what the fab wishes beside each least, and the rest it gives.
+fn layer_margins(m: &Json, w: Option<&Json>) {
+    let n = |j: &Json, k: &str| j.get(k).and_then(|v| v.as_f64());
+    if let Some(w) = w {
+        let pairs: Vec<String> = [("ring", "ring of a plated pad"), ("pth_to_track", "plated pad's hole to track"), ("via_dia_over_drill", "via pad over its hole")]
+            .iter()
+            .filter_map(|(k, name)| Some(format!("{name} {} (least {})", n(w, k)?, n(m, k)?)))
+            .collect();
+        if !pairs.is_empty() {
+            println!("             wished: {} mm", pairs.join(", "));
+        }
+    }
+    if let Some(s) = n(m, "same_net_space") {
+        println!("             same net's tracks {} apart or joined; copper to a V-cut edge {}; mask opening to a track {}; smallest pad {} mm", s, num(m, "edge_vcut"), num(m, "mask_to_track"), num(m, "smd_pad"));
+    }
+}
+
+/// What a fab says beyond its smallest features: what costs more, its tolerances, its solder mask
+/// and print, and how it assembles.
+fn fab_margins(f: &sourcecraft::fabs::Fab) {
+    let p = &f.profile;
+    let n = |j: &Json, k: &str| j.get(k).and_then(|v| v.as_f64());
+    if let Some(v) = p.get("via") {
+        let pair = |k: &str| v.get(k).map(|s| format!("{}/{}", num(s, "drill"), num(s, "dia")));
+        let extra: Vec<String> = v.get("extra_cost").map(|e| e.as_arr()).unwrap_or(&[]).iter().map(|e| match n(e, "dia_under") { Some(d) => format!("a hole of {} or less with a pad under {d}", num(e, "drill_at_most")), None => format!("a hole of {} or less", num(e, "drill_at_most")) }).collect();
+        println!("  vias: smallest {} mm{}; extra cost for {}", pair("smallest").unwrap_or_default(), v.get("smallest_thin").map(|t| format!(" ({}/{} on boards up to {} mm with {})", num(t, "drill"), num(t, "dia"), num(t, "max_thickness"), text(t, "finish"))).unwrap_or_default(), extra.join(", or "));
+    }
+    if let Some(c) = p.path(&["copper", "track_space"]) {
+        let rows: Vec<String> = c.as_arr().iter().map(|r| format!("{} oz {} {}", num(r, "oz"), if num(r, "layers") <= 2.0 { "2 layers" } else { "more layers" }, num(r, "min"))).collect();
+        println!("  track and space by outer copper: {} mm", rows.join(", "));
+    }
+    if let Some(t) = p.get("tolerances") {
+        let h = t.get("hole").map(|h| h.as_arr()).unwrap_or(&[]);
+        println!("  tolerances: track width ±{} %, hole +{}/{} mm, hole's place ±{} mm, plating in holes {} µm, outline ±{} mm (V-cut ±{}), thickness ±{} %, impedance ±{} %", num(t, "track_width_pct"), h.first().and_then(|x| x.as_f64()).unwrap_or(0.0), h.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0), num(t, "hole_position"), num(t, "plating_um"), num(t, "outline"), num(t, "vcut"), num(t, "thickness_pct"), num(t, "impedance_pct"));
+    }
+    if let Some(m) = p.get("mask") {
+        let gaps: Vec<String> = m.get("bridge_needs_gap").map(|g| g.as_arr()).unwrap_or(&[]).iter().map(|g| { let c: Vec<&str> = g.get("colours").map(|c| c.as_arr().iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default(); format!("{} oz {} {}", num(g, "oz"), if c.is_empty() { "any colour".to_string() } else { c.join("/") }, num(g, "gap")) }).collect();
+        let opening = if num(m, "expansion") == 0.0 { "the pad's own size".to_string() } else { format!("{} mm wider than the pad", num(m, "expansion")) };
+        println!("  solder mask: opening {opening}; a bridge between pads needs a gap of: {} mm", gaps.join(", "));
+    }
+    if let Some(s) = p.get("silk") {
+        println!("  print: line {} mm, text {} mm high, {} mm from a pad", num(s, "line"), num(s, "height"), num(s, "to_pad"));
+    }
+    if let Some(a) = p.get("assembly") {
+        for (kind, k) in a.get("kinds").map(|k| k.entries().collect::<Vec<_>>()).unwrap_or_default() {
+            let range = |key: &str| k.get(key).map(|r| r.as_arr().iter().filter_map(|x| x.as_f64()).map(|x| x.to_string()).collect::<Vec<_>>());
+            let layers = range("layers").map(|l| if kind == "economic" { l.join(", ") } else { l.join(" to ") }).unwrap_or_default();
+            println!("  assembly, {kind}: {} side{}, {layers} layers{}, parts from {}, pin pitch from {} mm (BGA {}), paste inspected: {}, rails and fiducials: {}", num(k, "sides"), if num(k, "sides") > 1.0 { "s" } else { "" }, range("thickness").map(|t| format!(", {} mm thick", t.join(" to "))).unwrap_or_default(), text(k, "smallest_chip"), num(k, "pin_pitch"), num(k, "bga_pitch"), if k.get("paste_inspection").and_then(|b| b.as_bool()) == Some(true) { "yes" } else { "no" }, if k.get("rails").and_then(|b| b.as_bool()) == Some(true) { "needed" } else { "not needed" });
+        }
+        if let (Some(r), Some(fd)) = (a.get("rails"), a.get("fiducial")) {
+            println!("  rails {} mm wide; fiducials: copper {} mm in a mask opening of {} mm, {} mm from the edge", num(r, "width"), num(fd, "copper"), num(fd, "opening"), num(fd, "to_edge"));
+        }
+        if let Some(pk) = a.path(&["spacing", "packages"]) {
+            println!("  between parts (sourcecraft fab spacing {} A B): {} mm for the smallest chips up to {} mm between BGAs; kinds {}", f.id, f.spacing("0402", "0402").unwrap_or(0.0), f.spacing("BGA", "BGA").unwrap_or(0.0), pk.as_arr().iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", "));
+        }
+    }
+}
+
 fn fab_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
     use sourcecraft::fabs;
     let a = Args::parse(argv, &["json"])?;
@@ -646,15 +706,28 @@ fn fab_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
             }
             println!("{}  {}  checked {}", f.name(), text(&f.profile, "kind"), text(&f.profile, "checked"));
             println!("  {}", text(&f.profile, "service"));
-            for l in layers.map(|l| vec![l]).unwrap_or_else(|| f.layer_counts()) {
+            // Layer counts the fab gives the same limits for are one line: 4 to 12 layers.
+            let counts = layers.map(|l| vec![l]).unwrap_or_else(|| f.layer_counts());
+            let mut groups: Vec<(usize, usize)> = Vec::new();
+            for &l in &counts {
+                let same = |a: Option<&Json>, b: Option<&Json>| match (a, b) { (Some(x), Some(y)) => std::ptr::eq(x, y), (None, None) => true, _ => false };
+                match groups.last_mut() {
+                    Some(g) if same(f.limits(g.0), f.limits(l)) && same(f.wished(g.0), f.wished(l)) => g.1 = l,
+                    _ => groups.push((l, l)),
+                }
+            }
+            for (l, last) in groups {
                 let Some(m) = f.limits(l) else { continue };
-                println!("  {:>2} layers  track {} space {} via {}/{} edge {} hole to hole {} mm", l, num(m, "track"), num(m, "space"), num(m, "via_drill"), num(m, "via_dia"), num(m, "edge"), num(m, "hole_to_hole"));
+                let named = if l == last { format!("{l:>2} layers") } else { format!("{l}-{last} layers") };
+                println!("  {named:<10} track {} space {} via {}/{} edge {} hole to hole {} mm", num(m, "track"), num(m, "space"), num(m, "via_drill"), num(m, "via_dia"), num(m, "edge"), num(m, "hole_to_hole"));
                 // From a hole's wall to copper of another net, where the fab gives it.
                 if m.get("hole_to_track").is_some() {
                     let inner = if m.get("hole_to_inner_copper").is_some() { format!("; on inner layers to copper: via {} plated pad {}", num(m, "hole_to_inner_copper"), num(m, "pth_to_inner_copper")) } else { String::new() };
                     println!("             hole to track: via {} plated pad {} unplated {}{inner}; pad hole to pad hole {} mm", num(m, "hole_to_track"), num(m, "pth_to_track"), num(m, "npth_to_track"), num(m, "pad_hole_to_hole"));
                 }
+                layer_margins(m, f.wished(l));
             }
+            fab_margins(&f);
             if let Some(v) = f.profile.get("via_in_pad") {
                 let d = v.get("via").map(|d| d.as_arr()).unwrap_or(&[]);
                 println!("  vias in pads: {}, the default from {} layers, vias {} to {} mm", text(v, "fill"), num(v, "default_from_layers"), d.first().and_then(|x| x.as_f64()).unwrap_or(0.0), d.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0));
@@ -690,7 +763,29 @@ fn fab_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
             }
             Ok(!all.is_empty())
         }
-        other => Err(format!("sourcecraft fab: show or stackups, not '{other}'")),
+        "spacing" => {
+            let f = fabs::load(name()?)?;
+            let (x, y) = match (a.pos.get(2), a.pos.get(3)) {
+                (Some(x), Some(y)) => (x, y),
+                _ => return Err(format!("sourcecraft fab spacing {} PACKAGE PACKAGE: two packages (0402, QFN-24, SOIC-8, SOT-23, BGA …)", f.id)),
+            };
+            let (kx, ky) = (fabs::package_kind(x), fabs::package_kind(y));
+            match f.spacing(x, y) {
+                Some(mm) => {
+                    if a.has("json") {
+                        println!("{}", Json::obj(vec![("a", kx.as_str().into()), ("b", ky.as_str().into()), ("spacing", mm.into())]).pretty());
+                    } else {
+                        println!("spacing    {} assembles {kx} and {ky} no closer than {mm} mm, edge to edge (its recommended least)", f.name());
+                    }
+                    Ok(true)
+                }
+                None => {
+                    println!("spacing    {} gives no spacing for {kx} and {ky}", f.name());
+                    Ok(false)
+                }
+            }
+        }
+        other => Err(format!("sourcecraft fab: show, stackups or spacing, not '{other}'")),
     }
 }
 

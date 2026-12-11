@@ -137,7 +137,10 @@ wrong is taken away by its number in the list: `sourcecraft product quote sensor
 A **fab** makes the boards (JLCPCB's board factory); a **seller** sells the parts (DigiKey, JLCPCB's parts shop);
 a **maker** makes a part (TI, ST). Keep them apart in what you say and write: `--fab` names the board fab,
 `--maker` a part's maker. `sourcecraft fabs` lists the fabs, `sourcecraft fab show jlcpcb --layers 4` its
-smallest features, `sourcecraft fab stackups jlcpcb --layers 4 --thickness 1.6` its layer build-ups.
+smallest features (the least) with what the fab wishes beside them, its tolerances, solder mask, print and assembly
+gates, `sourcecraft fab spacing jlcpcb 0402 QFN-24` the room its assembly wants between two parts,
+`sourcecraft fab stackups jlcpcb --layers 4 --thickness 1.6` its layer build-ups. Tell the user the margin, not
+only whether the least is met: a board at the least is one tolerance from failing.
 
 **A production run** is kept when the boards are ordered, from what the user tells of the order:
 

@@ -53,6 +53,8 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .alt { font-size: .82rem; margin-top: .15rem; }
 .alt.no { opacity: .6; }
 .wide.below { margin-bottom: 1.2rem; }
+table.spacing td, table.spacing th { text-align: center; padding: .2rem .4rem; }
+table.spacing td.muted { opacity: .45; }
 .star { color: var(--accent); }
 .wide { overflow-x: auto; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin-bottom: 1rem; }

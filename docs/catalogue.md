@@ -108,6 +108,23 @@ constant). The script that read them from the fab is in `fabs/tools/`. The engin
 `sourcecraft fabs`, `fab show NAME`, `fab stackups NAME`; PCBCraft reads the same through
 `sourcecraft::fabs::sources`, so the fab a board is checked against and the fab its runs are kept by are one.
 
+A fab's least is where it stops, not where a board should be drawn. Beside `limits` (the least, by layer count)
+the record keeps what the fab says beyond it, each read from its own pages with the day:
+
+- `wished`: what the fab asks for where it names more than a minimum (a ring of 0.25 mm where 0.18 is the least,
+  0.35 mm from a pad's hole to a track where 0.28 is). A board drawn at the wish keeps a margin against the
+  fab's tolerances; the tightest single feature of a board decides its price class.
+- `via` (the smallest via and the sizes that cost more), `copper` (track and space by copper weight),
+  `tolerances` (track width ±20 %, a hole's size and place, the plating in it, outline, thickness, impedance).
+- `mask` (the opening and the gap a bridge of mask between two pads needs, by the mask's colour and the copper's
+  weight: the colour is a choice of making) and `silk` (line, text height, room from a pad).
+- `assembly`: the kinds of assembly with their hard gates (sides, layers, thickness, smallest chip, pin pitch,
+  rails and fiducials), and the least room between two parts by the kinds of their packages
+  (`sourcecraft fab spacing jlcpcb 0402 QFN-24`). Round a QFN or a BGA the fab wants far more room than placing
+  needs, which collides with a bypass capacitor's wish to sit close: a tool shows the choice, it does not make it.
+
+What a page of the fab contradicts itself on is written in the notes, not chosen silently.
+
 ## Production runs
 
 What a fab made for a product is kept with the product: `sourcecraft product run ID --fab NAME --boards N`, with

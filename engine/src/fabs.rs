@@ -114,8 +114,68 @@ impl Fab {
     /// every multilayer board, kept under the fewest layers it applies to.
     pub fn limits(&self, layers: usize) -> Option<&Json> {
         let l = self.profile.get("limits")?;
-        l.entries().filter_map(|(k, v)| k.parse::<usize>().ok().map(|n| (n, v))).filter(|(n, _)| *n <= layers).max_by_key(|(n, _)| *n).map(|(_, v)| v)
+        by_layers(l, layers)
     }
+
+    /// What the fab asks for where it names more than a minimum (a wider ring, more room from a
+    /// hole to a track): a board drawn so keeps a margin against the fab's own tolerances.
+    pub fn wished(&self, layers: usize) -> Option<&Json> {
+        by_layers(self.profile.get("wished")?, layers)
+    }
+
+    /// The least room between two parts the fab's assembly recommends, edge to edge, by the kinds
+    /// of their packages (`0402`, `QFN`, `SOP` …); either order. None when the fab has not said.
+    pub fn spacing(&self, a: &str, b: &str) -> Option<f64> {
+        let (a, b) = (package_kind(a), package_kind(b));
+        self.profile.path(&["assembly", "spacing", "pairs"])?.as_arr().iter().find_map(|p| {
+            let p = p.as_arr();
+            let (x, y) = (p.first()?.as_str()?, p.get(1)?.as_str()?);
+            ((x == a && y == b) || (x == b && y == a)).then(|| p.get(2)?.as_f64()).flatten()
+        })
+    }
+
+    /// Why a board cannot be assembled the cheaper (economic) way; empty when it can, None when
+    /// the fab has no such kind. `sides` with parts, layers, thickness in mm.
+    pub fn past_economic(&self, sides: usize, layers: usize, thickness: f64) -> Option<Vec<String>> {
+        let e = self.profile.path(&["assembly", "kinds", "economic"])?;
+        let mut out = Vec::new();
+        if sides as f64 > e.get("sides").and_then(|v| v.as_f64()).unwrap_or(2.0) {
+            out.push("parts on both sides".to_string());
+        }
+        let ls: Vec<usize> = e.get("layers").map(|l| l.as_arr().iter().filter_map(|x| x.as_f64().map(|n| n as usize)).collect()).unwrap_or_default();
+        if !ls.is_empty() && !ls.contains(&layers) {
+            out.push(format!("{layers} layers (economic: {})", ls.iter().map(|l| l.to_string()).collect::<Vec<_>>().join(", ")));
+        }
+        if let Some(t) = e.get("thickness").map(|t| t.as_arr()).filter(|t| t.len() == 2) {
+            let (lo, hi) = (t[0].as_f64().unwrap_or(0.0), t[1].as_f64().unwrap_or(f64::MAX));
+            if thickness < lo - 1e-9 || thickness > hi + 1e-9 {
+                out.push(format!("{thickness} mm thick (economic: {lo} to {hi} mm)"));
+            }
+        }
+        Some(out)
+    }
+}
+
+fn by_layers(l: &Json, layers: usize) -> Option<&Json> {
+    l.entries().filter_map(|(k, v)| k.parse::<usize>().ok().map(|n| (n, v))).filter(|(n, _)| *n <= layers).max_by_key(|(n, _)| *n).map(|(_, v)| v)
+}
+
+/// The kind of a package as the spacing table names it: `SOIC-8` and `TSSOP-16` are SOP, `SOT-23`
+/// SOT, `LQFP-48` QFP, `DFN` and `VQFN` QFN, a chip size its own. What is none of them is given
+/// back as it came.
+pub fn package_kind(name: &str) -> String {
+    let u = name.to_uppercase();
+    for (word, kind) in [("BGA", "BGA"), ("QFN", "QFN"), ("DFN", "QFN"), ("SON", "QFN"), ("QFP", "QFP"), ("SOT", "SOT"), ("SC-70", "SOT"), ("SOIC", "SOP"), ("SOP", "SOP")] {
+        if u.contains(word) {
+            return kind.to_string();
+        }
+    }
+    for chip in ["0201", "0402", "0603", "0805", "1206"] {
+        if u.contains(chip) {
+            return chip.to_string();
+        }
+    }
+    u
 }
 
 fn want_text(w: &Want) -> String {
@@ -156,6 +216,23 @@ pub fn copper(text: &str) -> Result<(Option<f64>, Option<f64>), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fab_says_what_it_wishes_what_costs_more_and_how_it_assembles() {
+        let f = load("jlcpcb").unwrap();
+        // The limit and the wish side by side: the margin is the difference.
+        let ring = |n: usize| (f.limits(n).and_then(|l| l.get("ring")).and_then(|v| v.as_f64()), f.wished(n).and_then(|l| l.get("ring")).and_then(|v| v.as_f64()));
+        assert_eq!((ring(2), ring(4), ring(6)), ((Some(0.18), Some(0.25)), (Some(0.15), Some(0.2)), (Some(0.15), Some(0.2))));
+        assert_eq!(f.profile.path(&["via", "smallest", "drill"]).and_then(|v| v.as_f64()), Some(0.15));
+        assert_eq!(f.profile.path(&["tolerances", "track_width_pct"]).and_then(|v| v.as_f64()), Some(20.0));
+        // Between two parts, in either order, by the kind of package.
+        assert_eq!((f.spacing("0402", "QFN"), f.spacing("VQFN-24", "C_0402"), f.spacing("SOIC-8", "SOT-23"), f.spacing("BGA", "bga-256")), (Some(1.0), Some(1.0), Some(0.4), Some(2.0)));
+        assert_eq!(f.spacing("0402", "connector"), None);
+        assert_eq!(f.profile.path(&["assembly", "spacing", "pairs"]).map(|p| p.as_arr().len()), Some(55));
+        // The gates of the cheaper assembly.
+        assert_eq!(f.past_economic(1, 4, 1.6), Some(vec![]));
+        assert_eq!(f.past_economic(2, 8, 2.0).map(|v| v.len()), Some(3));
+    }
 
     #[test]
     fn every_fab_reads_and_its_build_ups_add_up() {

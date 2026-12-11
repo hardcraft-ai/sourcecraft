@@ -1,6 +1,6 @@
 {
   "name": "JLCPCB",
-  "checked": "2026-11-28",
+  "checked": "2026-12-11",
   "service": "standard FR-4, 1.6 mm, 1 oz outer copper, sizes without surcharge",
   "sources": [
     "https://jlcpcb.com/capabilities/pcb-capabilities",
@@ -9,7 +9,10 @@
     "https://jlcpcb.com/help/article/jlcpcb-copper-weight",
     "https://jlcpcb.com/pcb-impedance-calculator",
     "https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq",
-    "https://jlcpcb.com/pcb-fabrication/hdi-pcb"
+    "https://jlcpcb.com/pcb-fabrication/hdi-pcb",
+    "https://jlcpcb.com/capabilities/pcb-assembly-capabilities",
+    "https://jlcpcb.com/help/article/minimum-spacing-for-smd-components",
+    "https://jlcpcb.com/help/article/how-to-add-edge-rails-fiducials-for-pcb-assembly-order"
   ],
   "notes": [
     "Via without surcharge: drill 0.3 mm or more. The pad is drill + 0.15 mm, the fab's preferred ring.",
@@ -19,7 +22,12 @@
     "Vias in pads (via_in_pad, checked 2026-12-11): filled with epoxy or copper paste and capped, the fab's default on boards of 6 layers and more, for vias from 0.15 to 0.55 mm.",
     "Build-ups (jlcpcb-stackups.json): every one the fab published on 2026-12-06 for 4, 6, 8, 10 and 12 layers, at 0.8, 1.0, 1.2, 1.6 and 2.0 mm, 1 or 2 oz outer and 0.5, 1 or 2 oz inner copper (538), and the 2-layer board.",
     "The 2-layer core thickness is not published: it is the finished 1.6 mm less the copper.",
-    "HDI (blind and buried vias, checked 2026-12-06): 4 to 24 layers, up to the third order (three pressings with laser drilling after the first). Laser vias join an outer layer to the next one in, through a prepreg of 0.05 to 0.127 mm no deeper than the hole is wide; a via over two layers is two laser vias stacked. Laser vias are always filled with copper and planed, so they may stand in a pad. Buried vias are drilled through a pressed package (a core at least 0.30 mm thick), resin filled and capped. The price is quoted after an engineer's review, by pressings and drillings."
+    "HDI (blind and buried vias, checked 2026-12-06): 4 to 24 layers, up to the third order (three pressings with laser drilling after the first). Laser vias join an outer layer to the next one in, through a prepreg of 0.05 to 0.127 mm no deeper than the hole is wide; a via over two layers is two laser vias stacked. Laser vias are always filled with copper and planed, so they may stand in a pad. Buried vias are drilled through a pressed package (a core at least 0.30 mm thick), resin filled and capped. The price is quoted after an engineer's review, by pressings and drillings.",
+    "Limits are where the fab stops; wished is what it asks for where it names more than a minimum (checked 2026-12-11). A board drawn at the wished values keeps a margin against the fab's own tolerances (tolerances): a track may come out a fifth narrower or wider, a hole 0.075 mm off its place. The tightest single feature of a board decides its price class.",
+    "The ring (ring) is of a plated pad's hole, copper left round the hole on each side: at least 0.18 mm on 2 layers and 0.15 mm on more, 0.25 and 0.20 mm wished. A via is another matter: its pad is at least 0.1 mm wider than its hole, 0.15 mm wished (via_dia_over_drill), which is the 0.3/0.45 mm via without extra cost.",
+    "Solder mask (mask): the opening is the pad's own size. A bridge of mask between two pads needs a gap between them that depends on the mask's colour and the copper's weight; without it the pads of a fine-pitch part share one opening.",
+    "Assembly (assembly, checked 2026-12-11): the economic kind sets hard gates (one side, 2, 4 or 6 layers, 0.8 to 1.6 mm, parts from 0402, pin pitch from 0.4 mm); a board past any of them goes to the standard kind, which needs edge rails and fiducials and a board of 70 x 70 mm at least. The spacing between parts is what the fab recommends as the least, edge to edge, by the kinds of the two packages; round QFN and BGA parts it is far wider than placement accuracy needs (inspection and rework), which collides with a bypass capacitor's wish to sit close: a choice to show, not to make silently.",
+    "Where the fab's page disagrees with itself (read 2026-12-11): its smallest via, 0.15 mm hole in a 0.25 mm pad, leaves a ring of 0.05 mm, under the least ring the same page gives (that ring is a plated pad's, the via has its own rule: pad 0.1 mm over the hole); the drill table starts at 0.15 mm while a later line allows 0.1 mm at extra cost; the copper table goes to 4.5 oz while its questions say heavy copper up to 3 oz; thickness 0.4 to 4.5 mm in the table, 0.4 to 3.2 mm in its questions. The room-between-parts table has no 01005 row though the standard assembly fits 01005."
   ],
   "limits": {
     "2": {
@@ -32,7 +40,13 @@
       "pad_hole_to_hole": 0.45,
       "hole_to_track": 0.2,
       "pth_to_track": 0.28,
-      "npth_to_track": 0.2
+      "npth_to_track": 0.2,
+      "ring": 0.18,
+      "via_dia_over_drill": 0.1,
+      "same_net_space": 0.25,
+      "edge_vcut": 0.4,
+      "mask_to_track": 0.09,
+      "smd_pad": 0.25
     },
     "4": {
       "track": 0.09,
@@ -46,8 +60,137 @@
       "pth_to_track": 0.28,
       "npth_to_track": 0.2,
       "hole_to_inner_copper": 0.2,
-      "pth_to_inner_copper": 0.3
+      "pth_to_inner_copper": 0.3,
+      "ring": 0.15,
+      "via_dia_over_drill": 0.1,
+      "same_net_space": 0.25,
+      "edge_vcut": 0.4,
+      "mask_to_track": 0.09,
+      "smd_pad": 0.25
     }
+  },
+  "wished": {
+    "2": {
+      "ring": 0.25,
+      "pth_to_track": 0.35,
+      "via_dia_over_drill": 0.15,
+      "via_drill": 0.3
+    },
+    "4": {
+      "ring": 0.2,
+      "pth_to_track": 0.35,
+      "via_dia_over_drill": 0.15,
+      "via_drill": 0.3
+    }
+  },
+  "via": {
+    "smallest": {
+      "drill": 0.15,
+      "dia": 0.25
+    },
+    "smallest_thin": {
+      "drill": 0.1,
+      "dia": 0.2,
+      "max_thickness": 1.0,
+      "finish": "ENIG or OSP"
+    },
+    "extra_cost": [
+      {
+        "drill_at_most": 0.15
+      },
+      {
+        "drill_at_most": 0.25,
+        "dia_under": 0.45
+      }
+    ]
+  },
+  "copper": {
+    "track_space": [
+      {
+        "oz": 1,
+        "layers": 2,
+        "min": 0.1
+      },
+      {
+        "oz": 1,
+        "layers": 4,
+        "min": 0.09
+      },
+      {
+        "oz": 2,
+        "layers": 2,
+        "min": 0.16
+      },
+      {
+        "oz": 2,
+        "layers": 4,
+        "min": 0.15
+      },
+      {
+        "oz": 2.5,
+        "layers": 2,
+        "min": 0.2
+      },
+      {
+        "oz": 3.5,
+        "layers": 2,
+        "min": 0.25
+      },
+      {
+        "oz": 4.5,
+        "layers": 2,
+        "min": 0.3
+      }
+    ],
+    "bga_fanout": 0.0762
+  },
+  "tolerances": {
+    "track_width_pct": 20,
+    "hole": [
+      0.13,
+      -0.08
+    ],
+    "hole_position": 0.075,
+    "plating_um": 18,
+    "outline": 0.2,
+    "vcut": 0.4,
+    "thickness_pct": 10,
+    "thickness_under_1mm": 0.1,
+    "impedance_pct": 10
+  },
+  "mask": {
+    "expansion": 0.0,
+    "to_track": 0.09,
+    "bridge_needs_gap": [
+      {
+        "oz": 1,
+        "colours": [
+          "green",
+          "red",
+          "yellow",
+          "blue",
+          "purple"
+        ],
+        "gap": 0.1
+      },
+      {
+        "oz": 1,
+        "colours": [
+          "black",
+          "white"
+        ],
+        "gap": 0.13
+      },
+      {
+        "oz": 2,
+        "gap": 0.2
+      }
+    ]
+  },
+  "silk": {
+    "line": 0.15,
+    "height": 1.0,
+    "to_pad": 0.15
   },
   "via_in_pad": {
     "default_from_layers": 6,
@@ -94,5 +237,375 @@
       "filled": "resin"
     }
   },
-  "kind": "board fab: bare boards and assembly"
+  "kind": "board fab: bare boards and assembly",
+  "assembly": {
+    "checked": "2026-12-11",
+    "kinds": {
+      "economic": {
+        "sides": 1,
+        "layers": [
+          2,
+          4,
+          6
+        ],
+        "thickness": [
+          0.8,
+          1.6
+        ],
+        "board": [
+          [
+            10,
+            10
+          ],
+          [
+            470,
+            500
+          ]
+        ],
+        "boards": [
+          2,
+          50
+        ],
+        "smallest_chip": "0402",
+        "pin_pitch": 0.4,
+        "bga_pitch": 0.5,
+        "paste_inspection": false,
+        "reflow_peak": 255,
+        "rails": false,
+        "fiducials": false,
+        "stackup": "the fab's standard build-ups only"
+      },
+      "standard": {
+        "sides": 2,
+        "layers": [
+          1,
+          32
+        ],
+        "board": [
+          [
+            70,
+            70
+          ],
+          [
+            460,
+            500
+          ]
+        ],
+        "boards": [
+          2,
+          80000
+        ],
+        "smallest_chip": "01005",
+        "pin_pitch": 0.35,
+        "bga_pitch": 0.3,
+        "paste_inspection": true,
+        "reflow_peak": 240,
+        "rails": true,
+        "fiducials": true
+      }
+    },
+    "rails": {
+      "width": 5.0
+    },
+    "fiducial": {
+      "copper": 1.0,
+      "opening": 2.0,
+      "to_edge": 3.35,
+      "count": [
+        3,
+        4
+      ]
+    },
+    "spacing": {
+      "packages": [
+        "0201",
+        "0402",
+        "0603",
+        "0805",
+        "1206",
+        "QFN",
+        "QFP",
+        "SOP",
+        "SOT",
+        "BGA"
+      ],
+      "pairs": [
+        [
+          "0201",
+          "0201",
+          0.15
+        ],
+        [
+          "0201",
+          "0402",
+          0.15
+        ],
+        [
+          "0201",
+          "0603",
+          0.18
+        ],
+        [
+          "0201",
+          "0805",
+          0.18
+        ],
+        [
+          "0201",
+          "1206",
+          0.25
+        ],
+        [
+          "0201",
+          "QFN",
+          1.0
+        ],
+        [
+          "0201",
+          "QFP",
+          0.5
+        ],
+        [
+          "0201",
+          "SOP",
+          0.4
+        ],
+        [
+          "0201",
+          "SOT",
+          0.2
+        ],
+        [
+          "0201",
+          "BGA",
+          1.0
+        ],
+        [
+          "0402",
+          "0402",
+          0.15
+        ],
+        [
+          "0402",
+          "0603",
+          0.18
+        ],
+        [
+          "0402",
+          "0805",
+          0.18
+        ],
+        [
+          "0402",
+          "1206",
+          0.25
+        ],
+        [
+          "0402",
+          "QFN",
+          1.0
+        ],
+        [
+          "0402",
+          "QFP",
+          0.5
+        ],
+        [
+          "0402",
+          "SOP",
+          0.4
+        ],
+        [
+          "0402",
+          "SOT",
+          0.2
+        ],
+        [
+          "0402",
+          "BGA",
+          1.0
+        ],
+        [
+          "0603",
+          "0603",
+          0.18
+        ],
+        [
+          "0603",
+          "0805",
+          0.18
+        ],
+        [
+          "0603",
+          "1206",
+          0.25
+        ],
+        [
+          "0603",
+          "QFN",
+          1.0
+        ],
+        [
+          "0603",
+          "QFP",
+          0.5
+        ],
+        [
+          "0603",
+          "SOP",
+          0.4
+        ],
+        [
+          "0603",
+          "SOT",
+          0.2
+        ],
+        [
+          "0603",
+          "BGA",
+          1.0
+        ],
+        [
+          "0805",
+          "0805",
+          0.18
+        ],
+        [
+          "0805",
+          "1206",
+          0.25
+        ],
+        [
+          "0805",
+          "QFN",
+          1.0
+        ],
+        [
+          "0805",
+          "QFP",
+          0.5
+        ],
+        [
+          "0805",
+          "SOP",
+          0.4
+        ],
+        [
+          "0805",
+          "SOT",
+          0.2
+        ],
+        [
+          "0805",
+          "BGA",
+          1.0
+        ],
+        [
+          "1206",
+          "1206",
+          0.35
+        ],
+        [
+          "1206",
+          "QFN",
+          1.0
+        ],
+        [
+          "1206",
+          "QFP",
+          0.5
+        ],
+        [
+          "1206",
+          "SOP",
+          0.4
+        ],
+        [
+          "1206",
+          "SOT",
+          0.2
+        ],
+        [
+          "1206",
+          "BGA",
+          1.0
+        ],
+        [
+          "QFN",
+          "QFN",
+          1.0
+        ],
+        [
+          "QFN",
+          "QFP",
+          1.0
+        ],
+        [
+          "QFN",
+          "SOP",
+          1.0
+        ],
+        [
+          "QFN",
+          "SOT",
+          1.0
+        ],
+        [
+          "QFN",
+          "BGA",
+          1.5
+        ],
+        [
+          "QFP",
+          "QFP",
+          1.25
+        ],
+        [
+          "QFP",
+          "SOP",
+          1.25
+        ],
+        [
+          "QFP",
+          "SOT",
+          1.0
+        ],
+        [
+          "QFP",
+          "BGA",
+          1.5
+        ],
+        [
+          "SOP",
+          "SOP",
+          0.5
+        ],
+        [
+          "SOP",
+          "SOT",
+          0.4
+        ],
+        [
+          "SOP",
+          "BGA",
+          1.0
+        ],
+        [
+          "SOT",
+          "SOT",
+          0.4
+        ],
+        [
+          "SOT",
+          "BGA",
+          1.0
+        ],
+        [
+          "BGA",
+          "BGA",
+          2.0
+        ]
+      ]
+    }
+  }
 }
