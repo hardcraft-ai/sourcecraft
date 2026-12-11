@@ -453,8 +453,11 @@ pub fn take(cat: &Catalog, p: &Json, facts_dir: &Path, again: bool) -> Result<Ta
 /// The library documents a part used on a day: the revision of the part then, and the revisions of
 /// its footprint and symbol it names (from the archive when they have changed since). Without a day,
 /// those of now.
-fn used_on(cat: &Catalog, p: &Json, as_of: Option<&str>) -> (Option<(String, String)>, Option<(String, String)>) {
-    let pick = |kind: &str, name: &str, rev: Option<u32>| -> Option<(String, String)> {
+/// A library item a part uses: its name and the document it is kept in.
+type Used = Option<(String, String)>;
+
+fn used_on(cat: &Catalog, p: &Json, as_of: Option<&str>) -> (Used, Used) {
+    let pick = |kind: &str, name: &str, rev: Option<u32>| -> Used {
         if name.is_empty() {
             return None;
         }
@@ -471,7 +474,7 @@ fn used_on(cat: &Catalog, p: &Json, as_of: Option<&str>) -> (Option<(String, Str
             (pick("fp", &text(&v, "footprint"), None), pick("sym", &text(&v, "symbol"), None))
         }
         Some(day) => {
-            let then = p.get("revs").map(|r| r.as_arr().to_vec()).unwrap_or_default().into_iter().filter(|r| text(r, "at").get(..10).is_some_and(|d| d <= day)).last();
+            let then = p.get("revs").map(|r| r.as_arr().to_vec()).unwrap_or_default().into_iter().rfind(|r| text(r, "at").get(..10).is_some_and(|d| d <= day));
             match then {
                 None => (None, None),
                 Some(r) => {
@@ -822,7 +825,7 @@ mod tests {
         // One triangle, red, its node moved 1 mm up.
         let json = r#"{"asset":{"version":"2.0"},"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0,"translation":[0,0.001,0]}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"material":0}]}],"materials":[{"pbrMetallicRoughness":{"baseColorFactor":[1,0,0,1]}}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36}],"buffers":[{"byteLength":36}]}"#;
         let mut j = json.as_bytes().to_vec();
-        while j.len() % 4 != 0 {
+        while !j.len().is_multiple_of(4) {
             j.push(b' ');
         }
         let mut bin = Vec::new();
