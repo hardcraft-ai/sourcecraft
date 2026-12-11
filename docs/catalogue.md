@@ -70,6 +70,14 @@ When no seller has a part a product uses, the watch measures it against its alte
 - only a functional one, and the product is still a proof of concept: the board can still change;
 - none of them has stock either: said so.
 
+A part going out of production (obsolete, not recommended for new designs, last-time buy) is measured the same
+way: when an alternate that fits the board is in stock it is named; when none is, the watch says **find one now**
+(`flag: find-alternate`), and the search for a stand-in starts at once, not when the stock is gone.
+
+The pages draw every part's stock as a small chart (all sellers together, dashed on at this week's rate), and the
+Watch page draws large the parts that run out within 60 days or before a coming order (`forecast` in the bundle:
+the days until every seller is out, and the seller that lasts longest).
+
 A product's parts list (`sourcecraft product show`, the product's page) shows every alternate under its line with
 its conditions, so that none is fitted silently.
 
