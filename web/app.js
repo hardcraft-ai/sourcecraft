@@ -36,7 +36,18 @@ function best(part, qty) {
   return ok[0] || null;
 }
 
-const money = (v, cur) => (v == null ? '' : `${v >= 1 ? v.toFixed(2) : v.toFixed(4)} ${cur || ''}`.trim());
+// Every price is told in the catalogue's own currency when it has one and a rate for the seller's
+// (at today's rate, older prices too: a guide); the seller's own figures stay in its price breaks' title.
+const home = () => data.currency || '';
+function toHome(v, cur) {
+  const r = data.rates?.[cur];
+  return home() && cur && cur !== home() && typeof r === 'number' ? { v: v * r, cur: home() } : { v, cur: cur || home() };
+}
+const money = (v, cur) => {
+  if (v == null) return '';
+  const h = toHome(v, cur);
+  return `${h.v >= 1 ? h.v.toFixed(2) : h.v.toFixed(4)} ${h.cur || ''}`.trim();
+};
 const lifeWord = (l) => String(l || '').toLowerCase();
 const BAD_LIFE = ['obsolete', 'discontinued', 'last time buy', 'last-time-buy', 'not recommended for new designs', 'nrnd'];
 
@@ -284,7 +295,7 @@ function viewNeeds() {
       { key: 'qty', label: 'Qty', get: (n) => n.qty || 0, cls: 'num' },
       { key: 'part', label: 'Part', get: (n) => parts.get(n.part)?.mpn || n.description, html: (n) => (n.part ? `<a href="#part/${esc(n.part)}" class="mono">${esc(parts.get(n.part)?.mpn || n.part)}</a>` : esc(n.description)) },
       { key: 'shelf', label: 'Shelf', get: (n) => parts.get(n.part)?.on_shelf || 0, cls: 'num' },
-      { key: 'best', label: 'Best offer', get: (n) => { const p = parts.get(n.part); return (p && best(p, n.qty || 1)?.p) ?? Infinity; }, html: (n) => { const p = parts.get(n.part); const b = p && best(p, n.qty || 1); return b ? `${esc(money(b.p, b.s.currency))} <span class="muted">${esc(b.s.seller)}</span>` : ''; }, cls: 'num' },
+      { key: 'best', label: 'Best offer', get: (n) => { const p = parts.get(n.part); const b = p && best(p, n.qty || 1); return b ? inHome(b.p, b.s.currency) : Infinity; }, html: (n) => { const p = parts.get(n.part); const b = p && best(p, n.qty || 1); return b ? `${esc(money(b.p, b.s.currency))} <span class="muted">${esc(b.s.seller)}</span>` : ''; }, cls: 'num' },
       { key: 'order', label: 'Order', get: (n) => n.order || '', html: (n) => { const o = orders.get(n.order); return o ? `<span class="tag ${/received|saatu/i.test(o.state) ? 'ok' : 'info'}">${esc(o.state)}</span> <span class="mono muted">${esc(o.number || '')}</span>` : ''; } },
       { key: 'note', label: 'Note', get: (n) => n.note, html: (n) => `<div class="clip" title="${esc(n.note)}">${esc(n.note)}</div>`, cls: 'hide-s' },
     ],
@@ -340,7 +351,7 @@ function viewPart(id) {
       <td class="num">${esc(s.stock ?? '')}</td><td class="num">${esc(s.moq ?? '')}</td>
       <td class="num">${s.lead_days ? esc(s.lead_days) : ''}</td>
       <td class="num">${esc(money(unitPrice(s, qty), s.currency))}</td>
-      <td class="hide-s">${arr(s.breaks).map((b) => `${esc(b[0])}: ${esc(b[1])}`).join(' · ')}</td>
+      <td class="hide-s" title="${esc(`${s.seller}'s own: ${arr(s.breaks).map((b) => `${b[0]}: ${b[1]}`).join(' · ')} ${s.currency || ''}`)}">${arr(s.breaks).map((b) => `${esc(b[0])}: ${esc(money(b[1], s.currency).replace(/ \S+$/, ''))}`).join(' · ')}${arr(s.breaks).length ? ` <span class="muted">${esc(toHome(1, s.currency).cur)}</span>` : ''}</td>
       <td class="muted hide-s">${esc(String(s.seen || '').slice(0, 10))}</td></tr>`).join('');
   return `<div class="card">
     <h2><span class="mono">${esc(p.mpn)}</span> ${p.preferred ? (arr(p.gaps).length ? `<span class="muted" title="preferred, but: ${esc(arr(p.gaps).join('; '))}">☆</span>` : '<span class="star" title="preferred">★</span>') : ''}</h2>
@@ -475,7 +486,7 @@ function lineChart({ points, color, zero, perDay, unit, need, until }) {
   const needLine = need ? `<line class="need" x1="${L}" x2="${W - R}" y1="${y(need).toFixed(1)}" y2="${y(need).toFixed(1)}"/><text class="tick need" x="${L + 3}" y="${(y(need) - 3).toFixed(1)}">need ${esc(compact(need))}</text>` : '';
   const dayMark = until && until <= tEnd && until >= t0 ? `<line class="need" x1="${x(until).toFixed(1)}" x2="${x(until).toFixed(1)}" y1="${T}" y2="${H - B}"/><text class="tick need" x="${(x(until) - 3).toFixed(1)}" y="${(H - B - 4).toFixed(1)}" text-anchor="end">order</text>` : '';
   const n = charts.push({ points, x, y, W, H, T, B }) - 1;
-  const dates = `<text class="tick" x="${L}" y="${H - 6}">${esc(dayText(t0))}</text>${tl - t0 >= DAY ? `<text class="tick" x="${x(tl).toFixed(1)}" y="${H - 6}" text-anchor="${ahead ? 'middle' : 'end'}">${esc(dayText(tl))}</text>` : ''}`;
+  const dates = `<text class="tick" x="${L}" y="${H - 6}">${esc(dayText(t0))}</text>${tl - t0 >= DAY && x(tl) - L >= (ahead ? 100 : 70) ? `<text class="tick" x="${x(tl).toFixed(1)}" y="${H - 6}" text-anchor="${ahead ? 'middle' : 'end'}">${esc(dayText(tl))}</text>` : ''}`;
   return `<svg class="chart" data-n="${n}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(unit)}: ${esc(compact(points[0].v))} on ${esc(dayText(t0))}, ${esc(compact(vals[vals.length - 1]))} on ${esc(dayText(tl))}">
     ${grid}${dates}${needLine}${dayMark}${trend}<path class="line" d="${path}" stroke="${color}"/>${dots}<line class="cross" y1="${T}" y2="${H - B}" hidden/></svg>`;
 }
@@ -586,10 +597,10 @@ function overTime(p, qty) {
     const code = mine[mine.length - 1].code;
     const lines = mine.filter((h) => h.code === code).map((h) => ({ h, t: Date.parse(h.at) })).filter((l) => !Number.isNaN(l.t));
     const t = arr(p.trends).find((x) => x.seller === id && x.code === code);
-    const cur = lines[lines.length - 1].h.currency || '';
+    const cur = toHome(1, lines[lines.length - 1].h.currency || '').cur;
     const color = seriesColor(id);
     const stock = lines.map(({ h, t: at }) => ({ t: at, v: h.stock || 0, say: `${(h.stock || 0).toLocaleString('en-US')} in stock` }));
-    const price = lines.map(({ h, t: at }) => ({ t: at, v: unitPrice(h, qty), say: `${money(unitPrice(h, qty), h.currency)} each for ${qty}` })).filter((x) => x.v != null);
+    const price = lines.map(({ h, t: at }) => ({ t: at, v: unitPrice(h, qty), cur: h.currency, say: `${money(unitPrice(h, qty), h.currency)} each for ${qty}` })).filter((x) => x.v != null).map((x) => ({ ...x, v: toHome(x.v, x.cur).v }));
     const priceSlope = t && t.price ? ((t.price_per_day || 0) / t.price) * (price.length ? price[price.length - 1].v : 0) : 0;
     // This week's burn, when the stock is going: it says more of the coming days than a month's slope.
     const burn = arr(p.burns).find((b) => b.seller === id);
@@ -840,7 +851,7 @@ function quotesOf(p) {
   const rows = arr(p.quotes).map((q) => {
     const f = q.figures || {};
     const fab = q.fab || q.maker;
-    return `<tr><td>${esc(q.on)}</td><td>${esc(q.rev || '')}</td><td>${esc(fabOf(fab)?.name || fab)}</td><td class="num">${esc(q.boards)}</td><td class="num">${esc(Number(q.total).toFixed(2))} ${esc(q.currency)}</td><td class="num">${esc(Number(q.a_board).toFixed(2))}</td>
+    return `<tr><td>${esc(q.on)}</td><td>${esc(q.rev || '')}</td><td>${esc(fabOf(fab)?.name || fab)}</td><td class="num">${esc(q.boards)}</td><td class="num">${esc(money(Number(q.total), q.currency))}</td><td class="num">${esc(money(Number(q.a_board), q.currency))}</td>
       <td class="muted">${esc(f.width)} × ${esc(f.height)} mm, ${esc(f.layers)} L${f.thickness ? `, ${esc(f.thickness)} mm` : ''}</td>
       <td class="muted">${Object.entries(q.lines || {}).map(([k, v]) => `${esc(k)} ${esc(v)}`).join(', ')}${q.options ? `<br>${Object.entries(q.options).map(([k, v]) => `${esc(k)} ${esc(v)}`).join(', ')}` : ''}</td></tr>`;
   }).join('');
