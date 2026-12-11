@@ -127,7 +127,7 @@ pub fn estimate(p: &Json, fact: Option<&Json>) -> Life {
                 }
             }
         }
-        if num(s, "lead_days") > 270.0 {
+        if num(s, "lead_days") > crate::settings::watch("long_lead_days") {
             raise(&mut risk, "medium");
             why.push(format!("{seller}: the maker takes {} days to deliver", num(s, "lead_days")));
         }
@@ -199,7 +199,7 @@ pub fn compliance(p: &Json) -> Vec<Finding> {
                     let left = crate::time::days_until(&e.until);
                     let level = match left {
                         Some(n) if n < 0 => "bad",
-                        Some(n) if n <= 365 => "warn",
+                        Some(n) if n as f64 <= crate::settings::watch("exemption_warn_days") => "warn",
                         _ => "info",
                     };
                     let when = match left {

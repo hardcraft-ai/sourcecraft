@@ -55,6 +55,8 @@ or the tables of a database, see below)
                                                followed like any other
   sourcecraft alternate PART MPN --remove
   sourcecraft substitutes PART [--json]     what the sellers suggest in its place (a hint: check it)
+  sourcecraft settings [--json]             every setting: what it is now, where it is kept, how it is changed
+  sourcecraft settings set KEY VALUE        the catalogue's: currency, rates (USD=0.92,.. or ecb), a watch limit (or default)
   sourcecraft currency [CODE] [--rates USD=0.95,..]  the catalogue's own currency: prices summed and compared in it,
                                                at the ECB's rates (taken again daily) or your own
   sourcecraft declare PART [--introduced YEAR] [--rohs-exemption ID,..] [--pfas free|contains|unknown] [--declaration URL]
@@ -384,9 +386,21 @@ fn web_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
         return Ok(true);
     }
     let port = a.num("port")?.unwrap_or(8780.0) as u16;
-    sourcecraft::web::serve(port, || Ok(sourcecraft::web::bundle(&cat, &facts_dir, demo)), |s| println!("serving    {} at {s}", cat.org))?;
+    let org = cat.org.clone();
+    sourcecraft::web::serve(
+        port,
+        || {
+            let mut b = sourcecraft::web::bundle(&Catalog::open(Some(&org))?, &facts_dir, demo);
+            b.set("editable", (!demo).into());
+            Ok(b)
+        },
+        |k, v| if demo { Err("the demo is not changed".into()) } else { sourcecraft::settings::set(&Catalog::open(Some(&org))?, k, v) },
+        |s| println!("serving    {} at {s}", cat.org),
+    )?;
     Ok(true)
 }
+
+const SETTINGS_USE: &str = "sourcecraft settings set KEY VALUE (sourcecraft settings lists them)";
 
 fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
     use sourcecraft::products;
@@ -1341,6 +1355,34 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
             for w in &words {
                 let p = catalog::remove_part(&cat, w, a.get("note"))?;
                 println!("removed    {} {}  {}", text(&p, "id"), text(&p, "mpn"), text(&p, "maker"));
+            }
+            Ok(true)
+        }
+        "settings" => {
+            let cat = Catalog::open(a.get("org"))?;
+            if words.first().map(|w| w.as_str()) == Some("set") {
+                let (k, v) = (words.get(1).ok_or(SETTINGS_USE)?, words.get(2).ok_or(SETTINGS_USE)?);
+                println!("set        {}", sourcecraft::settings::set(&cat, k, v)?);
+                return Ok(true);
+            }
+            let all = sourcecraft::settings::list(&cat);
+            if a.has("json") {
+                println!("{}", Json::Arr(all).pretty());
+                return Ok(true);
+            }
+            let mut group = String::new();
+            for i in &all {
+                if text(i, "group") != group {
+                    group = text(i, "group");
+                    println!("{group}");
+                }
+                println!("  {:<22} {}  [{}]", text(i, "key"), text(i, "value"), text(i, "from"));
+                if !text(i, "what").is_empty() {
+                    println!("  {:<22} {}", "", text(i, "what"));
+                }
+                if !text(i, "change").is_empty() {
+                    println!("  {:<22} change: {}", "", text(i, "change"));
+                }
             }
             Ok(true)
         }

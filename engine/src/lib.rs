@@ -17,6 +17,7 @@ pub mod money;
 pub mod preferred;
 pub mod products;
 pub mod sellers;
+pub mod settings;
 pub mod store;
 pub mod time;
 pub mod transfer;
