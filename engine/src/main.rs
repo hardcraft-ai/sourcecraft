@@ -394,7 +394,7 @@ fn web_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
     // Run as a service: when this sourcecraft is replaced by a new one, end, for the service manager
     // (launchd, systemd) to start the new one.
     if cmd == "serve" && a.has("follow-updates") {
-        if let Some(exe) = std::env::current_exe().ok() {
+        if let Ok(exe) = std::env::current_exe() {
             let stamp = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
             let was = stamp(&exe);
             std::thread::spawn(move || loop {
