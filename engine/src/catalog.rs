@@ -1117,6 +1117,9 @@ pub struct Change {
 /// other's code.
 pub fn refresh(cat: &Catalog, only: &[String], all_sellers: bool, mut say: impl FnMut(&str)) -> Result<Vec<Change>, String> {
     let mut changes = Vec::new();
+    if let Some(day) = crate::money::keep_fresh(cat) {
+        say(&format!("rates      the ECB's of {day}"));
+    }
     let active = if only.is_empty() { crate::products::active_parts(cat) } else { None };
     let spared = |seller: &str, id: &str| has_quota(seller) && active.as_ref().is_some_and(|a| !a.contains(id));
     let mut not_asked: Vec<(String, usize)> = Vec::new();

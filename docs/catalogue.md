@@ -103,6 +103,11 @@ counted apart. A refresh and a new bill of materials add a point to the list `co
 than a thousandth or the bill changed: `at`, `v`, `currency`, `lines`, `missing`, `bill` (a fingerprint of
 part×qty) and `why` (first, prices, offers, bill); the last 1000 are kept. The product's page draws them.
 
+The catalogue's own currency is set with `sourcecraft currency EUR`: the settings keep `currency`, `rates` (one
+unit of each other currency in it), `rates_from` and `rates_on`. Without `--rates USD=0.95,..` the rates are the
+European Central Bank's daily reference rates, which a refresh takes again once a day. A new home currency starts
+the products' cost lines again.
+
 ## Sellers, fabs and makers
 
 Three kinds of company, kept apart (Ari 9.12.2026). A **seller** sells parts: DigiKey, Mouser, JLCPCB's parts shop; it is

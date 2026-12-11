@@ -55,6 +55,8 @@ or the tables of a database, see below)
                                                followed like any other
   sourcecraft alternate PART MPN --remove
   sourcecraft substitutes PART [--json]     what the sellers suggest in its place (a hint: check it)
+  sourcecraft currency [CODE] [--rates USD=0.95,..]  the catalogue's own currency: prices summed and compared in it,
+                                               at the ECB's rates (taken again daily) or your own
   sourcecraft declare PART [--introduced YEAR] [--rohs-exemption ID,..] [--pfas free|contains|unknown] [--declaration URL]
                                              what the maker's papers say: its age, RoHS exemptions, PFAS
   sourcecraft seller digikey sign-in [ADDRESS]  once: DigiKey's notices of change (PCN) with each refresh
@@ -1339,6 +1341,27 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
             for w in &words {
                 let p = catalog::remove_part(&cat, w, a.get("note"))?;
                 println!("removed    {} {}  {}", text(&p, "id"), text(&p, "mpn"), text(&p, "maker"));
+            }
+            Ok(true)
+        }
+        "currency" => {
+            let cat = Catalog::open(a.get("org"))?;
+            let k = match words.first() {
+                Some(home) => {
+                    let mut own = Vec::new();
+                    for r in a.get("rates").unwrap_or("").split(',').map(str::trim).filter(|r| !r.is_empty()) {
+                        let (c, v) = r.split_once('=').ok_or("--rates USD=0.95,GBP=1.17")?;
+                        own.push((c.trim().to_string(), v.trim().parse::<f64>().map_err(|_| format!("{r}: not a rate"))?));
+                    }
+                    sourcecraft::money::set_currency(&cat, home, &own)?
+                }
+                None => cat.doc("catalogue").unwrap_or_else(|| Json::obj(vec![])),
+            };
+            if text(&k, "currency").is_empty() {
+                println!("currency   none set: prices are compared and summed as they are (sourcecraft currency EUR)");
+            } else {
+                let rates: Vec<String> = ["USD", "EUR", "GBP", "SEK", "CNY", "JPY"].iter().filter_map(|c| k.get("rates").and_then(|r| r.get(c)).and_then(|v| v.as_f64()).map(|v| format!("{c} {v}"))).collect();
+                println!("currency   {}  rates {} of {}: {}", text(&k, "currency"), text(&k, "rates_from"), text(&k, "rates_on"), rates.join(", "));
             }
             Ok(true)
         }

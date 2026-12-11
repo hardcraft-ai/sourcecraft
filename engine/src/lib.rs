@@ -13,6 +13,7 @@ pub mod facts;
 pub mod json;
 pub mod life;
 pub mod lookup;
+pub mod money;
 pub mod preferred;
 pub mod products;
 pub mod sellers;
