@@ -3,20 +3,24 @@
 //! of a database (`db`). The rest of the engine reads and writes by the file's path either way:
 //! with a database, a path under the home names a row.
 //!
-//! | path under the home            | table                                   |
-//! |--------------------------------|-----------------------------------------|
-//! | `<org>/parts/<id>.json`        | `part` (org, id)                        |
-//! | `<org>/prices/<id>.jsonl`      | `price` (org, part), a row a line       |
-//! | `<org>/<name>.json`            | `doc` (org, name): stock, needs, ...    |
-//! | `facts/<Maker>/<NUMBER>.json`  | `fact` (maker, mpn)                     |
-//! | `digests/<Maker>/<NUMBER>.md`  | `digest` (maker, mpn)                   |
+//! The database keeps real tables (migrations `0002`); the engine reads and writes a thing whole,
+//! as one JSON value, through the database's own functions (`0003`), which make the value from the
+//! rows and take it apart into them:
+//!
+//! | path under the home            | the value                                         |
+//! |--------------------------------|---------------------------------------------------|
+//! | `<org>/parts/<id>.json`        | `part_json` / `part_put` / `part_drop`            |
+//! | `<org>/prices/<id>.jsonl`      | `price_json` a line, `price_add`                  |
+//! | `<org>/<name>.json`            | `doc_json` / `doc_put`: stock, needs, products... |
+//! | `facts/<Maker>/<NUMBER>.json`  | `fact_json` / `fact_put`                          |
+//! | `digests/<Maker>/<NUMBER>.md`  | the `digest` row's text                           |
 //!
 //! `settings.json` and everything outside the home (a folder of facts named on the command line,
 //! a file to import) are files always.
 //!
-//! A row carries a version. What was read is remembered with its version, and a write goes
-//! through only when the row is still at that version (or is still not there, when it was not):
-//! two sessions cannot write over each other unseen. Files are written as they always were.
+//! What was read is remembered with its tag (an md5 of the value), and a write names it: the
+//! database refuses the write when the rows have changed since (another session, an editor), or
+//! when a thing read as not there has come meanwhile. Files are written as they always were.
 
 use crate::db::{self, lit, Db};
 use crate::json::Json;
@@ -126,15 +130,21 @@ fn wrote() {
 static FAULT: Mutex<Option<String>> = Mutex::new(None);
 static DIRTY: Mutex<bool> = Mutex::new(false);
 
-fn versions() -> &'static Mutex<HashMap<PathBuf, i64>> {
-    static V: std::sync::OnceLock<Mutex<HashMap<PathBuf, i64>>> = std::sync::OnceLock::new();
+/// The tag of each value read, by path: none when it was read as not there.
+fn versions() -> &'static Mutex<HashMap<PathBuf, Option<String>>> {
+    static V: std::sync::OnceLock<Mutex<HashMap<PathBuf, Option<String>>>> = std::sync::OnceLock::new();
     V.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn seen(path: &Path, version: i64) {
+fn seen(path: &Path, tag: Option<String>) {
     if let Ok(mut v) = versions().lock() {
-        v.insert(path.to_path_buf(), version);
+        v.insert(path.to_path_buf(), tag);
     }
+}
+
+/// The tag a write names: the one read, as an SQL value (`null` when read as not there, or never read).
+fn known(path: &Path) -> String {
+    versions().lock().ok().and_then(|v| v.get(path).cloned().flatten()).map(|t| lit(&t)).unwrap_or_else(|| "null".into())
 }
 
 /// A read that failed because the database did (not because there was nothing to read) is
@@ -155,34 +165,34 @@ fn failed<T: Default>(r: Result<T, String>) -> T {
     }
 }
 
-/// The table and the two columns that name a row.
-fn row(p: &Place) -> Option<(&'static str, &'static str, &'static str, &str, &str)> {
-    match p {
-        Place::Part(o, i) => Some(("part", "org", "id", o, i)),
-        Place::Doc(o, n) => Some(("doc", "org", "name", o, n)),
-        Place::Leaf(t, m, n) => Some((t, "maker", "mpn", m, n)),
-        _ => None,
-    }
+/// The SQL that gives a value with its tag (`{'v': tag, 'b': value}`), for a path that names one thing.
+fn value_sql(p: &Place) -> Option<String> {
+    Some(match p {
+        Place::Part(o, i) => format!("select json_build_object('v', tag(j), 'b', j) from (select part_json({}, {}) j) x", lit(o), lit(i)),
+        Place::Doc(o, n) => format!("select json_build_object('v', tag(j), 'b', j) from (select doc_json({}, {}) j) x", lit(o), lit(n)),
+        Place::Leaf("fact", m, n) => format!("select json_build_object('v', tag(j), 'b', j) from (select fact_json({}, {}) j) x", lit(m), lit(n)),
+        Place::Leaf(_, m, n) => format!("select json_build_object('v', md5(body), 'b', to_json(body)) from digest where maker = {} and mpn = {}", lit(m), lit(n)),
+        _ => return None,
+    })
 }
 
-/// The body of a row as the file would hold it: JSON laid out for reading, Markdown as it is.
-fn as_file(table: &str, body: &Json) -> String {
-    match (table, body) {
-        ("digest", Json::Str(s)) => s.clone(),
+/// A value as the file would hold it: JSON laid out for reading, a digest's Markdown as it is.
+fn as_file(p: &Place, body: &Json) -> String {
+    match (p, body) {
+        (Place::Leaf("digest", _, _), Json::Str(s)) => s.clone(),
         // As the engine writes each to a file: a fact ends with its last line, the rest with an
         // empty one after it.
-        ("fact", _) => body.pretty(),
+        (Place::Leaf("fact", _, _), _) => body.pretty(),
         _ => body.pretty() + "\n",
     }
 }
 
-/// The body of a file as the row holds it.
-fn as_row(table: &str, text: &str, path: &Path) -> Result<String, String> {
-    if table == "digest" {
-        return Ok(lit(text));
-    }
-    let j = Json::parse(text).map_err(|e| format!("{}: not JSON ({e})", path.display()))?;
-    Ok(db::jlit(&j))
+/// What a value read says: its tag, and its text as the file would hold it (none when not there).
+fn take_value(p: &Place, got: Option<Json>) -> (Option<String>, Option<String>) {
+    let got = got.filter(|g| !matches!(g.get("b"), None | Some(Json::Null)));
+    let tag = got.as_ref().and_then(|g| g.get("v")).and_then(|v| v.as_str()).map(String::from);
+    let text = got.and_then(|g| g.get("b").map(|b| as_file(p, b)));
+    (tag, text)
 }
 
 /// A file's text, or nothing when it is not there.
@@ -197,13 +207,12 @@ pub fn read(path: &Path) -> Option<String> {
         return t;
     }
     if let Place::Prices(o, i) = &p {
-        let lines = failed(d.text(&format!("select body from price where org = {} and part = {} order by n", lit(o), lit(i))));
+        let lines = failed(d.text(&format!("select coalesce(string_agg(price_json(s)::text, E'\\n' order by n), '') from price_seen s where org = {} and part = {}", lit(o), lit(i))));
         return if lines.trim().is_empty() { None } else { Some(lines) };
     }
-    let (t, a, b, x, y) = row(&p)?;
-    let got = failed(d.ask(&format!("select json_build_object('v', version, 'b', body) from {t} where {a} = {} and {b} = {}", lit(x), lit(y))));
-    seen(path, got.as_ref().and_then(|g| g.get("v")).and_then(|v| v.as_f64()).unwrap_or(0.0) as i64);
-    let text = got.and_then(|g| g.get("b").map(|body| as_file(t, body)));
+    let sql = value_sql(&p)?;
+    let (tag, text) = take_value(&p, failed(d.ask(&sql)));
+    seen(path, tag);
     keep(path, "", Kept::One(text.clone()));
     text
 }
@@ -213,24 +222,33 @@ pub fn write(path: &Path, text: &str) -> Result<(), String> {
     let Some((d, p)) = place(path) else {
         return std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()));
     };
-    let (t, a, b, x, y) = row(&p).ok_or_else(|| format!("{}: not a file the database keeps", path.display()))?;
-    let body = as_row(t, text, path)?;
-    if a == "org" {
-        d.run(&format!("insert into org (org) values ({}) on conflict do nothing", lit(x)))?;
-    }
-    let known = versions().lock().ok().and_then(|v| v.get(path).copied()).unwrap_or(0);
-    let sql = if known > 0 {
-        format!("with w as (update {t} set body = {body}, version = version + 1, changed = now() where {a} = {} and {b} = {} and version = {known} returning version) select version from w", lit(x), lit(y))
-    } else {
-        format!("with w as (insert into {t} ({a}, {b}, body) values ({}, {}, {body}) on conflict do nothing returning version) select version from w", lit(x), lit(y))
+    let was = known(path);
+    let sql = match &p {
+        Place::Leaf("digest", m, n) => format!(
+            "with w as (insert into digest (maker, mpn, body) values ({m}, {n}, {b}) on conflict (maker, mpn) do update set body = excluded.body
+               where md5(digest.body) is not distinct from {was} returning md5(body)) select coalesce((select to_json(md5) from w), 'null')",
+            m = lit(m),
+            n = lit(n),
+            b = lit(text)
+        ),
+        _ => {
+            let j = Json::parse(text).map_err(|e| format!("{}: not JSON ({e})", path.display()))?;
+            match &p {
+                Place::Part(o, i) => format!("select to_json(part_put({}, {}, {}, {was}))", lit(o), lit(i), db::jlit(&j)),
+                Place::Doc(o, n) => format!("select to_json(doc_put({}, {}, {}, {was}))", lit(o), lit(n), db::jlit(&j)),
+                Place::Leaf(_, m, n) => format!("select to_json(fact_put({}, {}, {}, {was}))", lit(m), lit(n), db::jlit(&j)),
+                _ => return Err(format!("{}: not a file the database keeps", path.display())),
+            }
+        }
     };
-    match d.ask(&sql)?.and_then(|v| v.as_f64()) {
-        Some(v) => {
-            seen(path, v as i64);
-            wrote();
+    let got = d.ask(&sql);
+    wrote();
+    match got?.and_then(|v| v.as_str().map(String::from)) {
+        Some(tag) => {
+            seen(path, Some(tag));
             Ok(())
         }
-        None => Err(format!("{t} {x} {y} was changed by another session meanwhile: nothing written, run the command again")),
+        None => Err(format!("{} was changed by another session meanwhile: nothing written, run the command again", path.display())),
     }
 }
 
@@ -243,14 +261,16 @@ pub fn remove(path: &Path) -> Result<(), String> {
             _ => Ok(()),
         };
     };
-    let (t, a, b, x, y) = row(&p).ok_or_else(|| format!("{}: not a file the database keeps", path.display()))?;
-    let known = versions().lock().ok().and_then(|v| v.get(path).copied()).unwrap_or(0);
-    let when = if known > 0 { format!(" and version = {known}") } else { String::new() };
-    let left = d.text(&format!("with w as (delete from {t} where {a} = {} and {b} = {}{when} returning 1) select count(*) from w", lit(x), lit(y)))?;
+    let was = known(path);
+    let sql = match &p {
+        Place::Part(o, i) => format!("select part_drop({}, {}, {was})", lit(o), lit(i)),
+        Place::Doc(o, n) => format!("select doc_drop({}, {}, {was})", lit(o), lit(n)),
+        Place::Leaf("fact", m, n) => format!("delete from fact where maker = {} and mpn = {} and ({was} is null or tag(fact_json(maker, mpn)) = {was})", lit(m), lit(n)),
+        Place::Leaf(_, m, n) => format!("delete from digest where maker = {} and mpn = {} and ({was} is null or md5(body) = {was})", lit(m), lit(n)),
+        _ => return Err(format!("{}: not a file the database keeps", path.display())),
+    };
+    d.run(&sql)?;
     wrote();
-    if known > 0 && left.trim() == "0" {
-        return Err(format!("{t} {x} {y} was changed by another session meanwhile: nothing taken away, run the command again"));
-    }
     Ok(())
 }
 
@@ -259,7 +279,7 @@ pub fn append(path: &Path, line: &str) -> Result<(), String> {
     match place(path) {
         Some((d, Place::Prices(o, i))) => {
             let j = Json::parse(line).map_err(|e| format!("{}: not JSON ({e})", path.display()))?;
-            d.run(&format!("insert into price (org, part, body) values ({}, {}, {})", lit(&o), lit(&i), db::jlit(&j)))?;
+            d.run(&format!("select price_add({}, {}, {})", lit(&o), lit(&i), db::jlit(&j)))?;
             wrote();
             Ok(())
         }
@@ -315,15 +335,18 @@ pub fn make_dir(dir: &Path) -> Result<(), String> {
 
 /// The files of one kind in a folder with what each holds, by name.
 pub fn read_all(dir: &Path, ext: &str) -> Vec<(PathBuf, String)> {
-    let rows = |d: &Db, t: &str, key: &str, cond: String| -> Vec<(PathBuf, String)> {
-        let got = failed(d.ask(&format!("select coalesce(json_agg(json_build_object('k', {key}, 'v', version, 'b', body) order by {key}), '[]') from {t} where {cond}")));
+    // Many values at once, each with its tag: `sql` gives an array of {'k': name, 'v': tag, 'b': value}.
+    let rows = |d: &Db, of: &dyn Fn(String) -> Place, sql: String| -> Vec<(PathBuf, String)> {
+        let got = failed(d.ask(&sql));
         got.map(|j| {
             j.as_arr()
                 .iter()
                 .filter_map(|r| {
-                    let f = dir.join(format!("{}.{ext}", r.get("k")?.as_str()?));
-                    seen(&f, r.get("v").and_then(|v| v.as_f64()).unwrap_or(0.0) as i64);
-                    Some((f, as_file(t, r.get("b")?)))
+                    let k = r.get("k")?.as_str()?.to_string();
+                    let f = dir.join(format!("{k}.{ext}"));
+                    let (tag, text) = take_value(&of(k), Some(r.clone()));
+                    seen(&f, tag);
+                    Some((f, text?))
                 })
                 .collect()
         })
@@ -340,11 +363,21 @@ pub fn read_all(dir: &Path, ext: &str) -> Vec<(PathBuf, String)> {
         v
     };
     match place(dir) {
-        Some((d, Place::Parts(o))) if ext == "json" => through(rows(d, "part", "id", format!("org = {}", lit(&o)))),
-        Some((d, Place::Maker(t, m))) if (t == "fact" && ext == "json") || (t == "digest" && ext == "md") => through(rows(d, t, "mpn", format!("maker = {}", lit(&m)))),
+        Some((d, Place::Parts(o))) if ext == "json" => {
+            let of = |k: String| Place::Part(o.clone(), k);
+            through(rows(d, &of, format!("select coalesce(json_agg(json_build_object('k', id, 'v', tag(j), 'b', j) order by id), '[]') from (select id, part_json(org, id) j from part where org = {}) x", lit(&o))))
+        }
+        Some((d, Place::Maker("fact", m))) if ext == "json" => {
+            let of = |k: String| Place::Leaf("fact", m.clone(), k);
+            through(rows(d, &of, format!("select coalesce(json_agg(json_build_object('k', mpn, 'v', tag(j), 'b', j) order by mpn), '[]') from (select mpn, fact_json(maker, mpn) j from fact where maker = {}) x", lit(&m))))
+        }
+        Some((d, Place::Maker("digest", m))) if ext == "md" => {
+            let of = |k: String| Place::Leaf("digest", m.clone(), k);
+            through(rows(d, &of, format!("select coalesce(json_agg(json_build_object('k', mpn, 'v', md5(body), 'b', to_json(body)) order by mpn), '[]') from digest where maker = {}", lit(&m))))
+        }
         // Every part's price history in one question: a file of lines for each part that has any.
         Some((d, Place::PriceDir(o))) if ext == "jsonl" => {
-            let got = failed(d.ask(&format!("select coalesce(json_agg(json_build_object('k', part, 'b', lines) order by part), '[]') from (select part, json_agg(body order by n) as lines from price where org = {} group by part) t", lit(&o))));
+            let got = failed(d.ask(&format!("select coalesce(json_agg(json_build_object('k', part, 'b', lines) order by part), '[]') from (select part, json_agg(price_json(s) order by n) as lines from price_seen s where org = {} group by part) t", lit(&o))));
             got.map(|j| j.as_arr().iter().filter_map(|r| Some((dir.join(format!("{}.{ext}", r.get("k")?.as_str()?)), r.get("b")?.as_arr().iter().map(|l| l.write()).collect::<Vec<_>>().join("\n")))).collect()).unwrap_or_default()
         }
         Some(_) => Vec::new(),
@@ -367,6 +400,16 @@ pub fn files(dir: &Path, ext: &str) -> Vec<PathBuf> {
             files.sort();
             files
         }
+    }
+}
+
+/// The whole documents of a catalogue, by name: with a database those it has, in files the
+/// `.json` files beside its folders.
+pub fn doc_names(org_dir: &Path) -> Vec<String> {
+    match place(org_dir) {
+        Some((d, Place::Org(o))) => names(d, &format!("select coalesce(json_agg(n), '[]') from doc_names({}) n", lit(&o))),
+        Some(_) => Vec::new(),
+        None => files(org_dir, "json").iter().filter_map(|f| f.file_stem().map(|s| s.to_string_lossy().to_string())).collect(),
     }
 }
 

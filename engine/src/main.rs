@@ -166,7 +166,10 @@ A database as the store (PostgreSQL, asked with its psql command), for every mac
   (postgresql://user@host/database?sslmode=verify-full); the password comes from PGPASSWORD, ~/.pgpass
   or on a Mac the Keychain entry sourcecraft-pg. Every command then works on the database's tables.
   sourcecraft db                               where the store is and what it holds
-  sourcecraft db init                          make the tables (schema sourcecraft); safe to run again
+  sourcecraft db init                          make the tables (schema sourcecraft), or take them up to this engine's
+                                               last migration; safe to run again
+  sourcecraft db migrate                       the same, said for an upgrade: the migrations not run yet, each whole
+                                               or not at all (a copy first: pg_dump)
   sourcecraft db import [--from HOME] [--replace]
                                                take the catalogues, facts and digests kept in files into the
                                                database; what it has already stays unless --replace
@@ -1256,7 +1259,7 @@ fn db_cmd(argv: &[String]) -> Result<bool, String> {
                 println!("{}", s.pretty());
                 return Ok(true);
             }
-            println!("tables     version {}", text(&s, "version"));
+            println!("tables     migration {}", s.get("version").map(|v| v.write()).unwrap_or_default());
             for o in s.get("orgs").map(|o| o.as_arr()).unwrap_or(&[]) {
                 println!("  {:<14} {:>5} parts  {:>7} lines of price history  {} documents", text(o, "org"), num(o, "parts"), num(o, "prices"), num(o, "docs"));
             }
@@ -1267,9 +1270,12 @@ fn db_cmd(argv: &[String]) -> Result<bool, String> {
             }
             Ok(true)
         }
-        "init" => {
-            d.init()?;
-            println!("database   tables of version {} in {}", d.hello()?, d.place());
+        "init" | "migrate" => {
+            let ran = d.init()?;
+            for m in &ran {
+                println!("migration  {m}");
+            }
+            println!("database   at migration {} in {}{}", d.hello()?, d.place(), if ran.is_empty() { " (nothing to do)" } else { "" });
             Ok(true)
         }
         "import" => {

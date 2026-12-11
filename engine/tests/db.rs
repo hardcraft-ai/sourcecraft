@@ -77,7 +77,7 @@ fn a_home_of_files_goes_into_the_database_is_used_there_and_comes_back() {
     // The history is of yesterday and today: the pages show the last months only.
     let day = |ago: u64| sourcecraft::time::iso(std::time::SystemTime::now() - std::time::Duration::from_secs(ago * 86400))[..10].to_string();
     write(&files.join("acme/prices/P0001.jsonl"), &"{\"at\":\"DAY1T06:00:00Z\",\"seller\":\"digikey\",\"code\":\"ACME-REG33-ND\",\"stock\":120,\"currency\":\"USD\",\"breaks\":[[1,0.42]]}\n{\"at\":\"DAY2T06:00:00Z\",\"seller\":\"digikey\",\"code\":\"ACME-REG33-ND\",\"stock\":90,\"currency\":\"USD\",\"breaks\":[[1,0.44]]}\n".replace("DAY1", &day(1)).replace("DAY2", &day(0)));
-    write(&files.join("acme/stock.json"), &(Json::parse(r#"{"lots":[{"id":"L0001","part":"P0001","qty":10,"left":10,"place":"A1"}]}"#).unwrap().pretty() + "\n"));
+    write(&files.join("acme/stock.json"), &(Json::parse(r#"{"lots":[{"id":"L0001","part":"P0001","qty":10,"left":10,"place":"A1","date":"2026-12-01"}]}"#).unwrap().pretty() + "\n"));
     write(&files.join("facts/Acme/REG33.json"), &Json::parse(FACT).unwrap().pretty());
     write(&files.join("digests/Acme/REG33.md"), DIGEST);
 
@@ -137,6 +137,14 @@ fn a_home_of_files_goes_into_the_database_is_used_there_and_comes_back() {
 
     assert_eq!(ok(&["orgs"]), "acme\nother\n");
 
+    // A product's states are kept each one, also two changes in one second.
+    ok(&["product", "add", "box", "--state", "poc", "--org", "acme"]);
+    ok(&["product", "state", "box", "dev", "--org", "acme"]);
+    ok(&["product", "state", "box", "poc", "--org", "acme"]);
+    let shown = Json::parse(&ok(&["product", "show", "box", "--json", "--org", "acme"])).unwrap();
+    let states: Vec<String> = shown.get("states").map(|s| s.as_arr().iter().map(|x| x.get("state").and_then(|v| v.as_str()).unwrap_or("").to_string()).collect()).unwrap_or_default();
+    assert_eq!(states, ["poc", "dev", "poc"], "{}", shown.write());
+
     // A fact and a digest are taken in from a file of one's own: checked first, then kept.
     let bad = base.join("bad.json");
     write(&bad, r#"{"mpn":"REG50","maker":"Acme"}"#);
@@ -174,8 +182,9 @@ fn a_home_of_files_goes_into_the_database_is_used_there_and_comes_back() {
     cat.write_stock(&lots[..2]).unwrap();
     assert_eq!(cat.stock().len(), 2);
     let d = sourcecraft::db::get().unwrap();
-    let was = d.ask("select json_agg(version order by n) from history where tbl = 'doc' and k1 = 'acme' and k2 = 'stock'").unwrap().unwrap();
-    assert_eq!(was.as_arr().len(), 3, "{}", was.write());
+    // The lot taken away is kept in the history as it was.
+    let was = d.ask("select json_agg(row->>'part' order by n) from history where tbl = 'lot' and op = 'DELETE' and row->>'org' = 'acme'").unwrap().unwrap();
+    assert_eq!(was.write(), r#"["P0002"]"#);
 
     // A part taken out goes from the table; one with a lot stays; the id is not given again.
     let r = sc(&["remove", "P0001", "--org", "acme"]);
