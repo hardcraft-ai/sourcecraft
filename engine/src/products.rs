@@ -54,6 +54,97 @@ fn renamed_fab(p: &mut Json) {
     p.set("quotes", Json::Arr(qs));
 }
 
+/// What a product's parts cost a board, as the web shows it: each line at the cheapest seller in
+/// stock for the year's boards, in the catalogue's own currency through its rates. Lines without an
+/// offer are counted, not priced. Only a guide: no shelf, no fab, no shipping.
+pub struct Cost {
+    pub v: f64,
+    pub missing: usize,
+    pub lines: usize,
+    /// A fingerprint of the bill (part×qty), so that a change in it is seen.
+    pub bill: String,
+}
+
+pub fn cost(p: &Json, parts: &std::collections::HashMap<String, Json>, rates: Option<&Json>) -> Cost {
+    let n = num(p, "build").max(1.0);
+    let rate = |cur: &str| rates.and_then(|r| r.get(cur)).and_then(|x| x.as_f64()).unwrap_or(1.0);
+    let (mut v, mut missing) = (0.0, 0);
+    let mut bill: Vec<String> = Vec::new();
+    let lines = p.get("bom").map(|b| b.as_arr().to_vec()).unwrap_or_default();
+    for l in &lines {
+        let qty = num(l, "qty");
+        bill.push(format!("{}x{qty}", text(l, "part")));
+        let want = (qty * n).max(1.0);
+        let best = parts.get(&text(l, "part")).and_then(|part| {
+            part.get("sources")?
+                .as_arr()
+                .iter()
+                .filter(|s| num(s, "stock") >= want)
+                .filter_map(|s| {
+                    let mut b: Vec<(f64, f64)> = s.get("breaks").map(|b| b.as_arr()).unwrap_or(&[]).iter().filter_map(|b| Some((b.as_arr().first()?.as_f64()?, b.as_arr().get(1)?.as_f64()?))).collect();
+                    b.sort_by(|a, c| a.0.total_cmp(&c.0));
+                    let at = want.max(num(s, "moq").max(1.0));
+                    let price = b.iter().rfind(|x| x.0 <= at).or(b.first())?.1;
+                    Some(price * rate(&text(s, "currency")))
+                })
+                .min_by(|a, c| a.total_cmp(c))
+        });
+        match best {
+            Some(each) => v += each * qty,
+            None => missing += 1,
+        }
+    }
+    bill.sort();
+    // Kept short with each point: a fingerprint of the bill, not the bill.
+    let h = bill.join(" ").bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3));
+    Cost { v, missing, lines: lines.len(), bill: format!("{h:016x}") }
+}
+
+/// A point on each product's cost line whenever what its parts cost a board moves (by more than a
+/// thousandth) or its bill changes. A guide over time, not an account: kept in `costs` as
+/// { at, v, currency, lines, missing, why }, the last 1000.
+pub fn note_costs(cat: &Catalog) -> Result<usize, String> {
+    let mut all = load(cat);
+    let parts: std::collections::HashMap<String, Json> = cat.parts().into_iter().map(|p| (text(&p, "id"), p)).collect();
+    let settings = cat.doc("catalogue");
+    let rates = settings.as_ref().and_then(|s| s.get("rates"));
+    let currency = settings.as_ref().map(|s| text(s, "currency")).unwrap_or_default();
+    let mut noted = 0;
+    for p in all.iter_mut() {
+        if p.get("bom").is_none_or(|b| b.as_arr().is_empty()) {
+            continue;
+        }
+        let c = cost(p, &parts, rates);
+        let mut costs = p.get("costs").map(|c| c.as_arr().to_vec()).unwrap_or_default();
+        let last = costs.last();
+        let why = match last {
+            None => "first",
+            Some(l) if text(l, "bill") != c.bill => "bill",
+            Some(l) if num(l, "missing") as usize != c.missing => "offers",
+            Some(l) if (num(l, "v") - c.v).abs() > (num(l, "v").abs() * 0.001).max(1e-6) => "prices",
+            Some(_) => continue,
+        };
+        costs.push(Json::obj(vec![
+            ("at", now_iso().into()),
+            ("v", ((c.v * 10000.0).round() / 10000.0).into()),
+            ("currency", currency.as_str().into()),
+            ("lines", (c.lines as f64).into()),
+            ("missing", (c.missing as f64).into()),
+            ("bill", c.bill.into()),
+            ("why", why.into()),
+        ]));
+        if costs.len() > 1000 {
+            costs.drain(..costs.len() - 1000);
+        }
+        p.set("costs", Json::Arr(costs));
+        noted += 1;
+    }
+    if noted > 0 {
+        save(cat, &all)?;
+    }
+    Ok(noted)
+}
+
 pub fn save(cat: &Catalog, products: &[Json]) -> Result<(), String> {
     cat.put_doc("products", &Json::obj(vec![("products", Json::Arr(products.to_vec()))]))
 }
@@ -464,6 +555,7 @@ pub fn take_bom(cat: &Catalog, id: &str, file: &Path, rev: Option<&str>, number_
     p.set("bom_from", Json::obj(vec![("file", file.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default().into()), ("at", now_iso().into())]));
     let pid = text(p, "id");
     save(cat, &all)?;
+    note_costs(cat)?;
     cat.commit(&format!("Product {pid}: bill of materials{}, {} lines, {} new parts", rev.map(|r| format!(" of rev {r}")).unwrap_or_default(), r.lines, made))?;
     Ok(r)
 }
@@ -999,6 +1091,33 @@ mod tests {
         assert!(set_hold(&cat, "now", true).unwrap() && !active_parts(&cat).unwrap().contains("P0001"));
         std::fs::write(cat.dir.join("products.json"), r#"{"products":[]}"#).unwrap();
         assert!(active_parts(&cat).is_none());
+    }
+
+    #[test]
+    fn a_products_cost_is_noted_when_a_price_or_its_bill_changes() {
+        let products = r#"{"products":[{"id":"b","state":"prod","build":10,"bom":[{"part":"P0001","qty":2},{"part":"P0002","qty":1}]}]}"#;
+        let a = |p: f64| format!(r#"{{"id":"P0001","sources":[{{"seller":"digikey","stock":100,"currency":"USD","breaks":[[1,{p}],[10,0.5]]}},{{"seller":"mouser","stock":100,"currency":"EUR","breaks":[[1,0.6]]}}]}}"#);
+        let cat = cat_with(&[&a(1.0), r#"{"id":"P0002","sources":[]}"#], products, r#"{"needs":[]}"#);
+        std::fs::write(cat.dir.join("catalogue.json"), r#"{"currency":"EUR","rates":{"USD":0.9}}"#).unwrap();
+        let costs = || load(&cat)[0].get("costs").map(|c| c.as_arr().to_vec()).unwrap_or_default();
+        // 20 pieces for the year's boards: 0.5 USD is 0.45 EUR, cheaper than 0.6 EUR; P0002 has no offer.
+        assert_eq!(note_costs(&cat).unwrap(), 1);
+        let c = costs();
+        assert_eq!((num(&c[0], "v"), num(&c[0], "missing"), text(&c[0], "why"), text(&c[0], "currency")), (0.9, 1.0, "first".to_string(), "EUR".to_string()));
+        // Nothing moved: no point.
+        assert_eq!(note_costs(&cat).unwrap(), 0);
+        // A price at the quantity bought moves.
+        std::fs::write(cat.dir.join("parts/P0001.json"), a(1.0).replace("[10,0.5]", "[10,0.4]")).unwrap();
+        note_costs(&cat).unwrap();
+        assert_eq!((num(&costs()[1], "v"), text(&costs()[1], "why")), (0.72, "prices".to_string()));
+        // A line goes from the bill.
+        let kept = costs();
+        std::fs::write(cat.dir.join("products.json"), products.replace(r#",{"part":"P0002","qty":1}"#, "")).unwrap();
+        let mut all = load(&cat);
+        all[0].set("costs", Json::Arr(kept));
+        save(&cat, &all).unwrap();
+        note_costs(&cat).unwrap();
+        assert_eq!((costs().len(), text(&costs()[2], "why"), num(&costs()[2], "missing")), (3, "bill".to_string(), 0.0));
     }
 
     fn cat_with(parts: &[&str], products: &str, needs: &str) -> Catalog {

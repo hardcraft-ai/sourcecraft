@@ -97,6 +97,12 @@ estimated from before it is ordered. `sourcecraft product quotes` lists them; in
 the list `quotes`, each with `on`, `fab`, `boards`, `total`, `currency`, `a_board`, `lines`, `options`,
 `figures`, `parts`, `rev`.
 
+What the product's parts cost a board is followed over time, as a guide: each line at the cheapest seller in
+stock for the year's boards (`build`), in the catalogue's currency through its `rates`, lines without an offer
+counted apart. A refresh and a new bill of materials add a point to the list `costs` when that sum moved by more
+than a thousandth or the bill changed: `at`, `v`, `currency`, `lines`, `missing`, `bill` (a fingerprint of
+part×qty) and `why` (first, prices, offers, bill); the last 1000 are kept. The product's page draws them.
+
 ## Sellers, fabs and makers
 
 Three kinds of company, kept apart (Ari 9.12.2026). A **seller** sells parts: DigiKey, Mouser, JLCPCB's parts shop; it is
