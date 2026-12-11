@@ -125,14 +125,19 @@ pub fn active(p: &Json) -> bool {
     text(p, "state") != "obsolete" && p.get("hold").and_then(|h| h.as_bool()) != Some(true)
 }
 
-/// The ids of the parts the active products use; None when the catalogue has no product at all
+/// The ids of the parts the active products use, and of those parts' alternates; None when the catalogue has no product at all
 /// (then there is nothing to tell the parts apart by).
 pub fn active_parts(cat: &Catalog) -> Option<std::collections::HashSet<String>> {
     let all = load(cat);
     if all.is_empty() {
         return None;
     }
-    Some(all.iter().filter(|p| active(p)).flat_map(|p| p.get("bom").map(|b| b.as_arr().to_vec()).unwrap_or_default()).map(|l| text(&l, "part")).filter(|id| !id.is_empty()).collect())
+    let mut ids: std::collections::HashSet<String> = all.iter().filter(|p| active(p)).flat_map(|p| p.get("bom").map(|b| b.as_arr().to_vec()).unwrap_or_default()).map(|l| text(&l, "part")).filter(|id| !id.is_empty()).collect();
+    // What may take a part's place is followed with it: the day the part is gone is the day its
+    // alternates' stock is asked for.
+    let alts: Vec<String> = cat.parts().iter().filter(|p| ids.contains(&text(p, "id"))).flat_map(crate::preferred::alternates).map(|a| a.part).filter(|id| !id.is_empty()).collect();
+    ids.extend(alts);
+    Some(ids)
 }
 
 /// Put a product on hold (set aside for now), or take it up again. Says whether that changed it.
@@ -178,8 +183,8 @@ pub struct BomTaken {
 }
 
 /// Why a seller's code a line carries is not kept for the part of the line's maker's number; None
-/// when it is that part's (known so already, or the seller has the number, or one of the part's
-/// alternates, under the code) or comes from a seller that is only recorded.
+/// when it is that part's (known so already, or the seller has the number under the code) or comes
+/// from a seller that is only recorded. An alternate's code is the alternate's: it is a part of its own.
 fn code_misfit(parts: &[Json], mpn: &str, code: &str, seller: &str, number_of: &impl Fn(&str, &str) -> Result<Option<String>, String>) -> Option<String> {
     let has = |p: &Json, n: &str| catalog::numbers(p).iter().any(|x| x.eq_ignore_ascii_case(n));
     let own = parts.iter().find(|p| has(p, mpn));
@@ -189,7 +194,7 @@ fn code_misfit(parts: &[Json], mpn: &str, code: &str, seller: &str, number_of: &
     if let Some(other) = parts.iter().find(|p| has(p, code)) {
         return Some(format!("is {} {} in the catalogue", text(other, "id"), text(other, "mpn")));
     }
-    // The numbers the code may stand for: the part's own and its alternates'.
+    // The numbers the code may stand for: the part's own.
     let fit: Vec<String> = own.map(catalog::numbers).unwrap_or_else(|| vec![mpn.to_string()]).iter().map(|n| catalog::plain(n)).collect();
     let at = if seller.is_empty() { "the seller" } else { seller };
     match number_of(seller, code) {
@@ -465,11 +470,18 @@ pub struct Warning {
     pub what: String,
     /// The products in pilot or prod (or dev, said so) and projects that use the part.
     pub used_by: Vec<String>,
+    /// What the warning calls for beyond buying: `revision` when only a new revision of the
+    /// board helps (the part is gone and what could take its place does not fit the board).
+    pub flag: &'static str,
 }
 
 impl Warning {
     pub fn to_json(&self) -> Json {
-        Json::obj(vec![("level", self.level.into()), ("part", self.part.as_str().into()), ("what", self.what.as_str().into()), ("used_by", Json::Arr(self.used_by.iter().map(|u| u.as_str().into()).collect()))])
+        let mut j = Json::obj(vec![("level", self.level.into()), ("part", self.part.as_str().into()), ("what", self.what.as_str().into()), ("used_by", Json::Arr(self.used_by.iter().map(|u| u.as_str().into()).collect()))]);
+        if !self.flag.is_empty() {
+            j.set("flag", self.flag.into());
+        }
+        j
     }
 }
 
@@ -489,6 +501,9 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
         projects: Vec<String>,
         year: f64,
         need: f64,
+        /// A product that uses it has its board already (any state after poc): what is fitted
+        /// must fit that board.
+        board: bool,
     }
     let mut uses: BTreeMap<String, Use> = BTreeMap::new();
     let mut out = Vec::new();
@@ -502,11 +517,12 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
             let part = text(l, "part");
             if part.is_empty() {
                 if !early(&state) {
-                    out.push(Warning { level: "warn", part: String::new(), what: format!("{} {} ({}) has no number to buy by", text(l, "value"), text(l, "footprint"), text(l, "refs")), used_by: vec![format!("{pid} ({state})")] });
+                    out.push(Warning { level: "warn", part: String::new(), what: format!("{} {} ({}) has no number to buy by", text(l, "value"), text(l, "footprint"), text(l, "refs")), used_by: vec![format!("{pid} ({state})")], flag: "" });
                 }
                 continue;
             }
             let u = uses.entry(part).or_default();
+            u.board |= state != "poc";
             if early(&state) {
                 u.dev.push(format!("{pid} ({state})"));
             } else {
@@ -531,7 +547,7 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
                 continue;
             }
             if let Some(level) = crate::preferred::life_level(&text(p, "lifecycle")) {
-                out.push(Warning { level, part: id.clone(), what: format!("preferred, but {}", text(p, "lifecycle")), used_by: vec![] });
+                out.push(Warning { level, part: id.clone(), what: format!("preferred, but {}", text(p, "lifecycle")), used_by: vec![], flag: "" });
             }
             continue;
         };
@@ -544,40 +560,64 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
         by.extend(projects);
         // In dev a lost part is a redesign, not a stop: one step milder.
         let soften = |l: &'static str| if live { l } else if l == "bad" { "warn" } else { "info" };
-        let mut warn = |level: &'static str, what: String| out.push(Warning { level, part: id.clone(), what, used_by: by.clone() });
+        let mut flagged = |level: &'static str, what: String, flag: &'static str| out.push(Warning { level, part: id.clone(), what, used_by: by.clone(), flag });
+        macro_rules! warn {
+            ($level:expr, $what:expr) => {
+                flagged($level, $what, "")
+            };
+        }
         let fact = crate::preferred::fact_of(p, facts);
         let life = crate::preferred::lifecycle(p, fact);
         if let Some(level) = crate::preferred::life_level(&life) {
-            warn(soften(level), life.clone());
+            warn!(soften(level), life.clone());
         }
         let sources = p.get("sources").map(|s| s.as_arr().to_vec()).unwrap_or_default();
         // The seller's last day to order, the earliest one still ahead: half a year or less is a stop
         // for a product built for someone.
         if let Some((d, left)) = sources.iter().filter_map(|s| { let d = text(s, "last_buy"); crate::time::days_until(&d).filter(|&n| n >= 0).map(|n| (d, n)) }).min_by_key(|x| x.1) {
-            warn(soften(if left <= 183 { "bad" } else { "warn" }), format!("last-time buy by {d}, {left} days left"));
+            warn!(soften(if left <= 183 { "bad" } else { "warn" }), format!("last-time buy by {d}, {left} days left"));
         }
         let stock: f64 = sources.iter().map(|s| num(s, "stock")).sum();
         let stocked = sources.iter().filter(|s| num(s, "stock") > 0.0).count();
         let alternates = crate::preferred::has_drop_in(p);
         if sources.is_empty() {
-            warn(soften("warn"), "no seller known".into());
+            warn!(soften("warn"), "no seller known".into());
         } else if stock <= 0.0 {
-            warn(soften("bad"), "no seller has any".into());
+            // What could take its place, and whether that fits the board as it is.
+            let stand = crate::preferred::standing(p, &parts);
+            let has = |fits: bool| stand.iter().find(|(a, n)| crate::preferred::fits_board(&a.kind) == fits && n.unwrap_or(0.0) > 0.0).map(|(a, _)| a.clone());
+            let named = |a: &crate::preferred::Alternate| format!("{} ({})", a.mpn, if a.kind.is_empty() { "alternate" } else { &a.kind });
+            if let Some(a) = has(true) {
+                let c = a.conditions();
+                // One that is not the same calls for a decision whatever the product's state.
+                let level = if a.kind == "pin-compatible" { "warn" } else { soften("warn") };
+                warn!(level, format!("no seller has any; {} is in stock{}", named(&a), if c.is_empty() { String::new() } else { format!(": {c}") }));
+            } else if let Some(a) = has(false) {
+                if u.board {
+                    flagged(soften("bad"), format!("no seller has any and nothing that fits the board: a new revision is needed to fit {}", named(&a)), "revision");
+                } else {
+                    warn!(soften("bad"), format!("no seller has any; {} is in stock, and the board can still change", named(&a)));
+                }
+            } else if stand.is_empty() {
+                warn!(soften("bad"), "no seller has any".into());
+            } else {
+                warn!(soften("bad"), format!("no seller has any, nor any of its alternate{}", if stand.len() == 1 { "" } else { "s" }));
+            }
         } else if u.year > 0.0 && stock < u.year {
-            warn("warn", format!("sellers have {stock}, a year of building needs {}", u.year));
+            warn!("warn", format!("sellers have {stock}, a year of building needs {}", u.year));
         }
         if live && stocked == 1 && !alternates {
-            warn("warn", "single source, no approved alternate".into());
+            warn!("warn", "single source, no approved alternate".into());
         }
         let shelf = cat.on_shelf(&id);
         if u.need > shelf {
             let short = u.need - shelf;
-            warn(if stock >= short { "warn" } else { "bad" }, format!("short {short} on the shelf for {}{}", u.projects.join(", "), if stock >= short { "" } else { ", no seller has them" }));
+            warn!(if stock >= short { "warn" } else { "bad" }, format!("short {short} on the shelf for {}{}", u.projects.join(", "), if stock >= short { "" } else { ", no seller has them" }));
         }
         // A generic part (a 10 kΩ 0603 resistor, any approved maker) has no datasheet of its own.
         let generic = p.get("generic").and_then(|v| v.as_bool()).unwrap_or(false);
         if live && fact.is_none() && !generic && !text(p, "mpn").is_empty() {
-            warn("info", "not checked against its datasheet (no public facts)".into());
+            warn!("info", "not checked against its datasheet (no public facts)".into());
         }
     }
     let rank = |l: &str| match l {
@@ -669,8 +709,10 @@ mod tests {
             _ => Ok(None),
         };
         let why = |mpn: &str, code: &str, seller: &str| code_misfit(&parts, mpn, code, seller, &ask);
-        // The part's own code, another code of the same number, a code of its alternate.
-        assert_eq!((why("RES-0603-4K7", "C2", "jlcpcb"), why("RES-0603-4K7", "C3", "jlcpcb"), why("RES-0603-4K7", "C4", "jlcpcb")), (None, None, None));
+        // The part's own code, another code of the same number.
+        assert_eq!((why("RES-0603-4K7", "C2", "jlcpcb"), why("RES-0603-4K7", "C3", "jlcpcb")), (None, None));
+        // A code of its alternate is the alternate's: that is a part of its own.
+        assert_eq!(why("RES-0603-4K7", "C4", "jlcpcb").as_deref(), Some("is RES-0603-4K7-ALT at jlcpcb"));
         // The code of the part that was on the board before, a code of something else, one nobody has.
         assert_eq!(why("RES-0603-4K7", "C1", "jlcpcb").as_deref(), Some("is P0001 RES-0402-4K7 in the catalogue"));
         assert_eq!(why("RES-0603-4K7", "C5", "jlcpcb").as_deref(), Some("is CAP-0603-100N at jlcpcb"));
@@ -685,13 +727,15 @@ mod tests {
         let products = r#"{"products":[{"id":"now","state":"poc","bom":[{"part":"P0001","qty":1},{"part":"","value":"10k"}]},
                                         {"id":"aside","state":"dev","hold":true,"bom":[{"part":"P0002","qty":1}]},
                                         {"id":"gone","state":"obsolete","bom":[{"part":"P0003","qty":1}]}]}"#;
-        let cat = cat_with(&[r#"{"id":"P0001","mpn":"A"}"#], products, r#"{"needs":[]}"#);
+        let cat = cat_with(&[r#"{"id":"P0001","mpn":"A","alternates":[{"part":"P0009","mpn":"A2","kind":"pin-compatible","differs":"slower"}]}"#, r#"{"id":"P0009","mpn":"A2"}"#], products, r#"{"needs":[]}"#);
         // A change of a product is a commit of the catalogue's repository.
         for args in [vec!["init", "-q"], vec!["config", "user.email", "t@t"], vec!["config", "user.name", "t"]] {
             let _ = std::process::Command::new("git").arg("-C").arg(&cat.dir).args(&args).output();
         }
-        let active = active_parts(&cat).unwrap();
-        assert_eq!(active.iter().cloned().collect::<Vec<_>>(), vec!["P0001".to_string()]);
+        // A part's alternates are followed with it.
+        let mut active: Vec<String> = active_parts(&cat).unwrap().into_iter().collect();
+        active.sort();
+        assert_eq!(active, vec!["P0001".to_string(), "P0009".to_string()]);
         // Taken up again, its parts are asked about; a catalogue without products tells no part from another.
         assert!(set_hold(&cat, "aside", false).unwrap() && !set_hold(&cat, "aside", false).unwrap());
         assert!(active_parts(&cat).unwrap().contains("P0002"));
@@ -712,6 +756,35 @@ mod tests {
         std::fs::write(dir.join("needs.json"), needs).unwrap();
         std::fs::write(dir.join("stock.json"), r#"{"lots":[]}"#).unwrap();
         Catalog { org: "t".into(), dir }
+    }
+
+    #[test]
+    fn a_part_that_is_gone_is_measured_against_what_may_take_its_place() {
+        let none = r#""sources":[{"seller":"jlcpcb","code":"x","stock":0}]"#;
+        let c = cat_with(
+            &[
+                &format!(r#"{{"id":"P0001","mpn":"GONE1","lifecycle":"Active",{none},"alternates":[{{"part":"P0006","mpn":"OTHER","kind":"functional"}},{{"part":"P0005","mpn":"FITS","kind":"pin-compatible","differs":"16-bit (was 20)","needs":["firmware"]}}]}}"#),
+                &format!(r#"{{"id":"P0002","mpn":"GONE2","lifecycle":"Active",{none},"alternates":[{{"part":"P0006","mpn":"OTHER","kind":"functional"}},{{"part":"P0007","mpn":"EMPTY","kind":"drop-in"}}]}}"#),
+                &format!(r#"{{"id":"P0003","mpn":"GONE3","lifecycle":"Active",{none},"alternates":[{{"part":"P0006","mpn":"OTHER","kind":"functional"}}]}}"#),
+                &format!(r#"{{"id":"P0004","mpn":"GONE4","lifecycle":"Active",{none},"alternates":[{{"part":"P0007","mpn":"EMPTY","kind":"drop-in"}}]}}"#),
+                r#"{"id":"P0005","mpn":"FITS","lifecycle":"Active","sources":[{"seller":"jlcpcb","code":"f","stock":9798}]}"#,
+                r#"{"id":"P0006","mpn":"OTHER","lifecycle":"Active","sources":[{"seller":"digikey","code":"o","stock":500}]}"#,
+                r#"{"id":"P0007","mpn":"EMPTY","lifecycle":"Active","sources":[{"seller":"digikey","code":"e","stock":0}]}"#,
+            ],
+            r#"{"products":[{"id":"node","state":"prod","build":0,"bom":[{"part":"P0001","qty":1},{"part":"P0002","qty":1},{"part":"P0004","qty":1}]},
+                           {"id":"idea","state":"poc","build":0,"bom":[{"part":"P0003","qty":1}]}]}"#,
+            r#"{"needs":[],"orders":[]}"#,
+        );
+        let w = watch(&c, &[]);
+        let of = |id: &str| w.iter().find(|w| w.part == id && w.what.starts_with("no seller")).map(|w| (w.level, w.what.as_str(), w.flag)).unwrap();
+        // One that fits the board is in stock: the product can be built, on its conditions.
+        assert_eq!(of("P0001"), ("warn", "no seller has any; FITS (pin-compatible) is in stock: differs: 16-bit (was 20); needs firmware", ""));
+        // Only one that does not fit: the board exists, so nothing but a new revision helps.
+        assert_eq!(of("P0002"), ("bad", "no seller has any and nothing that fits the board: a new revision is needed to fit OTHER (functional)", "revision"));
+        assert_eq!(w.iter().find(|x| x.flag == "revision").unwrap().to_json().get("flag").and_then(|f| f.as_str()), Some("revision"));
+        // A proof of concept has no board yet: the functional one may be designed in.
+        assert_eq!(of("P0003"), ("warn", "no seller has any; OTHER (functional) is in stock, and the board can still change", ""));
+        assert_eq!(of("P0004"), ("bad", "no seller has any, nor any of its alternate", ""));
     }
 
     #[test]

@@ -183,16 +183,60 @@ guessed: leave out a marking the datasheet does not give.
 sourcecraft preferred                           # the wished parts: ★ nothing missing, ☆ something, and what
 sourcecraft prefer PART                         # the user's wish; it says what the facts still miss
 sourcecraft prefer PART --no
-sourcecraft alternate PART MPN --kind drop-in --note "same pins, 30 V"   # drop-in, pin-compatible, functional
+sourcecraft alternate PART MPN --kind drop-in --note "same pins, 30 V"
+sourcecraft alternate PART MPN --kind pin-compatible --differs "16-bit (was 20), no energy accumulators" --needs firmware
 sourcecraft alternate PART MPN --remove
 ```
+
+An alternate is a link from the part to another part of the catalogue. `MPN` new to the catalogue is added as
+any part is (the sellers are asked; not preferred), and from then on its stock and price are followed with the
+part's. The kind says how far it can stand in, the most interchangeable first:
+
+| kind | what it is | may be fitted |
+|---|---|---|
+| `equal` | the same part under another number: another packing, a grade as good or better | always |
+| `drop-in` | another part, same package, pins and ratings | without a review; nothing else changes |
+| `pin-compatible` | fits the board, does not do quite the same; `--differs` is required, `--needs` says what else must change (firmware, a value, the test) | on those conditions, after the user's decision |
+| `functional` | does the job on another footprint or pinout | only in a new revision of the board |
 
 A part is preferred when the user wishes it and the facts let it: package checked against its datasheet without a
 conflict (write its public facts, section 6), lifecycle active, two sellers with stock or a drop-in alternate. Work
 on what `preferred` says is missing: read the datasheet, look for a second source. Propose alternates from the
 datasheets with their kind and why (`--note`); the user approves each. Drop-in means same package, same pins and
 ratings as good: it may be fitted on a product in production without a review, so say it only when that holds.
-Choosing parts for a schematic, look at the ★ parts first.
+When in doubt between two kinds, say the less interchangeable one. Choosing parts for a schematic, look at the ★
+parts first.
+
+### When no seller has a part
+
+The watch says `no seller has any`. Look for what could take the part's place, in this order, and stop proposing
+further down when something that fits the board is in stock:
+
+1. **The same part under other numbers** (`equal`): other packings and reel sizes of the family, a wider
+   temperature range, an automotive grade (`-Q1`) where its ratings are as good.
+2. **Relatives from the same maker in the same package and pinout**: `drop-in` when the ratings and the registers
+   are the same, `pin-compatible` when something differs (resolution, accuracy, a missing function). Read both
+   datasheets: the pin table, the supply range, the bus address, the register map. Write what is lost in
+   `--differs` and what must change with it in `--needs`.
+3. **Functional alternatives** (`functional`): another package or pinout. They help only a new revision.
+
+For each candidate tell the user: package and pin count against the original's, the interface (I2C, SPI, analog),
+what is lost, and stock and price at every seller (`sourcecraft lookup MPN`, then `sourcecraft show` once it is
+an alternate). A seller's "substitutes" list is a hint, never a fact: sellers offer parts of another function and
+another package under it. Check function, interface and pinout against the datasheet before proposing.
+
+What the watch then says, and what to tell the user:
+
+- `…; X (pin-compatible) is in stock: differs …; needs firmware`: the product can be built with X on those
+  conditions. It is the user's decision; say what changes.
+- `… a new revision is needed to fit X (functional)` (in `watch --json`, `flag: revision`): the board exists and
+  nothing that fits it can be bought. A new order of the old board cannot be made; do not put a functional
+  alternate into the parts of an order for it. Say so plainly, with what the wait for the original is (`lead`).
+- `…; X (functional) is in stock, and the board can still change`: the product is a proof of concept; X may be
+  designed in.
+
+`sourcecraft product show ID` lists every alternate under its line with its conditions. Never fit one silently:
+an order's parts list names the alternate and its conditions.
 
 ## Where it is all kept
 

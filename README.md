@@ -80,7 +80,8 @@ sourcecraft facts show STM32F072C8T6        # the public facts of a part
 sourcecraft lookup STM32F072C8T6            # catalogue and facts in one answer, the line for a schematic, what is missing
 sourcecraft digest STM32F072C8T6            # its datasheet as it was read once and written down, your own notes
 sourcecraft prefer USBLC6-4SC6              # preferred; says what the facts still miss (unchecked, single source …)
-sourcecraft alternate BSS123 BSS123LT1G --kind drop-in   # an approved alternate: drop-in, pin-compatible, functional
+sourcecraft alternate BSS123 BSS123LT1G --kind equal     # a part that may take its place: equal, drop-in,
+                                                         # pin-compatible (--differs), functional (new revision)
 sourcecraft preferred                       # the preferred parts, ★ nothing missing, ☆ something
 sourcecraft product add sensor-node --state prod --build 2000
 sourcecraft product bom sensor-node bom.json --rev B   # from pcbcraft bom --json

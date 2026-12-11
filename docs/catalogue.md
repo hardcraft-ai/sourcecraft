@@ -33,7 +33,7 @@ A part is preferred when the organisation says so and the facts let it:
 
 - its package and marking are checked against the datasheet, without a conflict;
 - its lifecycle is active;
-- it can be had from two sources at least, or it has a drop-in alternate.
+- it can be had from two sources at least, or it has an equal or a drop-in alternate.
 
 What is missing is said ("single source", "not checked"). Choosing parts for a schematic looks at preferred ones
 first. Built: `sourcecraft prefer PART [--no]` sets the wish and says what is missing, `sourcecraft preferred` lists
@@ -43,13 +43,35 @@ in conflict when the catalogue's name and the datasheet's share no reading (`48-
 
 ## Alternates
 
-- **drop-in**: same package, same pins, same ratings: may be fitted on a product in production without a review.
-- **pin-compatible**: same package and pins, ratings to be checked.
-- **functional**: does the same job; the board changes.
+An alternate is a link from a part to another part of the catalogue, of one of four kinds, the most
+interchangeable first:
 
-The AI proposes from datasheets; a person approves: `sourcecraft alternate PART MPN --kind K [--note T]`, `--remove`
-to take one away. Only a drop-in alternate stands in for a second source; one written before kinds were kept (a
-plain number) counts as drop-in.
+- **equal**: the same part under another number: another packing (reel, cut tape), a grade as good or better.
+- **drop-in**: another part with the same package, pins and ratings: may be fitted on a product in production
+  without a review, and nothing else changes.
+- **pin-compatible**: fits the board as it is, but does not do quite the same. What differs must be written
+  (`--differs "16-bit (was 20), no energy accumulators"`), and what else must change with it (`--needs firmware`).
+- **functional**: does the same job on another footprint or pinout. It does not fit the board: it may be designed
+  into a new revision, never fitted on the old one.
+
+The AI proposes from datasheets; a person approves: `sourcecraft alternate PART MPN --kind K [--differs T]
+[--needs A,B] [--note T]`, `--remove` to take one away. The alternate becomes a part of its own (added as any
+part is when it is new to the catalogue, not preferred), so its stock and price are asked, kept and drawn like any
+other's, and it is followed with the parts of the active products. Its page says whose place it may take. Only an
+equal or a drop-in alternate stands in for a second source; one written before kinds were kept (a plain number)
+counts as drop-in until it is linked again.
+
+When no seller has a part a product uses, the watch measures it against its alternates:
+
+- one that fits the board (equal, drop-in, pin-compatible) is in stock: the product can be built, on the
+  alternate's conditions, which the warning carries; a pin-compatible one is a warning whatever the product's state;
+- only a functional one is in stock, and the board exists (any state after poc): **a new revision is needed**
+  (`flag: revision` in `watch --json`). A new order of the old board cannot be made with it;
+- only a functional one, and the product is still a proof of concept: the board can still change;
+- none of them has stock either: said so.
+
+A product's parts list (`sourcecraft product show`, the product's page) shows every alternate under its line with
+its conditions, so that none is fitted silently.
 
 ## Products and their state
 
@@ -98,7 +120,7 @@ made again or when it fails. In the product's record the runs are the list `runs
 
 ## Watching
 
-A seller's code is kept on a part only when the seller has the part's maker's number (or one of its alternates')
+A seller's code is kept on a part only when the seller has the part's maker's number
 under it. A bill of materials taken in (`sourcecraft product bom`) checks each line that carries both: a code that
 is another part's in the catalogue or at the seller, or that the seller does not have, is listed as not taken and
 left out, so a field left on a board from an earlier part does not put that part's price and stock on this one.
