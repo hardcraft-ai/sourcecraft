@@ -15,6 +15,8 @@
     "Via without surcharge: drill 0.3 mm or more. The pad is drill + 0.15 mm, the fab's preferred ring.",
     "Smaller vias exist (down to 0.15 mm drill) at extra cost and are not used as limits here.",
     "Limits for 4 layers hold for more layers too: the fab gives one value for all multilayer boards.",
+    "From a drilled hole to copper of another net (checked 2026-12-11), measured from the hole's wall: a via's hole to a track 0.2 mm (hole_to_track), the hole of a plated pad to a track 0.28 mm, 0.35 mm wished by the fab (pth_to_track), an unplated hole to a track 0.2 mm (npth_to_track); on inner layers a via's hole to any copper 0.2 mm (hole_to_inner_copper) and a plated pad's hole 0.3 mm (pth_to_inner_copper). Between two holes: vias 0.2 mm (hole_to_hole), pad holes 0.45 mm (pad_hole_to_hole). On fine-pitch parts these decide whether a through via fits at all.",
+    "Vias in pads (via_in_pad, checked 2026-12-11): filled with epoxy or copper paste and capped, the fab's default on boards of 6 layers and more, for vias from 0.15 to 0.55 mm.",
     "Build-ups (jlcpcb-stackups.json): every one the fab published on 2026-12-06 for 4, 6, 8, 10 and 12 layers, at 0.8, 1.0, 1.2, 1.6 and 2.0 mm, 1 or 2 oz outer and 0.5, 1 or 2 oz inner copper (538), and the 2-layer board.",
     "The 2-layer core thickness is not published: it is the finished 1.6 mm less the copper.",
     "HDI (blind and buried vias, checked 2026-12-06): 4 to 24 layers, up to the third order (three pressings with laser drilling after the first). Laser vias join an outer layer to the next one in, through a prepreg of 0.05 to 0.127 mm no deeper than the hole is wide; a via over two layers is two laser vias stacked. Laser vias are always filled with copper and planed, so they may stand in a pad. Buried vias are drilled through a pressed package (a core at least 0.30 mm thick), resin filled and capped. The price is quoted after an engineer's review, by pressings and drillings."
@@ -26,7 +28,11 @@
       "via_drill": 0.3,
       "via_dia": 0.45,
       "edge": 0.2,
-      "hole_to_hole": 0.2
+      "hole_to_hole": 0.2,
+      "pad_hole_to_hole": 0.45,
+      "hole_to_track": 0.2,
+      "pth_to_track": 0.28,
+      "npth_to_track": 0.2
     },
     "4": {
       "track": 0.09,
@@ -34,8 +40,22 @@
       "via_drill": 0.3,
       "via_dia": 0.45,
       "edge": 0.2,
-      "hole_to_hole": 0.2
+      "hole_to_hole": 0.2,
+      "pad_hole_to_hole": 0.45,
+      "hole_to_track": 0.2,
+      "pth_to_track": 0.28,
+      "npth_to_track": 0.2,
+      "hole_to_inner_copper": 0.2,
+      "pth_to_inner_copper": 0.3
     }
+  },
+  "via_in_pad": {
+    "default_from_layers": 6,
+    "via": [
+      0.15,
+      0.55
+    ],
+    "fill": "epoxy or copper paste, capped"
   },
   "hdi": {
     "layers": [

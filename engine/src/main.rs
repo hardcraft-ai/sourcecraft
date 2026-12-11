@@ -592,6 +592,15 @@ fn fab_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
             for l in layers.map(|l| vec![l]).unwrap_or_else(|| f.layer_counts()) {
                 let Some(m) = f.limits(l) else { continue };
                 println!("  {:>2} layers  track {} space {} via {}/{} edge {} hole to hole {} mm", l, num(m, "track"), num(m, "space"), num(m, "via_drill"), num(m, "via_dia"), num(m, "edge"), num(m, "hole_to_hole"));
+                // From a hole's wall to copper of another net, where the fab gives it.
+                if m.get("hole_to_track").is_some() {
+                    let inner = if m.get("hole_to_inner_copper").is_some() { format!("; on inner layers to copper: via {} plated pad {}", num(m, "hole_to_inner_copper"), num(m, "pth_to_inner_copper")) } else { String::new() };
+                    println!("             hole to track: via {} plated pad {} unplated {}{inner}; pad hole to pad hole {} mm", num(m, "hole_to_track"), num(m, "pth_to_track"), num(m, "npth_to_track"), num(m, "pad_hole_to_hole"));
+                }
+            }
+            if let Some(v) = f.profile.get("via_in_pad") {
+                let d = v.get("via").map(|d| d.as_arr()).unwrap_or(&[]);
+                println!("  vias in pads: {}, the default from {} layers, vias {} to {} mm", text(v, "fill"), num(v, "default_from_layers"), d.first().and_then(|x| x.as_f64()).unwrap_or(0.0), d.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0));
             }
             for n in f.profile.get("notes").map(|n| n.as_arr()).unwrap_or(&[]) {
                 println!("  - {}", n.as_str().unwrap_or(""));
