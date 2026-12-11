@@ -81,6 +81,24 @@ the days until every seller is out, and the seller that lasts longest).
 A product's parts list (`sourcecraft product show`, the product's page) shows every alternate under its line with
 its conditions, so that none is fitted silently.
 
+**Candidates, before a part is gone.** A part of an active product is at risk when it is going out of production
+(by the seller's word or by the signs; a seller suggesting the same part on another reel is not such a sign), has
+a last-time buy, has no seller or none with stock, has one seller only with stock and no drop-in alternate, goes
+fast enough that every seller is out within `running_out_days`, or the sellers have less than a year of building.
+One with an approved alternate in stock that fits the board is covered. `sourcecraft candidates` lists the parts
+at risk and why; `sourcecraft candidates find [PART..]` looks for what could take their place with DigiKey: the
+substitutes it names, and its parameter search in the part's narrowest category for active products in stock with
+the values of the part's job (single values; ranges, packing and temperature are not searched by), first in the
+part's package and then in any, leaving out the last parameters one at a time when nothing is found. Each is
+judged by DigiKey's parameters against the part: the same case (DigiKey's own name of it, so every maker's
+SOT-23-5 is one) and nothing different is a drop-in (equal when it is the same product of the same maker on
+another reel), the same case with something different is pin-compatible, another case is functional. Unknown
+values are not differences. Kept with the part, `candidates` (found, from, why, list: mpn, maker, other_maker,
+kind, package, stock, price, currency, status, via, description, url, digikey, differs, check), at most four of
+each kind, the most interchangeable, other makers and most in stock first; searched again when a week old. The
+watch tells each part at risk with its candidates (flag `candidates`) and the part's page shows them. A candidate
+is a proposal: its datasheet and pinout are read before it is approved (`sourcecraft add`, `sourcecraft alternate`).
+
 ## Products and their state
 
 A product is a board design and its revisions. Its state is the product's, not a single board's: **poc** (proof of concept: until the board exists and its firmware can be worked on), **dev** (the
@@ -268,7 +286,7 @@ library (with its model under `${KIPRJMOD}`), a symbol from KiCad's libraries or
 references tell which part is which. Where the board and the bill differ, a part number other than the part's, or
 a symbol of the same family but another part (`STM32L412KBTx` for `STM32L432KBU6`; an `x` stands for any
 letter), it is said and kept with the product, `board` (project, read, differs: part, what), for the watch (flag
-`library`) and the product's page: the bill is then taken anew from the board.
+`board`) and the product's page: the bill is then taken anew from the board.
 
 `sourcecraft cad check [PART..|--product ID]` checks each part: every pin of the symbol has a pad on the footprint
 and every pad a pin, the pads are as many as the datasheet's package has pins (one more: an exposed pad?), there is

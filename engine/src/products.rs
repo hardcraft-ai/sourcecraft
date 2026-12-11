@@ -455,6 +455,76 @@ pub fn risky(cat: &Catalog, days: f64) -> Vec<String> {
     out
 }
 
+/// The parts of the active products at risk of being gone, each with why, before any seller is out:
+/// going out of production (by the seller's word or by the signs), a last-time buy, no seller or
+/// none with stock, a single seller with stock, stock going within `running_out_days` at the rate
+/// it goes, less with the sellers than a year of building. A part with an alternate in stock that
+/// fits the board is covered and left out, unless `all`.
+pub fn at_risk(cat: &Catalog, facts: &[Json], all: bool) -> Vec<(Json, Vec<String>)> {
+    let products = load(cat);
+    let mut year: BTreeMap<String, f64> = BTreeMap::new();
+    for p in products.iter().filter(|p| active(p)) {
+        for l in p.get("bom").map(|b| b.as_arr()).unwrap_or(&[]) {
+            let id = text(l, "part");
+            if !id.is_empty() {
+                *year.entry(id).or_default() += num(l, "qty") * num(p, "build");
+            }
+        }
+    }
+    let parts = cat.parts();
+    let histories = cat.histories();
+    let today = crate::trend::day_of(&now_iso()).unwrap_or(0.0);
+    let mut out = Vec::new();
+    for p in &parts {
+        let id = text(p, "id");
+        let Some(need) = year.get(&id) else { continue };
+        if p.get("generic").and_then(|g| g.as_bool()) == Some(true) {
+            continue;
+        }
+        let mut why: Vec<String> = Vec::new();
+        let fact = crate::preferred::fact_of(p, facts);
+        let life = crate::preferred::lifecycle(p, fact);
+        let est = crate::life::estimate(p, fact);
+        if crate::preferred::life_level(&life).is_some() {
+            why.push(format!("lifecycle {life}"));
+        } else if est.risk == "high" {
+            why.push(format!("end of life likely soon ({})", est.why.join("; ")));
+        }
+        let sources = p.get("sources").map(|s| s.as_arr().to_vec()).unwrap_or_default();
+        if let Some(d) = sources.iter().map(|s| text(s, "last_buy")).filter(|d| crate::time::days_until(d).is_some_and(|n| n >= 0)).min() {
+            why.push(format!("last-time buy by {d}"));
+        }
+        let stock: f64 = sources.iter().map(|s| num(s, "stock")).sum();
+        let stocked: Vec<String> = sources.iter().filter(|s| num(s, "stock") > 0.0).map(|s| text(s, "seller")).collect();
+        if sources.is_empty() {
+            why.push("no seller known".into());
+        } else if stock <= 0.0 {
+            why.push("no seller has any".into());
+        } else if stocked.len() == 1 && !crate::preferred::has_drop_in(p) {
+            why.push(format!("single source: only {} has it", stocked[0]));
+        }
+        let g = going(p, histories.get(&id).map(|h| h.as_slice()).unwrap_or(&[]), today);
+        let outs: Option<Vec<f64>> = g.iter().filter(|x| x.stock > 0.0).map(|x| x.gone_in()).collect();
+        if let Some(d) = outs.filter(|o| !o.is_empty()).map(|o| o.into_iter().fold(0.0, f64::max)) {
+            if d <= crate::settings::watch("running_out_days") {
+                why.push(format!("at the rate it goes, every seller is out in {}", about_days(d)));
+            }
+        }
+        if *need > 0.0 && stock > 0.0 && stock < *need {
+            why.push(format!("sellers have {stock}, a year of building needs {need}"));
+        }
+        if why.is_empty() {
+            continue;
+        }
+        let covered = crate::preferred::standing(p, &parts).into_iter().any(|(a, n)| crate::preferred::fits_board(&a.kind) && n.unwrap_or(0.0) > 0.0);
+        if covered && !all {
+            continue;
+        }
+        out.push((p.clone(), why));
+    }
+    out
+}
+
 /// What taking a bill of materials in did.
 #[derive(Debug, Default)]
 pub struct BomTaken {
@@ -996,8 +1066,25 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
     // Where the board's own drawing and its bill differ (sourcecraft cad take --project).
     for prod in load(cat).iter().filter(|p| active(p)) {
         for d in prod.get("board").and_then(|b| b.get("differs")).map(|d| d.as_arr().to_vec()).unwrap_or_default() {
-            out.push(Warning { level: "warn", part: text(&d, "part"), what: format!("{}: take the bill anew from the board", text(&d, "what")), used_by: vec![text(prod, "id")], flag: "library", slack: None });
+            out.push(Warning { level: "warn", part: text(&d, "part"), what: format!("{}: take the bill anew from the board", text(&d, "what")), used_by: vec![text(prod, "id")], flag: "board", slack: None });
         }
+    }
+    // Parts at risk before any seller is out: the candidates found to take their place, or a call to look.
+    for (p, why) in at_risk(cat, facts, false) {
+        let id = text(&p, "id");
+        let list = p.get("candidates").and_then(|c| c.get("list")).map(|l| l.as_arr().to_vec());
+        let what = match list {
+            None => format!("at risk ({}): look for candidates, sourcecraft candidates find {id}", why.join("; ")),
+            Some(l) if l.is_empty() => format!("at risk ({}): DigiKey has nothing in stock doing its job, search by hand", why.join("; ")),
+            Some(l) => format!(
+                "at risk ({}): {} candidate{} kept, {}: sourcecraft candidates {id}",
+                why.join("; "),
+                l.len(),
+                if l.len() == 1 { "" } else { "s" },
+                l.iter().take(3).map(|c| format!("{} ({}?)", text(c, "mpn"), text(c, "kind"))).collect::<Vec<_>>().join(", ")
+            ),
+        };
+        out.push(Warning { level: "info", part: id, what, used_by: vec![], flag: "candidates", slack: None });
     }
     out.sort_by(|a, b| rank(a.level).cmp(&rank(b.level)).then(slack(a).total_cmp(&slack(b))).then(b.used_by.iter().any(|u| u.contains("(prod)")).cmp(&a.used_by.iter().any(|u| u.contains("(prod)")))).then(a.part.cmp(&b.part)));
     out

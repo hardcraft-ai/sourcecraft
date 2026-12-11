@@ -111,7 +111,8 @@ pub fn estimate(p: &Json, fact: Option<&Json>) -> Life {
             why.push(format!("{seller}: last day to order {}", text(s, "last_buy")));
         }
         let r = text(s, "replacement");
-        if !r.is_empty() {
+        // The same part on another reel (DBVR for DBVT) says nothing of its life.
+        if !r.is_empty() && !packing_of(&text(p, "mpn"), &r) {
             raise(&mut risk, "high");
             why.push(format!("{seller} suggests {r} in its place"));
         }
@@ -223,8 +224,32 @@ pub fn compliance(p: &Json) -> Vec<Finding> {
     out
 }
 
+/// Whether a seller's suggestion is the part itself in another packing: the same number but for its
+/// last letter or two (`SN74LVC1G00DBVR` and `595-SN74LVC1G00DBVT`, `ADS1220IPWR` and `ADS1220IPW`).
+pub fn packing_of(mpn: &str, suggested: &str) -> bool {
+    // A seller's own prefix: digits and a dash (Mouser's 595-).
+    let r = match suggested.split_once('-') {
+        Some((pre, rest)) if !pre.is_empty() && pre.chars().all(|c| c.is_ascii_digit()) => rest,
+        _ => suggested,
+    };
+    let (a, b): (Vec<char>, Vec<char>) = (mpn.to_uppercase().chars().collect(), r.to_uppercase().chars().collect());
+    let common = a.iter().zip(b.iter()).take_while(|(x, y)| x == y).count();
+    // A reel's letter, not a grade's digit (STM32L432KBU6 and ..U3 differ in temperature).
+    let letters = |t: &[char]| t[common..].iter().all(|c| c.is_ascii_alphabetic());
+    a.len() >= 6 && a.len().abs_diff(b.len()) <= 1 && common + 2 >= a.len().max(b.len()) && common < a.len().max(b.len()) && letters(&a) && letters(&b)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn another_reel_of_the_same_part_is_no_sign_of_its_end() {
+        assert!(super::packing_of("SN74LVC1G00DBVR", "595-SN74LVC1G00DBVT"));
+        assert!(super::packing_of("ADS1220IPWR", "595-ADS1220IPW"));
+        assert!(!super::packing_of("TMP117AIDRVR", "TMP119AIDRVR"));
+        assert!(!super::packing_of("STM32L432KBU6", "STM32L432KBU3"));
+        assert!(!super::packing_of("X", "Y"));
+    }
+
     use super::*;
 
     #[test]

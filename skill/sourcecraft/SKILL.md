@@ -302,6 +302,15 @@ What the watch says, and what to do:
 `sourcecraft substitutes PART` lists what the sellers suggest in a part's place (DigiKey's substitutes, Mouser's
 suggested replacement), each marked when it is already in the catalogue. A hint only: check it as section 7 says.
 
+Look for stand-ins before a part is gone, not after: `sourcecraft candidates` lists the active products' parts at
+risk (going out, last-time buy, no stock, a single source, stock running out, too little for a year) and
+`sourcecraft candidates find` searches DigiKey for each (substitutes, then its parameter search in the same package
+and in any), judging each as equal, drop-in, pin-compatible or functional by the parameters, other makers first.
+The kinds end in `?`: they are proposals. For the best few, read the candidate's datasheet with the user: the
+pinout against the part's (a same package is not a same pinout), what `differs` means for this board (a lower
+supply limit, a narrower temperature range), then `sourcecraft add MPN` and `sourcecraft alternate PART MPN --kind K
+--differs ..`. A functional one needs a footprint and symbol of its own and a new revision of the board.
+
 DigiKey gives its notices of change only to a person who has signed in once: `sourcecraft seller digikey sign-in`
 prints the page to open; after the sign-in the browser goes to the address set in the user's DigiKey application
 (DIGIKEY_REDIRECT_URI, https://localhost when not set); the user copies that whole address to you, and

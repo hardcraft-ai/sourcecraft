@@ -98,6 +98,7 @@ sourcecraft cad check --product board      # pins against pads, pads against the
 sourcecraft cad export lib --product board # the board's library as KiCad's, from the catalogue
 sourcecraft declare PART --introduced 2017 --rohs-exemption 7(c)-I --pfas free --declaration URL
 sourcecraft substitutes PART                # what the sellers suggest in its place
+sourcecraft candidates find                 # stand-ins for the parts at risk, before they are gone
 sourcecraft seller digikey sign-in          # once: the makers' notices of change (PCN) from DigiKey
 sourcecraft fabs                            # board fabs; fab show NAME, fab stackups NAME --layers 4,
                                             # fab spacing NAME 0402 QFN (room between parts)
