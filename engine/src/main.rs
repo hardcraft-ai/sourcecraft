@@ -147,6 +147,10 @@ A part looked up once (before a symbol, a footprint or a datasheet is searched f
                                                (<home>/digests/<Maker>/<NUMBER>.md, SOURCECRAFT_DIGESTS to move)
   sourcecraft digest check                     check every digest: its title, the datasheet's address, the date
   sourcecraft cad PART [--symbol LIB:NAME] [--footprint LIB:NAME] [--model NAME]
+  sourcecraft cad take [PART..|--product ID] [--again]  footprints, symbols and 3D models from KiCad's libraries into the catalogue
+  sourcecraft cad check [PART..|--product ID]  symbol pins against footprint pads, pads against the datasheet, the 3D model against the courtyard
+  sourcecraft cad export DIR [PART..|--product ID] [--as-of DAY]  the catalogue's library as KiCad's (.pretty, .kicad_sym,
+                                               .3dshapes); --as-of: as it was that day, older revisions from the archive
                                                the organisation's own symbol, footprint and 3D model of a
                                                part, where KiCad's libraries have none; an empty value
                                                takes one away. Those of KiCad's libraries go in the facts
@@ -382,6 +386,7 @@ fn web_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
         let dir = a.pos.first().ok_or("sourcecraft web DIR")?;
         let b = sourcecraft::web::bundle(&cat, &facts_dir, demo);
         sourcecraft::web::export(Path::new(dir), &b)?;
+        sourcecraft::web::export_lib(Path::new(dir), &cat, &b)?;
         println!("web        {} parts of {} in {dir}", b.get("parts").map(|p| p.as_arr().len()).unwrap_or(0), cat.org);
         return Ok(true);
     }
@@ -394,6 +399,7 @@ fn web_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
             b.set("editable", (!demo).into());
             Ok(b)
         },
+        |name| Catalog::open(Some(&org)).ok().and_then(|c| c.doc(name)),
         |k, v| if demo { Err("the demo is not changed".into()) } else { sourcecraft::settings::set(&Catalog::open(Some(&org))?, k, v) },
         |s| println!("serving    {} at {s}", cat.org),
     )?;
@@ -469,6 +475,12 @@ fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
             println!("bom        {id}: {} lines, {} parts new to {}{}", r.lines, r.new_parts, cat.org, if r.without_number > 0 { format!(", {} without a number to buy by", r.without_number) } else { String::new() });
             for w in &r.refused {
                 println!("  not taken  {w}");
+            }
+            for c in &r.to_check {
+                println!("  check      {c}");
+            }
+            if !r.to_check.is_empty() {
+                println!("           their footprint, model or symbol changed since the board's last bill: check them on this revision");
             }
             if !r.refused.is_empty() {
                 println!("           a seller's code that is not the line's part is left out: correct the field on the board, or");
@@ -1254,8 +1266,77 @@ fn db_cmd(argv: &[String]) -> Result<bool, String> {
 /// organisation's own symbol, footprint and 3D model of a part, where KiCad's libraries have none
 /// that fits or the organisation draws its own.
 fn cad_cmd(argv: &[String]) -> Result<bool, String> {
-    let a = Args::parse(argv, &["json"])?;
+    let a = Args::parse(argv, &["json", "again"])?;
     let cat = Catalog::open(a.get("org"))?;
+    // The parts named, or those of a product, or those of every active product.
+    let chosen = |words: &[String]| -> Result<Vec<Json>, String> {
+        if let Some(pid) = a.get("product") {
+            let prod = sourcecraft::products::load(&cat).into_iter().find(|p| text(p, "id") == pid).ok_or_else(|| format!("no product {pid}"))?;
+            let ids: Vec<String> = prod.get("bom").map(|b| b.as_arr().iter().map(|l| text(l, "part")).filter(|x| !x.is_empty()).collect()).unwrap_or_default();
+            return Ok(cat.parts().into_iter().filter(|p| ids.contains(&text(p, "id"))).collect());
+        }
+        if !words.is_empty() {
+            return words.iter().map(|w| cat.find(w).ok_or_else(|| format!("no part {w} in {}", cat.org))).collect();
+        }
+        let active = sourcecraft::products::active_parts(&cat).unwrap_or_default();
+        Ok(cat.parts().into_iter().filter(|p| active.contains(&text(p, "id"))).collect())
+    };
+    match a.pos.first().map(|s| s.as_str()) {
+        Some("take") => {
+            let parts = chosen(&a.pos[1..])?;
+            let facts_dir = facts::dir();
+            let mut n = 0;
+            for p in &parts {
+                let t = sourcecraft::cadlib::take(&cat, p, &facts_dir, a.has("again"))?;
+                for s in &t.said {
+                    println!("{:<10} {s}", t.id);
+                }
+                n += 1;
+            }
+            let lines = sourcecraft::products::note_part_revs(&cat)?;
+            if lines > 0 {
+                println!("boards     {lines} lines of products now name the revision of their part");
+            }
+            cat.commit(&format!("CAD library: {n} parts' footprints, symbols and models taken"))?;
+            println!("taken      {n} parts looked at; the library is in the catalogue (sourcecraft cad export DIR)");
+            return Ok(true);
+        }
+        Some("check") => {
+            let parts = chosen(&a.pos[1..])?;
+            let facts_dir = facts::dir();
+            let (mut bad, mut n) = (0, 0);
+            for p in &parts {
+                let found = sourcecraft::cadlib::check_and_keep(&cat, p, &facts_dir)?;
+                n += 1;
+                for (level, what) in &found {
+                    if *level == "bad" {
+                        bad += 1;
+                    }
+                    println!("{:<10} {:<5} {what}", text(p, "id"), level);
+                }
+            }
+            cat.commit(&format!("CAD library checked: {n} parts, {bad} faults"))?;
+            println!("checked    {n} parts: {bad} faults");
+            return Ok(true);
+        }
+        Some("export") => {
+            let dir = a.pos.get(1).ok_or("sourcecraft cad export DIR [PART..|--product ID] [--as-of DAY]")?;
+            let parts = chosen(&a.pos[2..])?;
+            let as_of = a.get("as-of");
+            if let Some(d) = as_of {
+                if sourcecraft::time::days_of(d).is_none() {
+                    return Err(format!("--as-of {d}: a day, 2026-12-01"));
+                }
+            }
+            let (f, s, m) = sourcecraft::cadlib::export(&cat, Path::new(dir), &parts, as_of)?;
+            println!("library    {dir}: {f} footprints in {org}.pretty, {s} symbols in {org}.kicad_sym, {m} 3D models in {org}.3dshapes", org = cat.org);
+            if f + s == 0 {
+                println!("           nothing kept for these parts yet: sourcecraft cad take first, where KiCad is");
+            }
+            return Ok(true);
+        }
+        _ => {}
+    }
     let word = a.pos.first().ok_or("sourcecraft cad PART [--symbol LIB:NAME] [--footprint LIB:NAME] [--model NAME]")?;
     let values: Vec<(&str, &str)> = sourcecraft::lookup::CAD.iter().filter_map(|k| a.get(k).map(|v| (*k, v))).collect();
     let p = if values.is_empty() { cat.find(word).ok_or_else(|| format!("no part {word} in {}", cat.org))? } else { sourcecraft::lookup::set_cad(&cat, word, &values)? };
@@ -1585,6 +1666,15 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
             }
             for n in p.get("notices").map(|l| l.as_arr()).unwrap_or(&[]) {
                 println!("  notice      {}  {}{}", text(n, "at").get(..10).unwrap_or(""), text(n, "what"), if text(n, "link").is_empty() { String::new() } else { format!("  {}", text(n, "link")) });
+            }
+            if let Some(v) = p.get("view") {
+                println!("  cad         rev {}  footprint {}  symbol {}", num(&p, "rev"), Some(text(v, "footprint")).filter(|x| !x.is_empty()).unwrap_or_else(|| "-".into()), Some(text(v, "symbol")).filter(|x| !x.is_empty()).unwrap_or_else(|| "-".into()));
+                for c in v.get("checks").map(|l| l.as_arr()).unwrap_or(&[]) {
+                    println!("  check       {:<5} {}", text(c, "level"), text(c, "what"));
+                }
+            }
+            for r in p.get("revs").map(|l| l.as_arr()).unwrap_or(&[]) {
+                println!("  rev {:<7} {}  {}", num(r, "rev"), text(r, "at").get(..10).unwrap_or(""), text(r, "what"));
             }
             for n in p.get("pcns").map(|l| l.as_arr()).unwrap_or(&[]) {
                 println!("  pcn         {}  {}", catalog::pcn_words(n), text(n, "link"));

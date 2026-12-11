@@ -113,6 +113,39 @@ fn fabs() -> Vec<Json> {
         .collect()
 }
 
+/// The library documents the parts of a bundle name (`view`): footprint and symbol, by document name.
+pub fn lib_docs(bundle: &Json) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for p in bundle.get("parts").map(|p| p.as_arr()).unwrap_or(&[]) {
+        if let Some(v) = p.get("view") {
+            for (k, kind) in [("footprint", "fp"), ("symbol", "sym")] {
+                let n = crate::catalog::text(v, k);
+                if !n.is_empty() {
+                    let d = crate::cadlib::doc_name(kind, &n);
+                    if !out.contains(&d) {
+                        out.push(d);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Write the library the parts use beside the pages: `data/lib/<document>.json`.
+pub fn export_lib(dir: &Path, cat: &crate::catalog::Catalog, bundle: &Json) -> Result<usize, String> {
+    let lib = dir.join("data").join("lib");
+    std::fs::create_dir_all(&lib).map_err(|e| e.to_string())?;
+    let mut n = 0;
+    for d in lib_docs(bundle) {
+        if let Some(j) = cat.doc(&d) {
+            std::fs::write(lib.join(format!("{d}.json")), j.write()).map_err(|e| e.to_string())?;
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
 /// Write the pages and the bundle into a folder.
 pub fn export(dir: &Path, bundle: &Json) -> Result<(), String> {
     std::fs::create_dir_all(dir.join("data")).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -127,7 +160,7 @@ pub fn export(dir: &Path, bundle: &Json) -> Result<(), String> {
 /// `POST /api/settings` with `{"key": .., "value": ..}` changes one of the catalogue's settings. It
 /// is taken only with the header `X-SourceCraft: 1`, which a page of another site cannot send without
 /// asking first (and is not answered), so that only these pages change settings.
-pub fn serve(port: u16, make: impl Fn() -> Result<Json, String>, set: impl Fn(&str, &str) -> Result<String, String>, mut said: impl FnMut(&str)) -> Result<(), String> {
+pub fn serve(port: u16, make: impl Fn() -> Result<Json, String>, lib: impl Fn(&str) -> Option<Json>, set: impl Fn(&str, &str) -> Result<String, String>, mut said: impl FnMut(&str)) -> Result<(), String> {
     let l = TcpListener::bind(("127.0.0.1", port)).map_err(|e| format!("port {port}: {e}"))?;
     said(&format!("http://127.0.0.1:{port}/"));
     for s in l.incoming() {
@@ -174,6 +207,11 @@ pub fn serve(port: u16, make: impl Fn() -> Result<Json, String>, set: impl Fn(&s
             match make() {
                 Ok(j) => ("200 OK", "application/json", j.write().into_bytes()),
                 Err(e) => ("500 Internal Server Error", "text/plain", e.into_bytes()),
+            }
+        } else if let Some(name) = path.strip_prefix("data/lib/").and_then(|n| n.strip_suffix(".json")).filter(|n| n.starts_with("lib-") && n.chars().all(|c| c.is_ascii_alphanumeric() || "-._".contains(c))) {
+            match lib(name) {
+                Some(j) => ("200 OK", "application/json", j.write().into_bytes()),
+                None => ("404 Not Found", "text/plain", b"not here".to_vec()),
             }
         } else if let Some((_, k, b)) = FILES.iter().find(|f| f.0 == path) {
             ("200 OK", k, b.as_bytes().to_vec())

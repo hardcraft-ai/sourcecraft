@@ -5,6 +5,7 @@
 //! and warnings when a part in a product in production is about to be lost. Part of hardcraft.ai.
 
 pub mod bom;
+pub mod cadlib;
 pub mod catalog;
 pub mod db;
 pub mod digest;

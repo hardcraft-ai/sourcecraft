@@ -163,7 +163,7 @@ function viewWatch() {
       { key: 'level', label: 'Level', get: (w) => rank[w.level] ?? 3, html: (w) => tag([w.level, w.level]), csv: (w) => w.level },
       { key: 'part', label: 'Part', get: (w) => w.part, html: (w) => (w.part ? `<a href="#part/${esc(w.part)}" class="mono">${esc(w.part)}</a>` : '') },
       { key: 'mpn', label: 'Number', get: (w) => parts.get(w.part)?.mpn || '', html: (w) => `<span class="mono">${esc(parts.get(w.part)?.mpn || '')}</span>` },
-      { key: 'what', label: 'What', get: (w) => w.what, html: (w) => `${w.flag === 'revision' ? '<span class="tag bad" title="the part is gone and what could take its place does not fit the board">new revision needed</span> ' : ''}${w.flag === 'rohs-exemption' ? '<span class="tag warn" title="the part is RoHS compliant only by an exemption, which ends">RoHS exemption</span> ' : ''}${w.flag === 'find-alternate' ? '<span class="tag bad" title="the part is going out of production and nothing that fits is recorded in its place: find an alternate now">find alternate</span> ' : ''}${esc(w.what)}` },
+      { key: 'what', label: 'What', get: (w) => w.what, html: (w) => `${w.flag === 'revision' ? '<span class="tag bad" title="the part is gone and what could take its place does not fit the board">new revision needed</span> ' : ''}${w.flag === 'rohs-exemption' ? '<span class="tag warn" title="the part is RoHS compliant only by an exemption, which ends">RoHS exemption</span> ' : ''}${w.flag === 'library' ? '<span class="tag info" title="its footprint, model or symbol changed after the board took it">library changed</span> ' : ''}${w.flag === 'find-alternate' ? '<span class="tag bad" title="the part is going out of production and nothing that fits is recorded in its place: find an alternate now">find alternate</span> ' : ''}${esc(w.what)}` },
       { key: 'trend', label: 'Stock', get: (w) => goneOf(parts.get(w.part) || {})?.days ?? Infinity, html: (w) => { const p = parts.get(w.part); return p ? `${spark(p)}${goneWords(p) ? `<div class="small">${goneWords(p)}</div>` : ''}` : ''; }, csv: (w) => { const g = goneOf(parts.get(w.part) || {}); return g ? `out ${g.on}` : ''; } },
       { key: 'used_by', label: 'Used by', get: (w) => arr(w.used_by).join(', '), html: (w) => arr(w.used_by).map((u) => { const m = /^(.*) \((\w+)\)$/.exec(u); return m ? `<a href="#product/${esc(m[1])}">${esc(m[1])}</a> <span class="tag ${m[2] === 'prod' ? 'ok' : 'info'}">${esc(m[2])}</span>` : esc(u); }).join(' ') },
     ],
@@ -247,7 +247,7 @@ function viewProduct(id) {
     const part = parts.get(l.part);
     const b = part && best(part, Math.max(1, (l.qty || 0) * n));
     return `<tr><td class="num">${esc(l.qty)}</td>
-      <td>${part ? `<a href="#part/${esc(part.id)}" class="mono">${esc(part.mpn || part.id)}</a>${altLines(part, parts, p)}` : '<span class="tag warn">no number</span>'}</td>
+      <td>${part ? `<a href="#part/${esc(part.id)}" class="mono">${esc(part.mpn || part.id)}</a>${l.part_rev ? ` <span class="tag ${part.rev > l.part_rev ? 'warn' : 'info'}" title="${part.rev > l.part_rev ? `the board took rev ${esc(l.part_rev)}; the part is at rev ${esc(part.rev)}: check it on the next revision` : 'the revision of the part the board took'}">rev ${esc(l.part_rev)}${part.rev > l.part_rev ? ` → ${esc(part.rev)}` : ''}</span>` : ''}${altLines(part, parts, p)}` : '<span class="tag warn">no number</span>'}</td>
       <td>${esc(l.value)}</td><td class="mono hide-s">${esc(l.footprint)}</td>
       <td class="num">${b ? `${esc(money(b.p, b.s.currency))} <span class="muted">${esc(b.s.seller)}</span>` : ''}</td>
       <td>${part ? problems(part, 1).map(tag).join('') : ''}</td>
@@ -353,8 +353,8 @@ function viewPart(id) {
       <td class="num">${esc(money(unitPrice(s, qty), s.currency))}</td>
       <td class="hide-s" title="${esc(`${s.seller}'s own: ${arr(s.breaks).map((b) => `${b[0]}: ${b[1]}`).join(' · ')} ${s.currency || ''}`)}">${arr(s.breaks).map((b) => `${esc(b[0])}: ${esc(money(b[1], s.currency).replace(/ \S+$/, ''))}`).join(' · ')}${arr(s.breaks).length ? ` <span class="muted">${esc(toHome(1, s.currency).cur)}</span>` : ''}</td>
       <td class="muted hide-s">${esc(String(s.seen || '').slice(0, 10))}</td></tr>`).join('');
-  return `<div class="card">
-    <h2><span class="mono">${esc(p.mpn)}</span> ${p.preferred ? (arr(p.gaps).length ? `<span class="muted" title="preferred, but: ${esc(arr(p.gaps).join('; '))}">☆</span>` : '<span class="star" title="preferred">★</span>') : ''}</h2>
+  return `<div class="card"><div class="topgrid"><div>
+    <h2><span class="mono">${esc(p.mpn)}</span>${p.rev ? ` <span class="tag info" title="the part's revision: raised when its footprint, 3D model or symbol changes">rev ${esc(p.rev)}</span>` : ''} ${p.preferred ? (arr(p.gaps).length ? `<span class="muted" title="preferred, but: ${esc(arr(p.gaps).join('; '))}">☆</span>` : '<span class="star" title="preferred">★</span>') : ''}</h2>
     <div class="muted">${esc(p.id)} · ${esc(p.maker)}</div>
     <p>${esc(p.description)}</p>
     <div>${problems(p, qty).map(tag).join('')}</div>
@@ -364,12 +364,13 @@ function viewPart(id) {
       ${p.datasheet && /^https?:\/\//.test(p.datasheet) ? `<dt>Datasheet</dt><dd><a href="${esc(p.datasheet)}" rel="noopener">${esc(p.datasheet)}</a></dd>` : ''}
       ${p.preferred && arr(p.gaps).length ? `<dt>Not yet preferred</dt><dd>${arr(p.gaps).map(esc).join('; ')}</dd>` : ''}
       <dt>Shelf</dt><dd>${esc(p.on_shelf || 0)}${lots.length ? ` in ${lots.map((l) => `${esc(l.id)} <span class="mono">${esc(l.place || '?')}</span> (${esc(l.left)})`).join(', ')}` : ''}</dd>
-      ${usedBy(p.id).length ? `<dt>Products</dt><dd>${usedBy(p.id).map(({ p: pr, l }) => `<a href="#product/${esc(pr.id)}">${esc(pr.id)}</a> <span class="tag info">${esc(pr.state)}</span> ${esc(l.qty)} × <span class="muted">${esc(l.refs)}</span>`).join('<br>')}</dd>` : ''}
+      ${usedBy(p.id).length ? `<dt>Products</dt><dd>${usedBy(p.id).map(({ p: pr, l }) => `<a href="#product/${esc(pr.id)}">${esc(pr.id)}</a> <span class="tag info">${esc(pr.state)}</span>${l.part_rev ? ` <span class="tag ${p.rev > l.part_rev ? 'warn' : 'info'}">uses rev ${esc(l.part_rev)}</span>` : ''} ${esc(l.qty)} × <span class="muted">${esc(l.refs)}</span>`).join('<br>')}</dd>` : ''}
       ${needs.length ? `<dt>Needed by</dt><dd>${needs.map((n) => `${esc(n.project)} ${esc(n.qty)}`).join(', ')}</dd>` : ''}
     </dl>
     ${p.facts ? factCard(p.facts) : '<p class="muted">Not checked against its datasheet yet: no public facts for this number.</p>'}
-  </div>
+  </div>${cadPanel(p)}</div></div>
   ${lifeCard(p)}
+  ${libraryCard(p)}
   ${alternatesOf(p, qty)}
   <div class="wide"><table><thead><tr><th>Seller</th><th>Code</th><th>Stock</th><th>Min</th><th title="days the maker takes to deliver when the seller has none">Lead, days</th><th>Each for ${qty}</th><th class="hide-s">Price breaks</th><th class="hide-s">Seen</th></tr></thead>
   <tbody>${src || '<tr><td colspan="8" class="muted">No seller known.</td></tr>'}</tbody></table></div>
@@ -928,6 +929,195 @@ function csvOf(t) {
   return [t.columns.map((c) => cell(c.label)).join(','), ...rows.map((r) => t.columns.map((c) => cell(c.csv ? c.csv(r) : c.get(r))).join(','))].join('\n') + '\n';
 }
 
+// ---------------------------------------------------------------- the part's library
+
+// The footprint, symbol and 3D model the catalogue keeps for a part (sourcecraft cad take), read
+// from data/lib/<document>.json when the part's page opens.
+const libDoc = (kind, name) => `lib-${kind}-${String(name).replace(/:/g, '__').replace(/[^A-Za-z0-9._-]/g, '-')}`;
+const libCache = new Map();
+function libFetch(doc) {
+  if (!libCache.has(doc)) libCache.set(doc, fetch(`data/lib/${doc}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  return libCache.get(doc);
+}
+
+function cadPanel(p) {
+  const v = p.view || {};
+  if (!v.footprint && !v.symbol) return '';
+  return `<div class="cad" data-fp="${esc(v.footprint ? libDoc('fp', v.footprint) : '')}" data-sym="${esc(v.symbol ? libDoc('sym', v.symbol) : '')}">
+    <canvas class="model" width="640" height="480" aria-label="3D model of ${esc(p.mpn)}: drag to turn it"></canvas>
+    <div class="cadpics"><figure class="fp"><figcaption>${esc(v.footprint || '')}</figcaption></figure><figure class="sym"><figcaption>${esc(v.symbol || '')}</figcaption></figure></div>
+  </div>`;
+}
+
+const LEVEL_TAG = { bad: 'bad', warn: 'warn', info: 'info', ok: 'ok' };
+function libraryCard(p) {
+  const v = p.view || {};
+  if (!v.footprint && !v.symbol && !arr(p.revs).length) return '';
+  const checks = arr(v.checks).map((c) => `<div>${`<span class="tag ${LEVEL_TAG[c.level] || 'info'}">${esc(c.level)}</span>`} ${esc(c.what)}</div>`).join('');
+  const revs = [...arr(p.revs)].reverse().map((r) => `<tr><td class="num">${esc(r.rev)}</td><td>${esc(String(r.at || '').slice(0, 10))}</td><td>${esc(r.what)}</td></tr>`).join('');
+  return `<div class="card"><h3>Footprint, symbol and 3D model</h3>
+    <p class="muted">Kept in the catalogue and handed out from it: <span class="mono">sourcecraft cad export DIR --product ID</span> writes a board's library. ${v.checked ? `Checked ${esc(v.checked)}.` : ''}</p>
+    ${checks}
+    <p class="dl" data-fp="${esc(v.footprint ? libDoc('fp', v.footprint) : '')}" data-sym="${esc(v.symbol ? libDoc('sym', v.symbol) : '')}"></p>
+    ${revs ? `<details><summary>Changes (rev ${esc(p.rev)})</summary><div class="wide"><table><thead><tr><th>Rev</th><th>Day</th><th>What changed</th></tr></thead><tbody>${revs}</tbody></table></div></details>` : ''}
+  </div>`;
+}
+
+// KiCad's drawing put in the page as it is, without anything that could run, and cropped to what
+// is drawn (KiCad's page leaves room around the part).
+function svgInto(fig, svg, alt) {
+  if (!svg) { fig.insertAdjacentHTML('afterbegin', '<span class="muted">not drawn</span>'); return; }
+  const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+  const el = doc.documentElement;
+  if (!el || el.nodeName !== 'svg') return;
+  el.querySelectorAll('script, foreignObject, iframe, a').forEach((x) => x.remove());
+  for (const x of [el, ...el.querySelectorAll('*')]) for (const at of [...x.attributes]) if (/^on/i.test(at.name) || /^\s*javascript:/i.test(at.value) || at.name === 'href' || at.name === 'xlink:href') x.removeAttribute(at.name);
+  const node = document.importNode(el, true);
+  node.removeAttribute('width'); node.removeAttribute('height');
+  node.classList.add('zoom');
+  node.setAttribute('role', 'img'); node.setAttribute('aria-label', alt);
+  fig.insertAdjacentElement('afterbegin', node);
+  try {
+    const b = node.getBBox();
+    if (b.width > 0 && b.height > 0) {
+      const m = Math.max(b.width, b.height) * 0.06;
+      node.setAttribute('viewBox', `${b.x - m} ${b.y - m} ${b.width + 2 * m} ${b.height + 2 * m}`);
+    }
+  } catch { /* not drawn yet: KiCad's own frame stays */ }
+}
+
+// A drawing seen large over the page; a click or Escape closes it.
+document.addEventListener('click', (e) => {
+  const pic = e.target.closest('svg.zoom');
+  const open = document.querySelector('.lightbox');
+  if (open) { open.remove(); return; }
+  if (!pic) return;
+  const box = document.createElement('div');
+  box.className = 'lightbox';
+  const big = pic.cloneNode(true);
+  big.classList.remove('zoom');
+  const say = document.createElement('div');
+  say.textContent = pic.getAttribute('aria-label') || '';
+  box.append(big, say);
+  document.body.append(box);
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelector('.lightbox')?.remove(); });
+
+function saveFile(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+function wireCad() {
+  for (const box of document.querySelectorAll('.cad')) {
+    if (box.dataset.fp) libFetch(box.dataset.fp).then((d) => {
+      if (!d) return;
+      svgInto(box.querySelector('.fp'), d.svg, `footprint ${d.footprint}`);
+      if (d.mesh) model3d(box.querySelector('canvas.model'), JSON.parse(d.mesh));
+      else box.querySelector('canvas.model').hidden = true;
+    });
+    else box.querySelector('canvas.model').hidden = true;
+    if (box.dataset.sym) libFetch(box.dataset.sym).then((d) => d && svgInto(box.querySelector('.sym'), d.svg, `symbol ${d.symbol}`));
+  }
+  for (const dl of document.querySelectorAll('p.dl')) {
+    const links = [];
+    const done = () => { dl.innerHTML = links.length ? `Download: ${links.join(' · ')}` : ''; };
+    Promise.all([dl.dataset.fp && libFetch(dl.dataset.fp), dl.dataset.sym && libFetch(dl.dataset.sym)]).then(([fp, sym]) => {
+      const keep = [];
+      if (fp) {
+        const n = String(fp.footprint).split(':').pop();
+        keep.push([`${n}.kicad_mod`, fp.kicad_mod]);
+        if (fp.step) keep.push([fp.model_name || `${n}.step`, fp.step]);
+      }
+      if (sym) keep.push([`${String(sym.symbol).split(':').pop()}.kicad_sym`, `(kicad_symbol_lib\n\t(version 20241209)\n\t(generator "sourcecraft")\n\t${sym.kicad_sym}\n)\n`]);
+      keep.forEach(([name], i) => links.push(`<a href="#" data-i="${i}">${esc(name)}</a>`));
+      done();
+      dl.querySelectorAll('a').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); const [name, text] = keep[Number(a.dataset.i)]; saveFile(name, text); }));
+      const src = (fp || sym || {}).source;
+      if (src) dl.insertAdjacentHTML('beforeend', ` <span class="muted small">(${esc(src)})</span>`);
+    });
+  }
+}
+
+// A part's 3D model turning slowly on its own, as a figure in a game waits; drag to turn it, and a
+// moment after it is let go it carries on by itself. WebGL 2, no library.
+function model3d(canvas, mesh) {
+  const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: false });
+  if (!gl) { canvas.hidden = true; return; }
+  const tris = [];
+  let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const part of arr(mesh.parts)) for (let k = 0; k < part.p.length; k += 3) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], part.p[k + a]); hi[a] = Math.max(hi[a], part.p[k + a]); }
+  const mid = lo.map((l, a) => (l + hi[a]) / 2);
+  const radius = Math.max(1, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2) / 1000;
+  for (const part of arr(mesh.parts)) {
+    const c = part.c.match(/\w\w/g).map((h) => parseInt(h, 16) / 255);
+    const P = (i) => [(part.p[i * 3] - mid[0]) / 1000, (part.p[i * 3 + 1] - mid[1]) / 1000, (part.p[i * 3 + 2] - mid[2]) / 1000];
+    for (let k = 0; k + 2 < part.i.length; k += 3) {
+      const a = P(part.i[k]), b = P(part.i[k + 1]), d = P(part.i[k + 2]);
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+      let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      const l = Math.hypot(...n) || 1; n = n.map((x) => x / l);
+      for (const q of [a, b, d]) tris.push(...q, ...n, ...c);
+    }
+  }
+  const vs = `#version 300 es
+  in vec3 p; in vec3 n; in vec3 c; uniform mat4 m; uniform mat4 v; out vec3 vn; out vec3 vc;
+  void main() { vn = mat3(m) * n; vc = c; gl_Position = v * m * vec4(p, 1.0); }`;
+  const fs = `#version 300 es
+  precision mediump float; in vec3 vn; in vec3 vc; out vec4 o;
+  void main() { vec3 nn = normalize(vn); float k = abs(dot(nn, normalize(vec3(0.4, 0.8, 0.6)))); float r = abs(dot(nn, normalize(vec3(-0.6, 0.3, 0.7)))); o = vec4(vc * (0.32 + 0.55 * k + 0.2 * r), 1.0); }`;
+  const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { canvas.hidden = true; return; }
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(tris), gl.STATIC_DRAW);
+  [['p', 0], ['n', 12], ['c', 24]].forEach(([name, off]) => { const at = gl.getAttribLocation(prog, name); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 3, gl.FLOAT, false, 36, off); });
+  const count = tris.length / 9;
+  const um = gl.getUniformLocation(prog, 'm'), uv = gl.getUniformLocation(prog, 'v');
+  gl.enable(gl.DEPTH_TEST);
+  const mul = (a, b) => { const o = new Array(16).fill(0); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
+  const rotY = (t) => [Math.cos(t), 0, -Math.sin(t), 0, 0, 1, 0, 0, Math.sin(t), 0, Math.cos(t), 0, 0, 0, 0, 1];
+  const rotX = (t) => [1, 0, 0, 0, 0, Math.cos(t), Math.sin(t), 0, 0, -Math.sin(t), Math.cos(t), 0, 0, 0, 0, 1];
+  let yaw = 0.6, pitch = 0.55, drag = null, letGo = -1e9;
+  canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    yaw += (e.clientX - drag.x) * 0.012; pitch = Math.max(-1.4, Math.min(1.4, pitch + (e.clientY - drag.y) * 0.012));
+    drag = { x: e.clientX, y: e.clientY };
+  });
+  const up = () => { drag = null; letGo = performance.now(); };
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+  let last = performance.now();
+  const frame = (now) => {
+    if (!canvas.isConnected) return;
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    const idle = !drag && now - letGo > 1500;
+    if (idle) yaw += dt * 0.45;
+    const t = now / 1000;
+    // At rest it breathes: a slow nod and a small rise and fall.
+    const nod = idle ? 0.07 * Math.sin(t * 0.8) : 0;
+    const rise = idle ? 0.05 * radius * Math.sin(t * 1.3) : 0;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (canvas.width !== w * devicePixelRatio || canvas.height !== h * devicePixelRatio) { canvas.width = w * devicePixelRatio; canvas.height = h * devicePixelRatio; }
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const model = mul(rotX(pitch + nod), rotY(yaw));
+    const f = 1 / Math.tan(0.35), aspect = w / Math.max(1, h), dist = radius * 3.2, near = radius * 0.1, far = radius * 10;
+    const proj = [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, (2 * far * near) / (near - far), 0];
+    const view = mul(proj, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, rise, -dist, 1]);
+    gl.uniformMatrix4fv(um, false, model); gl.uniformMatrix4fv(uv, false, view);
+    gl.drawArrays(gl.TRIANGLES, 0, count);
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
 // ---------------------------------------------------------------- settings
 
 // Every setting: what it is now, where it is kept and how it is changed. The catalogue's own
@@ -987,6 +1177,7 @@ function route() {
     current = null;
     $('#view').innerHTML = name === 'part' ? viewPart(arg) : name === 'product' ? viewProduct(arg) : name === 'fact' ? viewFact(arg) : name === 'fab' ? viewFab(arg) : name === 'stackup' ? viewStackup(arg) : name === 'run' ? viewRun(arg) : name === 'settings' ? viewSettings() : '<div class="empty">Not here.</div>';
     wireCharts();
+    wireCad();
   }
   const w = arr(data.watch).filter((x) => x.level === 'bad').length;
   const wa = document.querySelector('nav a[href="#watch"]');
