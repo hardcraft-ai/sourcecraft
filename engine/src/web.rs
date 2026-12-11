@@ -157,10 +157,11 @@ pub fn export(dir: &Path, bundle: &Json) -> Result<(), String> {
 
 /// Serve the pages on this machine (127.0.0.1), the bundle made anew for every request.
 ///
-/// `POST /api/settings` with `{"key": .., "value": ..}` changes one of the catalogue's settings. It
-/// is taken only with the header `X-SourceCraft: 1`, which a page of another site cannot send without
-/// asking first (and is not answered), so that only these pages change settings.
-pub fn serve(port: u16, make: impl Fn() -> Result<Json, String>, lib: impl Fn(&str) -> Option<Json>, set: impl Fn(&str, &str) -> Result<String, String>, mut said: impl FnMut(&str)) -> Result<(), String> {
+/// `POST /api/<what>` with a JSON body changes the catalogue (`settings`: `{"key": .., "value": ..}`;
+/// `candidates`: `{"part": .., "mpn": .., "on": true}`). It is taken only with the header
+/// `X-SourceCraft: 1`, which a page of another site cannot send without asking first (and is not
+/// answered), so that only these pages change the catalogue.
+pub fn serve(port: u16, make: impl Fn() -> Result<Json, String>, lib: impl Fn(&str) -> Option<Json>, act: impl Fn(&str, &Json) -> Result<String, String>, mut said: impl FnMut(&str)) -> Result<(), String> {
     let l = TcpListener::bind(("127.0.0.1", port)).map_err(|e| format!("port {port}: {e}"))?;
     said(&format!("http://127.0.0.1:{port}/"));
     for s in l.incoming() {
@@ -190,13 +191,13 @@ pub fn serve(port: u16, make: impl Fn() -> Result<Json, String>, lib: impl Fn(&s
         let (method, path) = (words.next().unwrap_or(""), words.next().unwrap_or("/"));
         let path = path.split('?').next().unwrap_or("/").trim_start_matches('/');
         let path = if path.is_empty() { "index.html" } else { path };
-        let (code, kind, body): (&str, &str, Vec<u8>) = if method == "POST" && path == "api/settings" {
+        let (code, kind, body): (&str, &str, Vec<u8>) = if let Some(what) = path.strip_prefix("api/").filter(|_| method == "POST") {
             let mut b = vec![0u8; length.min(16 * 1024)];
             let asked = std::io::Read::read_exact(&mut r, &mut b).ok().and_then(|_| Json::parse(&String::from_utf8_lossy(&b)).ok());
             match asked {
                 _ if !ours => ("403 Forbidden", "text/plain", b"from these pages only".to_vec()),
-                None => ("400 Bad Request", "text/plain", b"{\"key\":..,\"value\":..}".to_vec()),
-                Some(j) => match set(&crate::catalog::text(&j, "key"), &crate::catalog::text(&j, "value")) {
+                None => ("400 Bad Request", "text/plain", b"a JSON body".to_vec()),
+                Some(j) => match act(what, &j) {
                     Ok(said) => ("200 OK", "text/plain", said.into_bytes()),
                     Err(e) => ("400 Bad Request", "text/plain", e.into_bytes()),
                 },

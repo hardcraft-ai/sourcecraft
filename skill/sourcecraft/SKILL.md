@@ -308,8 +308,8 @@ risk (going out, last-time buy, no stock, a single source, stock running out, to
 and in any), judging each as equal, drop-in, pin-compatible or functional by the parameters, other makers first.
 The kinds end in `?`: they are proposals. For the best few, read the candidate's datasheet with the user: the
 pinout against the part's (a same package is not a same pinout), what `differs` means for this board (a lower
-supply limit, a narrower temperature range), then `sourcecraft add MPN` and `sourcecraft alternate PART MPN --kind K
---differs ..`. A functional one needs a footprint and symbol of its own and a new revision of the board.
+supply limit, a narrower temperature range), then `sourcecraft candidates choose PART MPN` (the user may also press
+Choose on the part's page); `--remove` takes it back. Choose only what the user has decided. A functional one needs a footprint and symbol of its own and a new revision of the board.
 
 DigiKey gives its notices of change only to a person who has signed in once: `sourcecraft seller digikey sign-in`
 prints the page to open; after the sign-in the browser goes to the address set in the user's DigiKey application

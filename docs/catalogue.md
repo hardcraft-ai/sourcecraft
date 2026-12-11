@@ -97,7 +97,12 @@ values are not differences. Kept with the part, `candidates` (found, from, why, 
 kind, package, stock, price, currency, status, via, description, url, digikey, differs, check), at most four of
 each kind, the most interchangeable, other makers and most in stock first; searched again when a week old. The
 watch tells each part at risk with its candidates (flag `candidates`) and the part's page shows them. A candidate
-is a proposal: its datasheet and pinout are read before it is approved (`sourcecraft add`, `sourcecraft alternate`).
+is a proposal: its datasheet and pinout are read before it is approved. `sourcecraft candidates choose PART MPN`
+approves one: it comes into the catalogue (only considered, not preferred), by its DigiKey code, and becomes an
+alternate of the kind it was judged, what differs and what to check written with it, so that its stock is
+followed like the part's; `--remove` takes the choice back. The part's page has a button for it where the pages
+are served on this machine (`sourcecraft serve`: `POST /api/candidates` with `{"part", "mpn", "on"}`, from these
+pages only); on pages written out (`sourcecraft web`) the button copies the command.
 
 ## Products and their state
 
