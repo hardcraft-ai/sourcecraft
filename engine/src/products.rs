@@ -993,6 +993,12 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
     for (prod, part, used, now, what) in behind(cat) {
         out.push(Warning { level: "info", part, what: format!("{prod} uses rev {used} of it, it is at rev {now} ({what}): check it on the board's next revision"), used_by: vec![prod], flag: "library", slack: None });
     }
+    // Where the board's own drawing and its bill differ (sourcecraft cad take --project).
+    for prod in load(cat).iter().filter(|p| active(p)) {
+        for d in prod.get("board").and_then(|b| b.get("differs")).map(|d| d.as_arr().to_vec()).unwrap_or_default() {
+            out.push(Warning { level: "warn", part: text(&d, "part"), what: format!("{}: take the bill anew from the board", text(&d, "what")), used_by: vec![text(prod, "id")], flag: "library", slack: None });
+        }
+    }
     out.sort_by(|a, b| rank(a.level).cmp(&rank(b.level)).then(slack(a).total_cmp(&slack(b))).then(b.used_by.iter().any(|u| u.contains("(prod)")).cmp(&a.used_by.iter().any(|u| u.contains("(prod)")))).then(a.part.cmp(&b.part)));
     out
 }
@@ -1001,6 +1007,18 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
 /// and those that went away.
 /// The lines of products whose part has a newer revision than the board was made with: the
 /// footprint, model or symbol changed after it. [(product, part, used, now, what changed)].
+/// Whether what a board took of a part at revision `used` has changed since: a footprint or symbol
+/// it had is another now, or at another revision. One added where there was none is not a change
+/// to the board. A revision kept without the document's own counts as its first.
+fn changed_since(part: &Json, used: f64) -> bool {
+    let revs = part.get("revs").map(|r| r.as_arr().to_vec()).unwrap_or_default();
+    let (Some(then), Some(now)) = (revs.iter().rfind(|x| num(x, "rev") <= used), revs.last()) else { return true };
+    ["footprint", "symbol"].iter().any(|k| {
+        let was = text(then, k);
+        !was.is_empty() && (was != text(now, k) || num(then, &format!("{k}_rev")).max(1.0) != num(now, &format!("{k}_rev")).max(1.0))
+    })
+}
+
 pub fn behind(cat: &Catalog) -> Vec<(String, String, f64, f64, String)> {
     let parts: std::collections::HashMap<String, Json> = cat.parts().into_iter().map(|p| (text(&p, "id"), p)).collect();
     let mut out = Vec::new();
@@ -1008,7 +1026,7 @@ pub fn behind(cat: &Catalog) -> Vec<(String, String, f64, f64, String)> {
         for l in pr.get("bom").map(|b| b.as_arr()).unwrap_or(&[]) {
             let Some(part) = parts.get(&text(l, "part")) else { continue };
             let (used, now) = (num(l, "part_rev"), num(part, "rev"));
-            if used > 0.0 && now > used {
+            if used > 0.0 && now > used && changed_since(part, used) {
                 let what: Vec<String> = part.get("revs").map(|r| r.as_arr().iter().filter(|x| num(x, "rev") > used).map(|x| text(x, "what")).collect()).unwrap_or_default();
                 out.push((text(pr, "id"), text(part, "id"), used, now, what.join("; ")));
             }
@@ -1185,8 +1203,17 @@ mod tests {
 
     #[test]
     fn a_board_made_with_an_older_revision_of_a_part_is_told_to_check_it() {
-        let products = r#"{"products":[{"id":"b","state":"prod","bom":[{"part":"P0001","qty":1,"part_rev":1},{"part":"P0002","qty":1}]}]}"#;
-        let cat = cat_with(&[r#"{"id":"P0001","rev":2,"revs":[{"rev":1,"what":"footprint A"},{"rev":2,"what":"footprint B"}]}"#, r#"{"id":"P0002","rev":1}"#], products, r#"{"needs":[]}"#);
+        let products = r#"{"products":[{"id":"b","state":"prod","bom":[{"part":"P0001","qty":1,"part_rev":1},{"part":"P0002","qty":1},{"part":"P0003","qty":1,"part_rev":1}]}]}"#;
+        let cat = cat_with(
+            &[
+                r#"{"id":"P0001","rev":2,"revs":[{"rev":1,"footprint":"A","what":"footprint A"},{"rev":2,"footprint":"B","what":"footprint B"}]}"#,
+                r#"{"id":"P0002","rev":1}"#,
+                // A symbol added where there was none changes nothing the board took.
+                r#"{"id":"P0003","rev":2,"revs":[{"rev":1,"footprint":"A","what":"footprint A"},{"rev":2,"footprint":"A","footprint_rev":1,"symbol":"S","symbol_rev":1,"what":"symbol S"}]}"#,
+            ],
+            products,
+            r#"{"needs":[]}"#,
+        );
         let b = behind(&cat);
         assert_eq!(b.len(), 1);
         assert_eq!((b[0].1.as_str(), b[0].2, b[0].3, b[0].4.as_str()), ("P0001", 1.0, 2.0, "footprint B"));
