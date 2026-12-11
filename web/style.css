@@ -124,5 +124,5 @@ form.set { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; } fo
 .lightbox svg { background: #f6f5f0; border-radius: 10px; padding: 1.2rem; width: min(82vw, 900px); height: min(76vh, 700px); object-fit: contain; }
 .lightbox div { color: #ddd; margin-top: .6rem; font-size: .85rem; }
 
-button.choose { white-space: nowrap; }
+button.choose, button.unalt { white-space: nowrap; }
 button.choose.chosen { border-color: var(--accent); }

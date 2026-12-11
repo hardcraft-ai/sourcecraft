@@ -17,6 +17,7 @@ pub mod lookup;
 pub mod money;
 pub mod preferred;
 pub mod products;
+pub mod publish;
 pub mod replace;
 pub mod sellers;
 pub mod settings;
