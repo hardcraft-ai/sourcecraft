@@ -386,8 +386,9 @@ create table product_state_change (
   org text not null,
   product text not null,
   at timestamptz not null,
+  seq integer not null default 1,      -- 2, 3, .. for a change in the same second as the one before
   state text not null references product_state on update cascade,
-  primary key (org, product, at),
+  primary key (org, product, at, seq),
   foreign key (org, product) references product on delete cascade on update cascade
 );
 
@@ -420,13 +421,14 @@ create table product_cost (
   org text not null,
   product text not null,
   at timestamptz not null,
+  seq integer not null default 1,      -- 2, 3, .. for one worked out in the same second as the one before
   cost numeric not null check (cost >= 0),
   currency text not null check (currency ~ '^[A-Z]{3}$'),
   lines integer not null,
   missing integer not null,
   bill text not null,
   why text not null,
-  primary key (org, product, at),
+  primary key (org, product, at, seq),
   foreign key (org, product) references product on delete cascade on update cascade
 );
 

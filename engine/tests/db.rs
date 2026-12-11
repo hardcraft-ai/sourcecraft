@@ -137,6 +137,14 @@ fn a_home_of_files_goes_into_the_database_is_used_there_and_comes_back() {
 
     assert_eq!(ok(&["orgs"]), "acme\nother\n");
 
+    // A product's states are kept each one, also two changes in one second.
+    ok(&["product", "add", "box", "--state", "poc", "--org", "acme"]);
+    ok(&["product", "state", "box", "dev", "--org", "acme"]);
+    ok(&["product", "state", "box", "poc", "--org", "acme"]);
+    let shown = Json::parse(&ok(&["product", "show", "box", "--json", "--org", "acme"])).unwrap();
+    let states: Vec<String> = shown.get("states").map(|s| s.as_arr().iter().map(|x| x.get("state").and_then(|v| v.as_str()).unwrap_or("").to_string()).collect()).unwrap_or_default();
+    assert_eq!(states, ["poc", "dev", "poc"], "{}", shown.write());
+
     // A fact and a digest are taken in from a file of one's own: checked first, then kept.
     let bad = base.join("bad.json");
     write(&bad, r#"{"mpn":"REG50","maker":"Acme"}"#);

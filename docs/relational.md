@@ -105,9 +105,9 @@ Data the schema refuses is fixed in the catalogue before the move, not let throu
 6. **Editing.** A database editor (NocoDB, its own data kept apart) on the tables, and forms and tables made from
    the schema for the application pages.
 
-## Where it stands (11.12.2026)
+## Where it stands (12.12.2026)
 
-Steps 1–3 are done on the branch `wip/relaatiokanta`. A copy of the live database (`pg_dump`, both catalogues,
+Steps 1–4 are done on the branch `wip/relaatiokanta`. A copy of the live database (`pg_dump`, both catalogues,
 720 parts) was migrated by `sourcecraft db migrate` in 7.5 s. `db export` before and after gives the same files,
 apart from what the schema normalises on purpose:
 
@@ -120,3 +120,23 @@ apart from what the schema normalises on purpose:
 All the price history lines are the same. The read commands compared (`list`, `stock`, `needs`, `products`,
 `show --json`, `show --history`, `facts list`, `lookup --json`, `db log`, for both organisations) answer the same,
 apart from the lifecycle case and the database's name.
+
+### The proof (step 4)
+
+Both engines were run on the same frozen copy of the live database: the released one on the old tables, the new
+one on the migrated tables, 1537 commands for both organisations — every part (`show --json`, `show --history`),
+every product (`product show`, also `--json`), every fact (`facts show --json`, `lookup --json`, `digest`), and
+`list`, `preferred`, `candidates --all`, `products`, `product quotes`, `product runs`, `watch`, `stock`, `needs`,
+`sellers`, `settings`, `fabs`, `facts list`, `db log`, as text and `--json`.
+
+- 1098 outputs are the same byte for byte;
+- 370 differ only in the order of the fields of a JSON object;
+- the rest only in the normalisations above, and in the database's name.
+
+The pages' data (`web DIR`) agrees the same way. Changes made with the new engine on the copy (preferred and back,
+an alternate added and removed, a lot, a need, a product's state there and back, the currency set) touch only the
+documents they should.
+
+The proof found one fault, fixed before the switch: two state changes of a product in one second were one row (the
+key was the second), so the second change was lost. `product_state_change` and `product_cost` are now keyed by the
+time and the place among those of the same second.

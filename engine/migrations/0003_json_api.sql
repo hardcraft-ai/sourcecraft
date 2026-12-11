@@ -65,6 +65,11 @@ create function at(j json) returns timestamptz language sql immutable as $$
   select nullif(j #>> '{}', '')::timestamptz
 $$;
 
+-- The entries of a list stamped with a time, each with its place among those of the same second (1, 2, ..).
+create function seq_rows(a json) returns table (v json, seq integer) language sql immutable as $$
+  select e.v, (row_number() over (partition by at(e.v->'at') order by e.r))::integer from json_array_elements(a) with ordinality e(v, r)
+$$;
+
 create function day(j json) returns date language sql immutable as $$
   select nullif(j #>> '{}', '')::date
 $$;
@@ -395,7 +400,7 @@ create function doc_body(o text, d text) returns json language sql stable as $$
         'bom', coalesce((select json_agg(json_build_object('qty', b.qty, 'refs', b.refs, 'value', b.value, 'footprint', b.footprint,
                                                            'part', b.part, 'part_rev', b.part_rev) order by b.line)
                          from bom_line b where b.org = p.org and b.product = p.id), '[]'),
-        'states', coalesce((select json_agg(json_build_object('state', s.state, 'at', stamp_text(s.at)) order by s.at)
+        'states', coalesce((select json_agg(json_build_object('state', s.state, 'at', stamp_text(s.at)) order by s.at, s.seq)
                             from product_state_change s where s.org = p.org and s.product = p.id), '[]'),
         'bom_from', case when p.bom_file is not null or p.bom_at is not null then
                       json_build_object('file', p.bom_file, 'at', stamp_text(p.bom_at)) end,
@@ -419,7 +424,7 @@ create function doc_body(o text, d text) returns json language sql stable as $$
         'order', case when p.order_on is not null or p.order_boards is not null then
                    json_build_object('on', p.order_on, 'boards', p.order_boards) end,
         'costs', (select json_agg(json_build_object('at', stamp_text(c.at), 'v', c.cost, 'currency', c.currency, 'lines', c.lines,
-                                                    'missing', c.missing, 'bill', c.bill, 'why', c.why) order by c.at)
+                                                    'missing', c.missing, 'bill', c.bill, 'why', c.why) order by c.at, c.seq)
                   from product_cost c where c.org = p.org and c.product = p.id),
         'board', case when p.board_project is not null then json_build_object('project', p.board_project, 'read', p.board_read,
                    'differs', coalesce((select json_agg(json_build_object('part', x.part, 'what', x.what) order by x.part, x.what)
@@ -550,10 +555,10 @@ begin
         held = excluded.held, bom_file = excluded.bom_file, bom_at = excluded.bom_at, board_project = excluded.board_project,
         board_read = excluded.board_read, order_on = excluded.order_on, order_boards = excluded.order_boards;
       delete from product_state_change x where x.org = o and x.product = pr->>'id'
-        and not exists (select 1 from json_array_elements(arr(pr->'states')) v where at(v->'at') = x.at);
-      insert into product_state_change (org, product, at, state)
-        select distinct on (at(v->'at')) o, pr->>'id', at(v->'at'), v->>'state' from json_array_elements(arr(pr->'states')) v order by at(v->'at')
-      on conflict (org, product, at) do update set state = excluded.state;
+        and not exists (select 1 from seq_rows(arr(pr->'states')) v where at(v.v->'at') = x.at and v.seq = x.seq);
+      insert into product_state_change (org, product, at, seq, state)
+        select o, pr->>'id', at(v.v->'at'), v.seq, v.v->>'state' from seq_rows(arr(pr->'states')) v
+      on conflict (org, product, at, seq) do update set state = excluded.state;
       delete from bom_line x where x.org = o and x.product = pr->>'id'
         and not exists (select 1 from json_array_elements(arr(pr->'bom')) v where v->>'refs' = x.refs);
       insert into bom_line (org, product, refs, line, qty, value, footprint, part, part_rev)
@@ -568,12 +573,12 @@ begin
         select o, pr->>'id', v->>'part', v->>'what' from json_array_elements(arr(pr->'board'->'differs')) v
       on conflict do nothing;
       delete from product_cost x where x.org = o and x.product = pr->>'id'
-        and not exists (select 1 from json_array_elements(arr(pr->'costs')) v where at(v->'at') = x.at);
-      insert into product_cost (org, product, at, cost, currency, lines, missing, bill, why)
-        select distinct on (at(v->'at')) o, pr->>'id', at(v->'at'), num(v->'v'), v->>'currency', whole(v->'lines'), whole(v->'missing'),
-               v->>'bill', coalesce(v->>'why', '')
-        from json_array_elements(arr(pr->'costs')) v order by at(v->'at')
-      on conflict (org, product, at) do update set cost = excluded.cost, currency = excluded.currency, lines = excluded.lines,
+        and not exists (select 1 from seq_rows(arr(pr->'costs')) c where at(c.v->'at') = x.at and c.seq = x.seq);
+      insert into product_cost (org, product, at, seq, cost, currency, lines, missing, bill, why)
+        select o, pr->>'id', at(c.v->'at'), c.seq, num(c.v->'v'), c.v->>'currency', whole(c.v->'lines'), whole(c.v->'missing'),
+               c.v->>'bill', coalesce(c.v->>'why', '')
+        from seq_rows(arr(pr->'costs')) c
+      on conflict (org, product, at, seq) do update set cost = excluded.cost, currency = excluded.currency, lines = excluded.lines,
         missing = excluded.missing, bill = excluded.bill, why = excluded.why;
       delete from quote where org = o and product = pr->>'id' and n > json_array_length(arr(pr->'quotes'));
       insert into quote (org, product, n, at, quoted_on, fab, rev, board, boards, total, a_board, currency, note,
