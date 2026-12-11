@@ -109,9 +109,11 @@ in the catalogue.
 
 **Publishing the pages.** `sourcecraft settings set publish host:/folder` says where this machine publishes a
 catalogue's pages (in `<home>/settings.json`, `publish` by catalogue; `none` for nowhere; never from the pages).
-`sourcecraft publish` writes them out and copies them there over ssh into a new folder, swapped in whole. A
-candidate chosen, an alternate approved or removed, or a change made from the served pages publishes them again
-at once; a failure to publish is told, and the change stands.
+`sourcecraft publish` writes them out and copies them there over ssh into a new folder, swapped in whole. Any
+command that changes the catalogue (a part added or refreshed, a bill taken from the board, a footprint taken, a
+candidate chosen, an alternate approved or removed) publishes them again once at its end, telling it on stderr so
+that `--json` stays clean; a change made from the served pages publishes them at once. A failure to publish is
+told, and the change stands.
 
 ## Products and their state
 
