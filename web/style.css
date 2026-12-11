@@ -49,6 +49,10 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .tag.warn { background: var(--warn-bg); color: var(--warn); }
 .tag.info { background: var(--info-bg); color: var(--info); }
 .tag.ok { background: var(--soft); color: var(--accent); }
+.tag.long { white-space: normal; border-radius: 6px; }
+.alt { font-size: .82rem; margin-top: .15rem; }
+.alt.no { opacity: .6; }
+.wide.below { margin-bottom: 1.2rem; }
 .star { color: var(--accent); }
 .wide { overflow-x: auto; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin-bottom: 1rem; }

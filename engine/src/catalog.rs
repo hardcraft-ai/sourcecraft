@@ -202,8 +202,7 @@ impl Catalog {
         self.doc("catalogue").and_then(|k| k.get("removed").map(|r| r.as_arr().iter().filter_map(|r| id_number(&text(r, "id"))).max().unwrap_or(0))).unwrap_or(0)
     }
 
-    /// The part a word stands for: its id, its maker's number (or one of its alternatives), or a
-    /// seller's code for it.
+    /// The part a word stands for: its id, its maker's number, or a seller's code for it.
     pub fn find(&self, word: &str) -> Option<Json> {
         let w = word.trim().to_lowercase();
         if w.is_empty() {
@@ -262,10 +261,10 @@ pub fn num(j: &Json, k: &str) -> f64 {
     j.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0)
 }
 
-/// Every number a part is known by: the maker's, its alternatives' and the sellers' codes.
+/// Every number a part is known by: the maker's and the sellers' codes. Its alternates are parts
+/// of their own and go by their own numbers.
 pub fn numbers(p: &Json) -> Vec<String> {
     let mut v = vec![text(p, "mpn")];
-    v.extend(p.get("alternates").map(|a| a.as_arr()).unwrap_or(&[]).iter().filter_map(|a| a.as_str().map(String::from).or_else(|| a.get("mpn").and_then(|m| m.as_str()).map(String::from))));
     v.extend(p.get("sources").map(|a| a.as_arr()).unwrap_or(&[]).iter().map(|s| text(s, "code")));
     v.retain(|n| !n.is_empty());
     v

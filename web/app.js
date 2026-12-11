@@ -65,7 +65,48 @@ function usedBy(id) {
   return out;
 }
 
-const tag = ([lvl, t]) => `<span class="tag ${lvl}">${esc(t)}</span>`;
+const tag = ([lvl, t]) => `<span class="tag ${lvl}${String(t).length > 44 ? ' long' : ''}">${esc(t)}</span>`;
+
+// A part's alternates: links to other parts of the catalogue, each of a kind. All but a functional
+// one fit the board as it is; a pin-compatible one says what it does not do.
+const KIND = {
+  equal: ['ok', 'the same part under another number: another packing, a grade as good or better'],
+  'drop-in': ['ok', 'another part with the same package, pins and ratings: nothing else changes'],
+  'pin-compatible': ['info', 'fits the board, but does not do quite the same: see what differs'],
+  functional: ['warn', 'does the job on another footprint: only in a new revision of the board'],
+};
+const kindTag = (k) => `<span class="tag ${(KIND[k] || ['info'])[0]}" title="${esc((KIND[k] || [0, 'kind not said: counts as drop-in'])[1])}">${esc(k || 'alternate')}</span>`;
+const altNorm = (a) => (typeof a === 'string' ? { mpn: a, kind: '' } : a);
+const stockOf = (p) => arr(p.sources).reduce((n, s) => n + (s.stock || 0), 0);
+function conditions(a) {
+  return [a.differs && `differs: ${a.differs}`, arr(a.needs).length && `needs ${arr(a.needs).join(', ')}`, a.kind === 'functional' && 'needs a new revision of the board'].filter(Boolean).join('; ');
+}
+// The parts a part is an alternate of.
+function standsFor(id) {
+  const out = [];
+  for (const p of arr(data.parts)) for (const a of arr(p.alternates).map(altNorm)) if (a.part === id) out.push({ p, a });
+  return out;
+}
+function alternatesOf(p, qty) {
+  const parts = new Map(arr(data.parts).map((x) => [x.id, x]));
+  const order = ['equal', 'drop-in', '', 'pin-compatible', 'functional'];
+  const alts = arr(p.alternates).map(altNorm).sort((a, b) => order.indexOf(a.kind || '') - order.indexOf(b.kind || ''));
+  const back = standsFor(p.id);
+  if (!alts.length && !back.length) return '';
+  const row = (a) => {
+    const o = parts.get(a.part);
+    const b = o && best(o, qty);
+    return `<tr><td>${kindTag(a.kind)}</td>
+      <td class="mono">${o ? `<a href="#part/${esc(o.id)}">${esc(o.mpn || o.id)}</a>` : esc(a.mpn)}</td>
+      <td class="num">${o ? esc(stockOf(o)) : '<span class="muted" title="not a part of the catalogue: nobody has been asked">?</span>'}</td>
+      <td class="num">${b ? `${esc(money(b.p, b.s.currency))} <span class="muted">${esc(b.s.seller)}</span>` : ''}</td>
+      <td>${esc(conditions(a))}</td><td class="muted hide-s">${esc(a.note || '')}</td></tr>`;
+  };
+  return `${alts.length ? `<h3>Alternates</h3>
+  <div class="wide below"><table><thead><tr><th>Kind</th><th>Part</th><th>Stock</th><th>Each for ${esc(qty)}</th><th>On what conditions</th><th class="hide-s">Note</th></tr></thead>
+  <tbody>${alts.map(row).join('')}</tbody></table></div>` : ''}
+  ${back.length ? `<p class="muted">May take the place of ${back.map(({ p: o, a }) => `<a href="#part/${esc(o.id)}" class="mono">${esc(o.mpn || o.id)}</a> ${kindTag(a.kind)}${conditions(a) ? ` <span title="${esc(conditions(a))}">(${esc(conditions(a))})</span>` : ''}`).join(', ')}</p>` : ''}`;
+}
 
 // ---------------------------------------------------------------- views
 
@@ -103,12 +144,12 @@ function viewWatch() {
   return {
     name: 'watch',
     rows: arr(data.watch),
-    intro: 'Parts at risk, the worst first: those of products in pilot or production, then products in development or proof of concept, then what projects need and the preferred parts. End of life, too little stock anywhere for a year of building, a single source, short on the shelf.',
+    intro: 'Parts at risk, the worst first: those of products in pilot or production, then products in development or proof of concept, then what projects need and the preferred parts. End of life, too little stock anywhere for a year of building, a single source, short on the shelf. A part no seller has is measured against its alternates: one that fits the board may be fitted on its conditions; when only a functional one is left, the board needs a new revision.',
     columns: [
       { key: 'level', label: 'Level', get: (w) => rank[w.level] ?? 3, html: (w) => tag([w.level, w.level]), csv: (w) => w.level },
       { key: 'part', label: 'Part', get: (w) => w.part, html: (w) => (w.part ? `<a href="#part/${esc(w.part)}" class="mono">${esc(w.part)}</a>` : '') },
       { key: 'mpn', label: 'Number', get: (w) => parts.get(w.part)?.mpn || '', html: (w) => `<span class="mono">${esc(parts.get(w.part)?.mpn || '')}</span>` },
-      { key: 'what', label: 'What', get: (w) => w.what },
+      { key: 'what', label: 'What', get: (w) => w.what, html: (w) => `${w.flag === 'revision' ? '<span class="tag bad" title="the part is gone and what could take its place does not fit the board">new revision needed</span> ' : ''}${esc(w.what)}` },
       { key: 'used_by', label: 'Used by', get: (w) => arr(w.used_by).join(', '), html: (w) => arr(w.used_by).map((u) => { const m = /^(.*) \((\w+)\)$/.exec(u); return m ? `<a href="#product/${esc(m[1])}">${esc(m[1])}</a> <span class="tag ${m[2] === 'prod' ? 'ok' : 'info'}">${esc(m[2])}</span>` : esc(u); }).join(' ') },
     ],
   };
@@ -150,6 +191,18 @@ function cost(p) {
   return { v, text: `${v.toFixed(2)} ${cur}${missing ? ` + ${missing} lines without an offer` : ''}`.trim() };
 }
 
+// Under a line of a product: what may take the part's place, with its conditions, so that it is
+// never fitted silently. A functional one cannot go on a board that exists.
+function altLines(part, parts, product) {
+  const order = ['equal', 'drop-in', '', 'pin-compatible', 'functional'];
+  return arr(part.alternates).map(altNorm).sort((a, b) => order.indexOf(a.kind || '') - order.indexOf(b.kind || '')).map((a) => {
+    const o = parts.get(a.part);
+    const c = conditions(a);
+    const no = a.kind === 'functional' && product.state !== 'poc';
+    return `<div class="alt${no ? ' no' : ''}" title="${esc(c)}">${kindTag(a.kind)} ${o ? `<a href="#part/${esc(o.id)}" class="mono">${esc(o.mpn || o.id)}</a> <span class="muted">${esc(stockOf(o))} in stock</span>` : `<span class="mono">${esc(a.mpn)}</span>`}${c ? ` <span class="muted">${esc(c)}</span>` : ''}</div>`;
+  }).join('');
+}
+
 function viewProduct(id) {
   const p = arr(data.products).find((x) => x.id === id);
   if (!p) return `<div class="empty">No product ${esc(id)}.</div>`;
@@ -159,7 +212,7 @@ function viewProduct(id) {
     const part = parts.get(l.part);
     const b = part && best(part, Math.max(1, (l.qty || 0) * n));
     return `<tr><td class="num">${esc(l.qty)}</td>
-      <td>${part ? `<a href="#part/${esc(part.id)}" class="mono">${esc(part.mpn || part.id)}</a>` : '<span class="tag warn">no number</span>'}</td>
+      <td>${part ? `<a href="#part/${esc(part.id)}" class="mono">${esc(part.mpn || part.id)}</a>${altLines(part, parts, p)}` : '<span class="tag warn">no number</span>'}</td>
       <td>${esc(l.value)}</td><td class="mono hide-s">${esc(l.footprint)}</td>
       <td class="num">${b ? `${esc(money(b.p, b.s.currency))} <span class="muted">${esc(b.s.seller)}</span>` : ''}</td>
       <td>${part ? problems(part, 1).map(tag).join('') : ''}</td>
@@ -272,7 +325,6 @@ function viewPart(id) {
       ${p.package ? `<dt>Package (seller)</dt><dd>${esc(p.package)}</dd>` : ''}
       ${p.lifecycle ? `<dt>Lifecycle</dt><dd>${esc(p.lifecycle)}</dd>` : ''}
       ${p.datasheet && /^https?:\/\//.test(p.datasheet) ? `<dt>Datasheet</dt><dd><a href="${esc(p.datasheet)}" rel="noopener">${esc(p.datasheet)}</a></dd>` : ''}
-      ${arr(p.alternates).length ? `<dt>Alternates</dt><dd class="mono">${arr(p.alternates).map((a) => typeof a === 'string' ? esc(a) : esc(a.mpn) + (a.kind ? ` <span class="muted">${esc(a.kind)}</span>` : '')).join(', ')}</dd>` : ''}
       ${p.preferred && arr(p.gaps).length ? `<dt>Not yet preferred</dt><dd>${arr(p.gaps).map(esc).join('; ')}</dd>` : ''}
       <dt>Shelf</dt><dd>${esc(p.on_shelf || 0)}${lots.length ? ` in ${lots.map((l) => `${esc(l.id)} <span class="mono">${esc(l.place || '?')}</span> (${esc(l.left)})`).join(', ')}` : ''}</dd>
       ${usedBy(p.id).length ? `<dt>Products</dt><dd>${usedBy(p.id).map(({ p: pr, l }) => `<a href="#product/${esc(pr.id)}">${esc(pr.id)}</a> <span class="tag info">${esc(pr.state)}</span> ${esc(l.qty)} × <span class="muted">${esc(l.refs)}</span>`).join('<br>')}</dd>` : ''}
@@ -280,6 +332,7 @@ function viewPart(id) {
     </dl>
     ${p.facts ? factCard(p.facts) : '<p class="muted">Not checked against its datasheet yet: no public facts for this number.</p>'}
   </div>
+  ${alternatesOf(p, qty)}
   <div class="wide"><table><thead><tr><th>Seller</th><th>Code</th><th>Stock</th><th>Min</th><th title="days the maker takes to deliver when the seller has none">Lead, days</th><th>Each for ${qty}</th><th class="hide-s">Price breaks</th><th class="hide-s">Seen</th></tr></thead>
   <tbody>${src || '<tr><td colspan="8" class="muted">No seller known.</td></tr>'}</tbody></table></div>
   ${overTime(p, qty)}`;
