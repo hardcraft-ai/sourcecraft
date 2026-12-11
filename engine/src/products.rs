@@ -319,7 +319,9 @@ fn order_warnings(id: &str, need: &OrderNeed, shelf: f64, sellers: &[Going], fit
         out.push(("bad", format!("at the rate it goes, {g} is out of {of} in {}, before {order}: buy to the shelf now{alt}", about_days(d)), Some(d - day)));
         return out;
     }
-    if then.len() == 1 {
+    // One seller with plenty (ten times the need on the day) is no risk worth a warning: a reel of
+    // a common resistor at one seller says nothing.
+    if then.len() == 1 && then[0].on_day(day) < 10.0 * short {
         out.push(("warn", format!("only {} will have {of} for {order}{alt}", then[0].seller), then[0].gone_in().map(|d| d - day)));
     }
     let best = then.iter().map(|g| g.stock).fold(0.0, f64::max);
