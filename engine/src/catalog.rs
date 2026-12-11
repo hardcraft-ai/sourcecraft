@@ -130,7 +130,9 @@ impl Catalog {
         if !store::is_dir(&dir.join("parts")) {
             return Err(format!("no catalogue {org}: sourcecraft init {org}"));
         }
-        Ok(Catalog { org, dir })
+        let cat = Catalog { org, dir };
+        crate::settings::use_catalogue(&cat);
+        Ok(cat)
     }
 
     /// Make a new catalogue, a git repository of its own.
@@ -1235,7 +1237,7 @@ pub fn refresh(cat: &Catalog, only: &[String], all_sellers: bool, mut say: impl 
                         text(n, "kind") == "pcn"
                             && now.iter().any(|p| {
                                 text(p, "link") == text(n, "link")
-                                    && crate::time::days_of(&text(p, "date")).zip(crate::time::days_of(text(n, "at").get(..10).unwrap_or(""))).is_some_and(|(given, told)| told - given > 90)
+                                    && crate::time::days_of(&text(p, "date")).zip(crate::time::days_of(text(n, "at").get(..10).unwrap_or(""))).is_some_and(|(given, told)| (told - given) as f64 > crate::settings::watch("pcn_news_days"))
                             })
                     };
                     if let Some(all) = part.get("notices").map(|l| l.as_arr().to_vec()) {
@@ -1248,7 +1250,7 @@ pub fn refresh(cat: &Catalog, only: &[String], all_sellers: bool, mut say: impl 
                         // The first reading takes the old notices in as they are; the last three months' are news,
                         // by the maker's own date (DigiKey's date is when DigiKey last touched its list).
                         let day = if text(n, "date").is_empty() { text(n, "listed") } else { text(n, "date") };
-                        let recent = crate::time::days_until(&day).is_some_and(|d| d >= -90);
+                        let recent = crate::time::days_until(&day).is_some_and(|d| d as f64 >= -crate::settings::watch("pcn_news_days"));
                         if part.get("pcns").is_some() || recent {
                             found.push(Change { id: id.clone(), seller: "digikey".into(), code: code.clone(), what: said.clone() });
                             note_notice(&mut part, "digikey", "pcn", &said, &text(n, "link"));

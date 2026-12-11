@@ -121,7 +121,7 @@ pub fn note_costs(cat: &Catalog) -> Result<usize, String> {
             None => "first",
             Some(l) if text(l, "bill") != c.bill => "bill",
             Some(l) if num(l, "missing") as usize != c.missing => "offers",
-            Some(l) if (num(l, "v") - c.v).abs() > (num(l, "v").abs() * 0.001).max(1e-6) => "prices",
+            Some(l) if (num(l, "v") - c.v).abs() > (num(l, "v").abs() * crate::settings::watch("cost_step")).max(1e-6) => "prices",
             Some(_) => continue,
         };
         costs.push(Json::obj(vec![
@@ -887,7 +887,7 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
         }
         // What the sellers and makers gave notice of in the last month.
         for n in p.get("notices").map(|l| l.as_arr()).unwrap_or(&[]) {
-            if crate::time::days_until(text(n, "at").get(..10).unwrap_or("")).is_some_and(|d| d >= -30) && text(n, "kind") != "lifecycle" {
+            if crate::time::days_until(text(n, "at").get(..10).unwrap_or("")).is_some_and(|d| d as f64 >= -crate::settings::watch("notice_days")) && text(n, "kind") != "lifecycle" {
                 warn!("info", format!("notice of {}: {}", text(n, "at").get(..10).unwrap_or(""), text(n, "what")));
             }
         }
@@ -957,7 +957,7 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
             // No order: every seller that has some is going, and the last of them is gone within a month.
             let outs: Option<Vec<(&Going, f64)>> = g.iter().filter(|x| x.stock > 0.0).map(|x| x.gone_in().map(|d| (x, d))).collect();
             if let Some((s, d)) = outs.unwrap_or_default().into_iter().max_by(|a, b| a.1.total_cmp(&b.1)) {
-                if d <= 30.0 {
+                if d <= crate::settings::watch("out_soon_days") {
                     flagged(soften("warn"), format!("at the rate it goes, every seller is out in {} ({} the last)", about_days(d), s.seller), "", Some(d));
                 }
             }

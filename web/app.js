@@ -524,7 +524,7 @@ function spark(p) {
   const x = (t) => P + ((t - t0) / (tEnd - t0)) * (W - 2 * P);
   const y = (v) => P + (1 - v / hi) * (H - 2 * P);
   const d = pts.map((q, i) => `${i ? 'L' : 'M'}${x(q.t).toFixed(1)},${y(q.v).toFixed(1)}`).join('');
-  const alarm = g && (g.days <= 30 || g.before);
+  const alarm = g && (g.days <= limit('out_soon_days', 30) || g.before);
   // The same inks as the life tag: stock running out is bad whatever the life says.
   const ink = { bad: 'var(--bad)', warn: 'var(--warn)', info: 'var(--info)' }[alarm ? 'bad' : LIFE_TAG[p.life && p.life.risk]] || 'var(--accent)';
   let trend = '';
@@ -547,10 +547,10 @@ function goneWords(p) {
   return `out in ~${n} d <span class="muted">${esc(g.on)}</span>${g.before ? ' <span class="tag bad" title="every seller is out before the order day">before order</span>' : ''}`;
 }
 
-// The parts that run out soonest, each with its stock drawn large: every seller out within 60 days
+// The parts that run out soonest, each with its stock drawn large: every seller out within running_out_days (60)
 // or before the coming order.
 function runningOut() {
-  const list = arr(data.parts).filter((p) => { const g = goneOf(p); return g && (g.days <= 60 || g.before); }).sort((a, b) => goneOf(a).days - goneOf(b).days).slice(0, 12);
+  const list = arr(data.parts).filter((p) => { const g = goneOf(p); return g && (g.days <= limit('running_out_days', 60) || g.before); }).sort((a, b) => goneOf(a).days - goneOf(b).days).slice(0, 12);
   if (!list.length) return '';
   const cards = list.map((p) => {
     const pts = stockSeries(p);
@@ -558,7 +558,7 @@ function runningOut() {
     const g = goneOf(p);
     const need = p.order_need && p.order_need.short > 0 ? p.order_need.short : 0;
     const until = p.order_need ? Date.parse(`${p.order_need.on}T12:00:00Z`) : 0;
-    const color = g.days <= 30 || g.before ? 'var(--bad)' : 'var(--warn)';
+    const color = g.days <= limit('out_soon_days', 30) || g.before ? 'var(--bad)' : 'var(--warn)';
     return `<div class="card"><h3><a href="#part/${esc(p.id)}" class="mono">${esc(p.mpn || p.id)}</a> <span class="muted">${esc(p.id)}</span></h3>
       ${lineChart({ points: pts, color, zero: true, perDay: -burnAll(p), unit: `${p.mpn} stock, all sellers`, need, until })}
       <p class="muted">Going ${esc(compact(burnAll(p)))} a day this week: every seller out in about ${esc(Math.max(1, Math.round(g.days)))} days (${esc(g.on)}, ${esc(sellerName(g.last))} the last)${p.order_need ? `; the order of ${esc(p.order_need.on)} needs ${esc(p.order_need.short)}` : ''}.</p></div>`;
@@ -917,6 +917,47 @@ function csvOf(t) {
   return [t.columns.map((c) => cell(c.label)).join(','), ...rows.map((r) => t.columns.map((c) => cell(c.csv ? c.csv(r) : c.get(r))).join(','))].join('\n') + '\n';
 }
 
+// ---------------------------------------------------------------- settings
+
+// Every setting: what it is now, where it is kept and how it is changed. The catalogue's own
+// (currency, rates, the watch's limits) are changed here when the pages are served by
+// `sourcecraft serve` on this machine; elsewhere the command to give is shown.
+const limit = (k, d) => (typeof data.limits?.[k] === 'number' ? data.limits[k] : d);
+
+function viewSettings() {
+  const all = arr(data.settings);
+  if (!all.length) return `<div class="empty">${data.demo ? 'The demo shows no settings.' : 'No settings in this bundle: make the pages again with a newer sourcecraft.'}</div>`;
+  const groups = [...new Set(all.map((s) => s.group))];
+  const FROM = { catalogue: 'ok', 'built in': 'info', 'this machine': 'warn', environment: 'warn' };
+  const cell = (s) => {
+    if (!data.editable || !s.edit) return esc(s.value);
+    const unset = s.from === 'built in' && s.edit !== 'number';
+    const v = s.edit === 'rates' || unset ? '' : s.value;
+    const ph = s.edit === 'rates' ? 'USD=0.92,GBP=1.17 or ecb' : s.edit === 'currency' ? 'EUR' : '';
+    return `<form class="set" data-key="${esc(s.key)}"><input name="v" value="${esc(v)}" placeholder="${esc(ph)}" aria-label="${esc(s.key)}"${s.edit === 'number' ? ' inputmode="decimal"' : ''}> <button>Set</button>${s.edit === 'number' && s.from === 'catalogue' ? ' <button name="d" value="1" title="back to the built-in value">Default</button>' : ''}${s.edit === 'rates' ? ` <span class="muted">${esc(s.value)}</span>` : ''}<span class="said muted"></span></form>`;
+  };
+  const tables = groups.map((g) => `<h3>${esc(g)}</h3><div class="wide"><table><thead><tr><th>Setting</th><th>Now</th><th>Kept</th><th>What it does</th><th class="hide-s">To change</th></tr></thead><tbody>${all.filter((s) => s.group === g).map((s) => `<tr><td class="mono">${esc(s.key)}</td><td>${cell(s)}</td><td><span class="tag ${FROM[s.from] || 'info'}">${esc(s.from)}</span></td><td class="muted">${esc(s.what)}</td><td class="mono small hide-s">${esc(s.change)}</td></tr>`).join('')}</tbody></table></div>`).join('');
+  return `<div class="card"><h2>Settings</h2><p class="muted">${data.editable ? 'Served on this machine: the catalogue&#39;s settings are changed here, each change a commit of the catalogue.' : 'As they were when the pages were made. The catalogue&#39;s are changed with the command shown, or here when the pages are served by <span class="mono">sourcecraft serve</span>; this machine&#39;s with its settings.json or the environment.'}</p></div>${tables}`;
+}
+
+document.addEventListener('submit', async (e) => {
+  const f = e.target.closest('form.set');
+  if (!f) return;
+  e.preventDefault();
+  const said = f.querySelector('.said');
+  const value = e.submitter?.name === 'd' ? 'default' : f.v.value;
+  said.textContent = ' …';
+  try {
+    const r = await fetch('api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SourceCraft': '1' }, body: JSON.stringify({ key: f.dataset.key, value }) });
+    const t = await r.text();
+    if (!r.ok) { said.textContent = ` ${t}`; return; }
+    data = await (await fetch('data/catalogue.json', { cache: 'no-store' })).json();
+    route();
+  } catch (err) {
+    said.textContent = ` ${err.message}`;
+  }
+});
+
 // ---------------------------------------------------------------- routing
 
 const VIEWS = { products: viewProducts, parts: viewParts, watch: viewWatch, stock: viewStock, needs: viewNeeds, facts: viewFacts, sellers: viewSellers, fabs: viewFabs };
@@ -933,7 +974,7 @@ function route() {
   if (table) drawTable(table());
   else {
     current = null;
-    $('#view').innerHTML = name === 'part' ? viewPart(arg) : name === 'product' ? viewProduct(arg) : name === 'fact' ? viewFact(arg) : name === 'fab' ? viewFab(arg) : name === 'stackup' ? viewStackup(arg) : name === 'run' ? viewRun(arg) : '<div class="empty">Not here.</div>';
+    $('#view').innerHTML = name === 'part' ? viewPart(arg) : name === 'product' ? viewProduct(arg) : name === 'fact' ? viewFact(arg) : name === 'fab' ? viewFab(arg) : name === 'stackup' ? viewStackup(arg) : name === 'run' ? viewRun(arg) : name === 'settings' ? viewSettings() : '<div class="empty">Not here.</div>';
     wireCharts();
   }
   const w = arr(data.watch).filter((x) => x.level === 'bad').length;

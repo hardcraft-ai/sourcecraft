@@ -83,6 +83,9 @@ pub fn bundle(cat: &Catalog, facts_dir: &Path, demo: bool) -> Json {
         ("generated", now_iso().into()),
         ("version", crate::version().into()),
         ("rules", crate::life::rules()),
+        ("limits", crate::settings::watch_json()),
+        // What this machine has (keys, the database) is not shown by a demo.
+        ("settings", Json::Arr(if demo { vec![] } else { crate::settings::list(cat) })),
         ("parts", Json::Arr(parts)),
         ("lots", Json::Arr(cat.stock())),
         ("needs", Json::Arr(needs)),
@@ -120,7 +123,11 @@ pub fn export(dir: &Path, bundle: &Json) -> Result<(), String> {
 }
 
 /// Serve the pages on this machine (127.0.0.1), the bundle made anew for every request.
-pub fn serve(port: u16, make: impl Fn() -> Result<Json, String>, mut said: impl FnMut(&str)) -> Result<(), String> {
+///
+/// `POST /api/settings` with `{"key": .., "value": ..}` changes one of the catalogue's settings. It
+/// is taken only with the header `X-SourceCraft: 1`, which a page of another site cannot send without
+/// asking first (and is not answered), so that only these pages change settings.
+pub fn serve(port: u16, make: impl Fn() -> Result<Json, String>, set: impl Fn(&str, &str) -> Result<String, String>, mut said: impl FnMut(&str)) -> Result<(), String> {
     let l = TcpListener::bind(("127.0.0.1", port)).map_err(|e| format!("port {port}: {e}"))?;
     said(&format!("http://127.0.0.1:{port}/"));
     for s in l.incoming() {
@@ -133,16 +140,35 @@ pub fn serve(port: u16, make: impl Fn() -> Result<Json, String>, mut said: impl 
         if r.read_line(&mut first).is_err() {
             continue;
         }
-        // The rest of the request head is read and not used.
+        // Of the rest of the request head, only the body's length and our own header are used.
+        let (mut length, mut ours) = (0usize, false);
         let mut line = String::new();
         while r.read_line(&mut line).map(|n| n > 2).unwrap_or(false) {
+            let l = line.to_ascii_lowercase();
+            if let Some(v) = l.strip_prefix("content-length:") {
+                length = v.trim().parse().unwrap_or(0);
+            }
+            if l.starts_with("x-sourcecraft:") {
+                ours = true;
+            }
             line.clear();
         }
         let mut words = first.split_whitespace();
         let (method, path) = (words.next().unwrap_or(""), words.next().unwrap_or("/"));
         let path = path.split('?').next().unwrap_or("/").trim_start_matches('/');
         let path = if path.is_empty() { "index.html" } else { path };
-        let (code, kind, body): (&str, &str, Vec<u8>) = if method != "GET" {
+        let (code, kind, body): (&str, &str, Vec<u8>) = if method == "POST" && path == "api/settings" {
+            let mut b = vec![0u8; length.min(16 * 1024)];
+            let asked = std::io::Read::read_exact(&mut r, &mut b).ok().and_then(|_| Json::parse(&String::from_utf8_lossy(&b)).ok());
+            match asked {
+                _ if !ours => ("403 Forbidden", "text/plain", b"from these pages only".to_vec()),
+                None => ("400 Bad Request", "text/plain", b"{\"key\":..,\"value\":..}".to_vec()),
+                Some(j) => match set(&crate::catalog::text(&j, "key"), &crate::catalog::text(&j, "value")) {
+                    Ok(said) => ("200 OK", "text/plain", said.into_bytes()),
+                    Err(e) => ("400 Bad Request", "text/plain", e.into_bytes()),
+                },
+            }
+        } else if method != "GET" {
             ("405 Method Not Allowed", "text/plain", b"GET only".to_vec())
         } else if path == "data/catalogue.json" {
             match make() {

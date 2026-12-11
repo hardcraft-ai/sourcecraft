@@ -354,3 +354,11 @@ same go, so that none of them writes with an older command into newer tables.
 Farnell and LCSC offers (their links are recorded with the code), 3D models for a part, the KiCad
 library made from the catalogue and the `PCBCraft` field that ties a schematic symbol to a part,
 and what a board needs set against what is on the shelf.
+
+## 9. Settings
+
+When the user asks what is set, why a limit is what it is, or wants a limit or the currency changed:
+`sourcecraft settings` lists every setting with where it is kept (catalogue, built in, this machine,
+environment) and the command that changes it. Change the catalogue's with `sourcecraft settings set KEY VALUE`
+(`sourcecraft currency EUR` for the currency at the ECB's rates; `default` gives a limit back). Never print a
+key or the database's password: the list shows neither, and neither should you.
