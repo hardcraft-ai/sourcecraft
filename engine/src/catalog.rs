@@ -1279,6 +1279,7 @@ pub fn refresh(cat: &Catalog, only: &[String], all_sellers: bool, mut say: impl 
     for (seller, n) in &not_asked {
         say(&format!("{seller}: {n} parts not asked, they are in no active product and {seller} takes a limited number of questions a day (sourcecraft refresh PART.. asks any part)"));
     }
+    crate::products::note_costs(cat)?;
     cat.commit(&format!("Refresh: {} changes", changes.len()))?;
     Ok(changes)
 }

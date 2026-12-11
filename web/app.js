@@ -207,6 +207,26 @@ function altLines(part, parts, product) {
   }).join('');
 }
 
+// What the product's parts have cost a board over time: a point from the engine whenever a price at
+// the year's quantity moved or the bill changed. A guide, not an account.
+function costChart(p) {
+  const WHY = { first: 'first noted', bill: 'the bill changed', prices: 'prices moved', offers: 'offers came or went' };
+  const cur = arr(p.costs).map((c) => c.currency).filter(Boolean).pop() || data.currency || '';
+  const pts = arr(p.costs).map((c) => ({ t: Date.parse(c.at), v: c.v, c, say: `${money(c.v, cur)}: ${WHY[c.why] || c.why}` })).filter((x) => !Number.isNaN(x.t));
+  if (!pts.length) return '';
+  const last = pts[pts.length - 1];
+  // The line runs on to today at the last cost, so that a quiet month shows as flat.
+  if (Date.now() - last.t > DAY) pts.push({ t: Date.now(), v: last.v, c: last.c, say: `${money(last.v, cur)}: today` });
+  if (pts.length < 2) return '';
+  const first = pts[0].v, now = last.v;
+  const ch = first ? ((now - first) / first) * 100 : 0;
+  const bills = arr(p.costs).filter((c) => c.why === 'bill').map((c) => String(c.at).slice(0, 10));
+  const missing = last.c.missing ? `; ${last.c.missing} of ${last.c.lines} lines without an offer are not counted` : '';
+  return `<div class="card"><h3>Parts a board${cur ? `, ${esc(cur)}` : ''}</h3>
+    <div class="narrow">${lineChart({ points: pts, color: 'var(--accent)', zero: false, unit: `${p.name || p.id} parts a board` })}</div>
+    <p class="muted">${esc(money(first, cur))} on ${esc(dayText(pts[0].t))}, ${esc(money(now, cur))} now (${ch >= 0 ? '+' : ''}${esc(ch.toFixed(1))} %)${bills.length ? `; the bill changed on ${esc(bills.join(', '))}` : ''}${esc(missing)}. Each line at the cheapest seller in stock for ${esc(Math.max(1, p.build || 1))} board${(p.build || 1) > 1 ? 's' : ''}: a guide, not a quote.</p></div>`;
+}
+
 function viewProduct(id) {
   const p = arr(data.products).find((x) => x.id === id);
   if (!p) return `<div class="empty">No product ${esc(id)}.</div>`;
@@ -227,6 +247,7 @@ function viewProduct(id) {
     <p class="muted">${complianceOf(p)}</p>
     ${arr(p.states).length ? `<p class="muted">${arr(p.states).map((s) => `${esc(s.hold === true ? 'on hold' : s.hold === false ? 'taken up again' : s.state)} ${esc(String(s.at || '').slice(0, 10))}`).join(' → ')}</p>` : ''}
   </div>
+  ${costChart(p)}
   <div class="wide"><table><thead><tr><th>Qty</th><th>Part</th><th>Value</th><th class="hide-s">Footprint</th><th>Each for ${esc(n)} boards</th><th>Watch</th><th class="hide-s">References</th></tr></thead>
   <tbody>${rows || '<tr><td colspan="7" class="muted">No bill of materials yet.</td></tr>'}</tbody></table></div>
   ${runsOf(p)}${quotesOf(p)}`;
