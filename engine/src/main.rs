@@ -1522,7 +1522,7 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
                 println!("  notice      {}  {}{}", text(n, "at").get(..10).unwrap_or(""), text(n, "what"), if text(n, "link").is_empty() { String::new() } else { format!("  {}", text(n, "link")) });
             }
             for n in p.get("pcns").map(|l| l.as_arr()).unwrap_or(&[]) {
-                println!("  pcn         {}  {}: {}  {}", text(n, "date"), text(n, "type"), text(n, "what"), text(n, "link"));
+                println!("  pcn         {}  {}", catalog::pcn_words(n), text(n, "link"));
             }
             for s in p.get("sources").map(|l| l.as_arr()).unwrap_or(&[]) {
                 let breaks: Vec<String> = s.get("breaks").map(|b| b.as_arr()).unwrap_or(&[]).iter().filter_map(|b| Some(format!("{}: {}", b.as_arr().first()?.as_f64()?, b.as_arr().get(1)?.as_f64()?))).collect();

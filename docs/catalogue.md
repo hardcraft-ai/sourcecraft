@@ -197,7 +197,10 @@ A refresh keeps each seller's word of a part's compliance with its offer (`compl
 hts, origin) and the part's own (DigiKey's word first, then Mouser's, then JLCPCB's), with the seller's signs of its
 life (`signals`, `replacement`, `last_buy`). A change in any of them is kept as a notice with the part
 (`notices`: at, seller, kind, what, link), as are the maker's notices of change DigiKey lists (`pcns`) for a user
-signed in to DigiKey (`sourcecraft seller digikey sign-in`).
+signed in to DigiKey (`sourcecraft seller digikey sign-in`): each with `date`, the day the maker gave it (read from
+the notice number PCNyyyymmdd or a day d/Mon/yyyy in its words, empty when neither tells), and `listed`, DigiKey's own
+day, which is only when DigiKey last changed its list. A notice is news on its first reading only when the maker gave it
+in the last three months.
 
 What the user read in the maker's papers is kept under `declared` (`sourcecraft declare`): `introduced` (year),
 `rohs_exemptions`, `pfas` (free, contains, unknown), `declaration` (where it was read) and `checked`.
