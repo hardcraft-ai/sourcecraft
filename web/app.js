@@ -504,7 +504,8 @@ function spark(p) {
   const y = (v) => P + (1 - v / hi) * (H - 2 * P);
   const d = pts.map((q, i) => `${i ? 'L' : 'M'}${x(q.t).toFixed(1)},${y(q.v).toFixed(1)}`).join('');
   const alarm = g && (g.days <= 30 || g.before);
-  const ink = alarm ? 'var(--bad)' : 'var(--accent)';
+  // The same inks as the life tag: stock running out is bad whatever the life says.
+  const ink = { bad: 'var(--bad)', warn: 'var(--warn)', info: 'var(--info)' }[alarm ? 'bad' : LIFE_TAG[p.life && p.life.risk]] || 'var(--accent)';
   let trend = '';
   if (per > 0) {
     const last = pts[pts.length - 1];
