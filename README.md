@@ -92,6 +92,9 @@ sourcecraft product order NODE --on 2027-01-15 --boards 80   # the watch measure
 sourcecraft refresh --risky                 # only the parts at risk, several times a day
 sourcecraft currency EUR                   # prices summed in euros, at the ECB's daily rates
 sourcecraft settings                       # every setting, where it is kept, how it is changed
+sourcecraft cad take --product board       # footprints, symbols and 3D models from KiCad into the catalogue
+sourcecraft cad check --product board      # pins against pads, pads against the datasheet, model against courtyard
+sourcecraft cad export lib --product board # the board's library as KiCad's, from the catalogue
 sourcecraft declare PART --introduced 2017 --rohs-exemption 7(c)-I --pfas free --declaration URL
 sourcecraft substitutes PART                # what the sellers suggest in its place
 sourcecraft seller digikey sign-in          # once: the makers' notices of change (PCN) from DigiKey

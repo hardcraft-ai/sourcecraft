@@ -362,3 +362,14 @@ When the user asks what is set, why a limit is what it is, or wants a limit or t
 environment) and the command that changes it. Change the catalogue's with `sourcecraft settings set KEY VALUE`
 (`sourcecraft currency EUR` for the currency at the ECB's rates; `default` gives a limit back). Never print a
 key or the database's password: the list shows neither, and neither should you.
+
+## 10. The organisation's library: footprints, symbols, 3D models
+
+Footprints, symbols and 3D models live in the catalogue, not in each board's folder. When a board is started
+or its bill is taken: `sourcecraft cad take --product ID` (where KiCad is), then `sourcecraft cad check --product ID`
+and read every `bad` and `warn` line to the user: a symbol pin without a pad is a board that will not work. Give
+a board its library with `sourcecraft cad export DIR --product ID` (`--as-of DAY` for an old board). A part's
+`rev` rises when its footprint, model or symbol changes; `revs` is its change log. When a new bill is taken,
+`sourcecraft product bom` lists the parts changed since the board's last one under `check`: go through each with
+the user on the new revision of the board. Never change a footprint or symbol silently: take it again
+(`cad take PART --again`), so the old one is kept in the archive and the change is logged.

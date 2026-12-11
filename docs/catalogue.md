@@ -250,3 +250,31 @@ The board's bill of materials as a view of its own in VS Code: a table of the li
 part, marking, sources with price and stock for the number of boards, preferred and lifecycle marks), sortable and
 filtered, the problems first. Buttons export it as CSV, the assembly house's BOM and JSON. Built: PCBCraft's VS Code
 extension shows it (PCBCraft: Bill of materials), from `pcbcraft bom --json` seen through `sourcecraft bom`.
+
+## The organisation's library: footprints, symbols and 3D models
+
+The footprint (`.kicad_mod`), the symbol (its block of the `.kicad_sym`, with the one it extends) and the 3D model
+(STEP) of each part are kept in the catalogue and handed out from it, so that every board takes the same, checked
+ones. `sourcecraft cad take [PART..|--product ID] [--again]` copies them out of KiCad's libraries where KiCad is
+(the footprint named in `cad`, else the facts', else the board's bill; the symbol in `cad`, else the facts'), with
+what the pages show: the footprint and the symbol drawn by KiCad (SVG) and the model as a light mesh. They are
+documents of the catalogue, `lib-fp-<Lib__Name>` and `lib-sym-<Lib__Name>` (`footprint`/`symbol`, `kicad_mod`,
+`step`, `model_name`/`kicad_sym`, `svg`, `mesh`, `source`, `taken`, `rev`), and the part names them in `view`.
+
+`sourcecraft cad check [PART..|--product ID]` checks each part: every pin of the symbol has a pad on the footprint
+and every pad a pin, the pads are as many as the datasheet's package has pins (one more: an exposed pad?), there is
+a 3D model and it sits inside the courtyard. The result is kept in `view.checks` (level, what) and shown on the
+part's page; a take checks too.
+
+**Revisions.** The part has a revision, `rev`: it is raised when what the part is drawn or modelled with changes,
+a new footprint, model or symbol or a change in one, and each change is written in `revs` (rev, at, footprint,
+symbol, footprint_rev, symbol_rev, what), the part's change log. A library document changed by a new take keeps
+its old self in the archive, `<document>--r<N>`, for the boards made with it. Each line of a product's bill names
+the revision of its part the board took (`part_rev`): a new bill takes the parts as they are then and lists those
+changed since the board's last bill, to be checked on the new revision of the board, and the watch says of each
+active board that uses an older revision of a part (flag `library`).
+
+`sourcecraft cad export DIR [PART..|--product ID] [--as-of DAY]` writes the library out as KiCad's:
+`<org>.pretty/`, `<org>.kicad_sym` and `<org>.3dshapes/`, each footprint naming its model where it was written;
+`--as-of` writes them as they were on that day, from the archive, for an old board. KiCad's libraries are
+CC-BY-SA 4.0 with an exception for designs made with them; each copy says so in `source`.

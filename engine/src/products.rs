@@ -463,6 +463,9 @@ pub struct BomTaken {
     pub without_number: usize,
     /// Sellers' codes of lines that were not taken, each with why: the code is another part's.
     pub refused: Vec<String>,
+    /// Parts whose footprint, model or symbol changed since the board's last bill: to be checked on
+    /// this revision of the board ("P0485 rev 1 → 2: footprint ..").
+    pub to_check: Vec<String>,
 }
 
 /// Why a seller's code a line carries is not kept for the part of the line's maker's number; None
@@ -505,7 +508,8 @@ pub fn take_bom(cat: &Catalog, id: &str, file: &Path, rev: Option<&str>, number_
     let j = Json::parse(&t)?;
     let lines = j.get("lines").map(|l| l.as_arr().to_vec()).ok_or("no lines: a file from pcbcraft bom --json")?;
     let mut all = load(cat);
-    find_mut(&mut all, id)?;
+    // The revision of each part the board used until now.
+    let used_before: Vec<(String, f64)> = find_mut(&mut all, id)?.get("bom").map(|b| b.as_arr().iter().map(|l| (text(l, "part"), num(l, "part_rev"))).collect()).unwrap_or_default();
     let mut parts = cat.parts();
     let (mut changed, mut made) = (Vec::new(), 0usize);
     let mut r = BomTaken::default();
@@ -536,7 +540,17 @@ pub fn take_bom(cat: &Catalog, id: &str, file: &Path, rev: Option<&str>, number_
                 ("package", s(l, "footprint").into()),
             ]);
             let i = catalog::part_for(&mut parts, &rec, &mut changed, &mut made, cat.retired());
-            line.set("part", text(&parts[i], "id").into());
+            let pid = text(&parts[i], "id");
+            // The board takes the part as it is now: its revision goes with the line.
+            let now = num(&parts[i], "rev");
+            if now > 0.0 {
+                line.set("part_rev", now.into());
+                if let Some((_, was)) = used_before.iter().find(|(p, w)| p == &pid && *w > 0.0 && *w < now) {
+                    let what: Vec<String> = parts[i].get("revs").map(|r| r.as_arr().iter().filter(|x| num(x, "rev") > *was).map(|x| text(x, "what")).collect()).unwrap_or_default();
+                    r.to_check.push(format!("{pid} {} rev {was} → {now}: {}", text(&parts[i], "mpn"), what.join("; ")));
+                }
+            }
+            line.set("part", pid.into());
         }
         bom.push(line);
         r.lines += 1;
@@ -974,12 +988,61 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
         _ => 2,
     };
     let slack = |w: &Warning| w.slack.unwrap_or(f64::MAX);
+    // A part whose footprint, model or symbol changed after the board took it: checked on the
+    // board's next revision (its new bill takes the part as it is then).
+    for (prod, part, used, now, what) in behind(cat) {
+        out.push(Warning { level: "info", part, what: format!("{prod} uses rev {used} of it, it is at rev {now} ({what}): check it on the board's next revision"), used_by: vec![prod], flag: "library", slack: None });
+    }
     out.sort_by(|a, b| rank(a.level).cmp(&rank(b.level)).then(slack(a).total_cmp(&slack(b))).then(b.used_by.iter().any(|u| u.contains("(prod)")).cmp(&a.used_by.iter().any(|u| u.contains("(prod)")))).then(a.part.cmp(&b.part)));
     out
 }
 
 /// The watch kept in the catalogue (`watch.json`): the warnings that are new since the last time,
 /// and those that went away.
+/// The lines of products whose part has a newer revision than the board was made with: the
+/// footprint, model or symbol changed after it. [(product, part, used, now, what changed)].
+pub fn behind(cat: &Catalog) -> Vec<(String, String, f64, f64, String)> {
+    let parts: std::collections::HashMap<String, Json> = cat.parts().into_iter().map(|p| (text(&p, "id"), p)).collect();
+    let mut out = Vec::new();
+    for pr in load(cat).iter().filter(|p| active(p)) {
+        for l in pr.get("bom").map(|b| b.as_arr()).unwrap_or(&[]) {
+            let Some(part) = parts.get(&text(l, "part")) else { continue };
+            let (used, now) = (num(l, "part_rev"), num(part, "rev"));
+            if used > 0.0 && now > used {
+                let what: Vec<String> = part.get("revs").map(|r| r.as_arr().iter().filter(|x| num(x, "rev") > used).map(|x| text(x, "what")).collect()).unwrap_or_default();
+                out.push((text(pr, "id"), text(part, "id"), used, now, what.join("; ")));
+            }
+        }
+    }
+    out
+}
+
+/// A board's lines that name no revision of their part take the part's revision now: the library
+/// the catalogue first kept is the one the board was made with. Returns how many lines.
+pub fn note_part_revs(cat: &Catalog) -> Result<usize, String> {
+    let revs: std::collections::HashMap<String, f64> = cat.parts().into_iter().map(|p| (text(&p, "id"), num(&p, "rev"))).filter(|x| x.1 > 0.0).collect();
+    let mut all = load(cat);
+    let mut n = 0;
+    for p in all.iter_mut() {
+        let Some(mut bom) = p.get("bom").map(|b| b.as_arr().to_vec()) else { continue };
+        let mut changed = false;
+        for l in bom.iter_mut() {
+            if let Some(r) = revs.get(&text(l, "part")).filter(|_| num(l, "part_rev") == 0.0) {
+                l.set("part_rev", (*r).into());
+                changed = true;
+                n += 1;
+            }
+        }
+        if changed {
+            p.set("bom", Json::Arr(bom));
+        }
+    }
+    if n > 0 {
+        save(cat, &all)?;
+    }
+    Ok(n)
+}
+
 pub fn keep_watch(cat: &Catalog, now: &[Warning]) -> Result<(Vec<Warning>, Vec<String>), String> {
     let key = |part: &str, what: &str| format!("{part}: {what}");
     let before: Vec<String> = cat
@@ -1118,6 +1181,18 @@ mod tests {
         save(&cat, &all).unwrap();
         note_costs(&cat).unwrap();
         assert_eq!((costs().len(), text(&costs()[2], "why"), num(&costs()[2], "missing")), (3, "bill".to_string(), 0.0));
+    }
+
+    #[test]
+    fn a_board_made_with_an_older_revision_of_a_part_is_told_to_check_it() {
+        let products = r#"{"products":[{"id":"b","state":"prod","bom":[{"part":"P0001","qty":1,"part_rev":1},{"part":"P0002","qty":1}]}]}"#;
+        let cat = cat_with(&[r#"{"id":"P0001","rev":2,"revs":[{"rev":1,"what":"footprint A"},{"rev":2,"what":"footprint B"}]}"#, r#"{"id":"P0002","rev":1}"#], products, r#"{"needs":[]}"#);
+        let b = behind(&cat);
+        assert_eq!(b.len(), 1);
+        assert_eq!((b[0].1.as_str(), b[0].2, b[0].3, b[0].4.as_str()), ("P0001", 1.0, 2.0, "footprint B"));
+        // A line that names no revision takes the part's own.
+        assert_eq!(note_part_revs(&cat).unwrap(), 1);
+        assert_eq!(num(&load(&cat)[0].get("bom").unwrap().as_arr()[1], "part_rev"), 1.0);
     }
 
     fn cat_with(parts: &[&str], products: &str, needs: &str) -> Catalog {
