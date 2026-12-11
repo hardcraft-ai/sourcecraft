@@ -348,7 +348,8 @@ onto the PATH.
 After an update with a database as the store: `sourcecraft db init` (safe to run again; it brings the tables up to
 the new version), then `sourcecraft db import --from ~/.local/share/sourcecraft` takes in the public facts the
 database does not have yet. A web view that is served (`sourcecraft serve` kept running by the system) is started
-again so that it runs the new command; pages written with `sourcecraft web DIR` are written again. Then tell the
+again so that it runs the new command (one run with `--follow-updates` under a service that restarts it, launchd's
+KeepAlive or systemd's Restart=always, ends by itself within half a minute of the update and comes back new); pages written with `sourcecraft web DIR` are written again. Then tell the
 user the version they now have and what is new in it. Every machine that uses the same database is updated in the
 same go, so that none of them writes with an older command into newer tables.
 

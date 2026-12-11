@@ -174,6 +174,7 @@ A database as the store (PostgreSQL, asked with its psql command), for every mac
 
 The web view (catalogue, shelf, needs, watch, facts)
   sourcecraft serve [--port 8780] [--org ORG]  in a browser on this machine, always up to date
+                     [--follow-updates]     as a service: ends when sourcecraft is updated, for the service to start the new one
   sourcecraft web DIR [--org ORG] [--demo]     the pages and the data as plain files, for any web server
 
   sourcecraft version                          the number, and the commit a release was built from
@@ -388,8 +389,24 @@ fn preferred_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
 }
 
 fn web_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
-    let a = Args::parse(argv, &["demo"])?;
+    let a = Args::parse(argv, &["demo", "follow-updates"])?;
     let facts_dir = a.get("facts").map(std::path::PathBuf::from).unwrap_or_else(facts::dir);
+    // Run as a service: when this sourcecraft is replaced by a new one, end, for the service manager
+    // (launchd, systemd) to start the new one.
+    if cmd == "serve" && a.has("follow-updates") {
+        if let Ok(exe) = std::env::current_exe() {
+            let stamp = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+            let was = stamp(&exe);
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(30));
+                let now = stamp(&exe);
+                if now.is_some() && now != was {
+                    println!("serve      {} was replaced by a new sourcecraft: ending, to be started anew", exe.display());
+                    std::process::exit(0);
+                }
+            });
+        }
+    }
     let cat = Catalog::open(a.get("org"))?;
     let demo = a.has("demo");
     if cmd == "web" {
