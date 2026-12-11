@@ -54,6 +54,10 @@ or the tables of a database, see below)
                                                the board). MPN becomes a part of the catalogue and is
                                                followed like any other
   sourcecraft alternate PART MPN --remove
+  sourcecraft substitutes PART [--json]     what the sellers suggest in its place (a hint: check it)
+  sourcecraft declare PART [--introduced YEAR] [--rohs-exemption ID,..] [--pfas free|contains|unknown] [--declaration URL]
+                                             what the maker's papers say: its age, RoHS exemptions, PFAS
+  sourcecraft seller digikey sign-in [ADDRESS]  once: DigiKey's notices of change (PCN) with each refresh
   sourcecraft need PART|\"WHAT\" --project P [--qty N]
   sourcecraft needs [PROJECT] [--all]          what projects need, with the shelf and the best offer
   Every command takes --org ORG when there are several catalogues (else SOURCECRAFT_ORG).
@@ -609,6 +613,24 @@ fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
 /// The sellers of parts: how each is asked, whether the key is here, what the catalogue has from it.
 fn sellers_cmd(argv: &[String]) -> Result<bool, String> {
     let a = Args::parse(argv, &["json"])?;
+    // DigiKey's notices of change need the user's own consent, given once in a browser.
+    if a.pos.first().map(|s| s.as_str()) == Some("digikey") && a.pos.get(1).map(|s| s.as_str()) == Some("sign-in") {
+        use sourcecraft::sellers;
+        match a.pos.get(2).map(|s| s.as_str()).or(a.get("code")) {
+            None => {
+                println!("open       {}", sellers::digikey_sign_in_url()?);
+                println!("           sign in to DigiKey and allow it; the browser is then sent to {} (the redirect address of your DigiKey", sellers::redirect_uri());
+                println!("           application: set DIGIKEY_REDIRECT_URI if yours is another), a page that may not open: copy its whole address and give it:");
+                println!("           sourcecraft seller digikey sign-in 'ADDRESS'");
+                println!("signed in  {}", if sellers::digikey_signed_in() { "yes, the notices of change are read with each refresh" } else { "not yet" });
+            }
+            Some(answer) => {
+                sellers::digikey_sign_in(answer)?;
+                println!("signed in  DigiKey's notices of change are read with each refresh (the parts of active products, once a week each)");
+            }
+        }
+        return Ok(true);
+    }
     let parts = Catalog::open(a.get("org")).map(|c| c.parts()).unwrap_or_default();
     let count = |id: &str, in_stock: bool| parts.iter().filter(|p| p.get("sources").map(|l| l.as_arr()).unwrap_or(&[]).iter().any(|s| text(s, "seller") == id && (!in_stock || num(s, "stock") > 0.0))).count();
     if a.has("json") {
@@ -1320,6 +1342,67 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
             }
             Ok(true)
         }
+        "declare" => {
+            let cat = Catalog::open(a.get("org"))?;
+            let w = words.first().ok_or("sourcecraft declare PART [--introduced YEAR] [--rohs-exemption 7(c)-I,..] [--pfas free|contains|unknown] [--declaration URL]")?;
+            let introduced = a.num("introduced")?;
+            let exemptions: Option<Vec<String>> = a.get("rohs-exemption").map(|v| v.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty() && x != "none").collect());
+            let pfas = a.get("pfas");
+            if let Some(v) = pfas {
+                if !["free", "contains", "unknown"].contains(&v) {
+                    return Err("--pfas free, contains or unknown".into());
+                }
+            }
+            let p = catalog::declare(&cat, w, introduced, exemptions.as_deref(), pfas, a.get("declaration"))?;
+            let d = sourcecraft::life::declared(&p);
+            println!("declared   {} {}  {}", text(&p, "id"), text(&p, "mpn"), d.write());
+            for e in exemptions.unwrap_or_default() {
+                match sourcecraft::life::exemption(&e) {
+                    Some(x) => println!("           RoHS exemption {}: {}, may be used until {}", x.id, x.what, x.until),
+                    None => println!("           RoHS exemption {e} is not in the list kept (rules/compliance.json): check its name"),
+                }
+            }
+            Ok(true)
+        }
+        "substitutes" => {
+            let cat = Catalog::open(a.get("org"))?;
+            let w = words.first().ok_or("sourcecraft substitutes PART [--json]")?;
+            let p = cat.find(w).ok_or_else(|| format!("no part {w} in {}", cat.org))?;
+            let sources = p.get("sources").map(|l| l.as_arr().to_vec()).unwrap_or_default();
+            let mut out: Vec<Json> = Vec::new();
+            for s in sources.iter().filter(|s| !text(s, "replacement").is_empty()) {
+                out.push(Json::obj(vec![("seller", text(s, "seller").as_str().into()), ("type", "suggested replacement".into()), ("mpn", text(s, "replacement").as_str().into())]));
+            }
+            if let Some(code) = sources.iter().find(|s| text(s, "seller") == "digikey").map(|s| text(s, "code")) {
+                let mut seen: Vec<String> = Vec::new();
+                for x in sourcecraft::sellers::digikey_substitutes(&code)? {
+                    let mpn = text(&x, "ManufacturerProductNumber");
+                    if seen.contains(&mpn) {
+                        continue;
+                    }
+                    seen.push(mpn.clone());
+                    out.push(Json::obj(vec![("seller", "digikey".into()), ("type", text(&x, "SubstituteType").as_str().into()), ("mpn", mpn.as_str().into()), ("maker", x.path(&["Manufacturer", "Name"]).and_then(|v| v.as_str()).unwrap_or("").into()), ("description", text(&x, "Description").as_str().into()), ("stock", num(&x, "QuantityAvailable").into())]));
+                }
+            }
+            for o in out.iter_mut() {
+                if let Some(c) = cat.find(&text(o, "mpn")) {
+                    o.set("part", text(&c, "id").as_str().into());
+                }
+            }
+            if json {
+                println!("{}", Json::Arr(out).pretty());
+                return Ok(true);
+            }
+            println!("{} {}  {}", text(&p, "id"), text(&p, "mpn"), text(&p, "maker"));
+            if out.is_empty() {
+                println!("  the sellers suggest nothing in its place: search by function, package and pinout (the skill's way to find stand-ins)");
+            }
+            for o in &out {
+                println!("  {:<8} {:<22} {:<24} {:<24} {:>9}  {}{}", text(o, "seller"), text(o, "type"), text(o, "mpn"), text(o, "maker"), if o.get("stock").is_some() { format!("{}", num(o, "stock")) } else { String::new() }, text(o, "description"), if text(o, "part").is_empty() { String::new() } else { format!("  (in the catalogue: {})", text(o, "part")) });
+            }
+            println!("  a seller's suggestion is a hint: check function, package and pins against the datasheets, then sourcecraft alternate PART MPN --kind ..");
+            Ok(true)
+        }
         "generic" => {
             let cat = Catalog::open(a.get("org"))?;
             if words.is_empty() {
@@ -1390,6 +1473,9 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
                 j.set("trends", Json::Arr(sourcecraft::trend::trends(&history, today).iter().map(|t| t.to_json()).collect()));
                 j.set("history", Json::Arr(history));
                 j.set("stands_for", Json::Arr(sourcecraft::preferred::stands_for(&id, &cat.parts()).iter().map(|(of, mpn, x)| { let mut l = x.to_json(); l.set("part", of.as_str().into()); l.set("mpn", mpn.as_str().into()); l }).collect()));
+                let facts: Vec<Json> = facts::load(&facts::dir()).into_iter().filter_map(|(_, j)| j.ok()).collect();
+                j.set("life", sourcecraft::life::estimate(&p, sourcecraft::preferred::fact_of(&p, &facts)).to_json());
+                j.set("compliance_findings", Json::Arr(sourcecraft::life::compliance(&p).iter().map(|f| Json::obj(vec![("level", f.level.into()), ("what", f.what.as_str().into())])).collect()));
                 println!("{}", j.pretty());
                 return Ok(true);
             }
@@ -1416,6 +1502,27 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
             }
             if wished && !gaps.is_empty() {
                 println!("  missing     {}", gaps.join("; "));
+            }
+            // Its life ahead and its compliance, with the reasons.
+            let est = sourcecraft::life::estimate(&p, sourcecraft::preferred::fact_of(&p, &facts));
+            println!("  life        {} risk{}, kind: {}{}", est.risk, est.years.map(|(lo, hi)| format!(", {lo} to {hi} years left")).unwrap_or_default(), est.kind, if est.why.is_empty() { String::new() } else { format!(": {}", est.why.join("; ")) });
+            let c = p.get("compliance").cloned().unwrap_or(Json::Null);
+            let said: Vec<String> = ["rohs", "reach", "msl", "eccn", "hts", "origin"].iter().filter(|k| !text(&c, k).is_empty()).map(|k| format!("{k} {}", text(&c, k))).collect();
+            if !said.is_empty() {
+                println!("  compliance  {}", said.join(", "));
+            }
+            let d = sourcecraft::life::declared(&p);
+            if d.entries().next().is_some() {
+                println!("  declared    {}", d.write());
+            }
+            for f in sourcecraft::life::compliance(&p) {
+                println!("  {:<11} {}", f.level, f.what);
+            }
+            for n in p.get("notices").map(|l| l.as_arr()).unwrap_or(&[]) {
+                println!("  notice      {}  {}{}", text(n, "at").get(..10).unwrap_or(""), text(n, "what"), if text(n, "link").is_empty() { String::new() } else { format!("  {}", text(n, "link")) });
+            }
+            for n in p.get("pcns").map(|l| l.as_arr()).unwrap_or(&[]) {
+                println!("  pcn         {}  {}: {}  {}", text(n, "date"), text(n, "type"), text(n, "what"), text(n, "link"));
             }
             for s in p.get("sources").map(|l| l.as_arr()).unwrap_or(&[]) {
                 let breaks: Vec<String> = s.get("breaks").map(|b| b.as_arr()).unwrap_or(&[]).iter().filter_map(|b| Some(format!("{}: {}", b.as_arr().first()?.as_f64()?, b.as_arr().get(1)?.as_f64()?))).collect();

@@ -259,6 +259,55 @@ order, drawn large with the order's need and day.
 `sourcecraft product show ID` lists every alternate under its line with its conditions. Never fit one silently:
 an order's parts list names the alternate and its conditions.
 
+## 8. Life ahead and compliance
+
+Each refresh keeps what the sellers say of a part's compliance (RoHS, REACH, moisture class, export class,
+customs code, country of origin) and of its life (lifecycle, last day to order, "discontinued", "end of life", "not
+normally stocked", a replacement the seller suggests). A change in any of them is a **notice** kept with the part,
+and so is each of the maker's notices of change (PCN, discontinuance) once the user has signed in to DigiKey.
+`sourcecraft show PART` says them all, with the part's **life**: ended, high, medium or low risk, the reasons, and
+the years left when the year it came out is known.
+
+How the life is read, so that you can tell the user: the sellers' own words weigh most (gone or going); then a
+notice of discontinuance, a suggested replacement, a last day to order; then softer signs (not kept in stock, one
+seller only, a maker that takes more than nine months); and the age of the part against how long its kind is
+commonly made (`rules/life.json`, rough figures). The big commercial services (SiliconExpert, Accuris, Z2Data)
+read the same kinds of signs over millions of parts and the history of those that went before; ours reads the
+parts of this catalogue, and says every reason.
+
+From the maker's papers, which no seller's interface gives: the year the part came out (the datasheet's first
+revision or the product's announcement), the RoHS exemptions it is made under, and whether it contains PFAS (the
+maker's material declaration, often a page per part on the maker's site, or its RoHS/REACH certificate):
+
+```sh
+sourcecraft declare PART --introduced 2017 --rohs-exemption 7(c)-I,7(a) --pfas free --declaration URL
+```
+
+Read the papers yourself and declare only what they say; `--pfas unknown` when they say nothing. The exemptions and
+the days they end are in `rules/compliance.json` (EU Annex III, as read on the day it says): a part that is RoHS
+compliant by an exemption is warned of a year before the exemption ends, and the warning names it.
+
+What the watch says, and what to do:
+
+- `RoHS by an exemption, which one not known`: find the maker's declaration and declare the exemption.
+- `RoHS by exemption 7(c)-I …, which ends …`: tell the user which products carry it; look for a part without the
+  exemption (an alternate) before the day, or for the maker's word that the exemption is renewed.
+- `not RoHS compliant`: a product sold in the EU cannot carry it. Find an alternate now.
+- `REACH: … affected`: the part holds a substance of very high concern; the buyers of the product must be told.
+- `end of life likely soon (…)`, flag `find-alternate` when nothing that fits is linked: as for an obsolete part,
+  search for a stand-in at once.
+- `notice of …`: read it (the link) and tell the user what it changes: a new factory, a new material, the package,
+  the end of the part.
+
+`sourcecraft substitutes PART` lists what the sellers suggest in a part's place (DigiKey's substitutes, Mouser's
+suggested replacement), each marked when it is already in the catalogue. A hint only: check it as section 7 says.
+
+DigiKey gives its notices of change only to a person who has signed in once: `sourcecraft seller digikey sign-in`
+prints the page to open; after the sign-in the browser goes to the address set in the user's DigiKey application
+(DIGIKEY_REDIRECT_URI, https://localhost when not set); the user copies that whole address to you, and
+`sourcecraft seller digikey sign-in 'ADDRESS'` keeps the consent (in a file only the user can read). The notices of
+the parts of active products are then read with each refresh, once a week each.
+
 ## Where it is all kept
 
 Files under `~/SourceCraft` by default (each catalogue a git repository of its own), or the organisation's

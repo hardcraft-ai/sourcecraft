@@ -129,6 +129,7 @@ function partColumns(qty) {
     { key: 'package', label: 'Package', get: (p) => p.facts?.package?.name || p.package, html: (p) => (p.facts ? `${esc(p.facts.package?.name)} <span class="tag ok" title="checked against the datasheet">✓</span>` : esc(p.package)) },
     { key: 'best', label: `Best for ${qty}`, get: (p) => { const b = best(p, qty); return b ? inHome(b.p, b.s.currency) : Infinity; }, html: (p) => { const b = best(p, qty); return b ? `${esc(money(b.p, b.s.currency))} <span class="muted">${esc(b.s.seller)}</span>` : '<span class="muted">none in stock</span>'; }, csv: (p) => { const b = best(p, qty); return b ? `${b.p} ${b.s.currency} ${b.s.seller} ${b.s.code}` : ''; }, cls: 'num' },
     { key: 'on_shelf', label: 'Shelf', get: (p) => p.on_shelf || 0, cls: 'num' },
+    { key: 'life', label: 'Life', get: (p) => ({ ended: 0, high: 1, medium: 2, low: 3 })[p.life?.risk] ?? 4, html: (p) => lifeTag(p), csv: (p) => p.life?.risk || '' },
     { key: 'trend', label: 'Stock', get: (p) => goneOf(p)?.days ?? Infinity, html: (p) => `${spark(p)}${goneWords(p) ? `<div class="small">${goneWords(p)}</div>` : ''}`, csv: (p) => { const g = goneOf(p); return g ? `out ${g.on}` : ''; }, cls: 'hide-s' },
     { key: 'problems', label: 'Notes', get: (p) => problems(p, qty).length, html: (p) => problems(p, qty).map(tag).join(''), csv: (p) => problems(p, qty).map((x) => x[1]).join('; ') },
   ];
@@ -146,12 +147,12 @@ function viewWatch() {
     name: 'watch',
     rows: arr(data.watch),
     head: runningOut(),
-    intro: 'Parts at risk, the worst first: those of products in pilot or production, then products in development or proof of concept, then what projects need and the preferred parts. End of life, too little stock anywhere for a year of building, a single source, short on the shelf. A part no seller has is measured against its alternates: one that fits the board may be fitted on its conditions; when only a functional one is left, the board needs a new revision.',
+    intro: 'Parts at risk, the worst first: those of products in pilot or production, then products in development or proof of concept, then what projects need and the preferred parts. End of life (as the sellers say it, or likely soon by a notice, a suggested replacement or the age of the part), RoHS by an exemption that ends, REACH, PFAS, too little stock anywhere for a year of building, a single source, short on the shelf. A part no seller has is measured against its alternates: one that fits the board may be fitted on its conditions; when only a functional one is left, the board needs a new revision.',
     columns: [
       { key: 'level', label: 'Level', get: (w) => rank[w.level] ?? 3, html: (w) => tag([w.level, w.level]), csv: (w) => w.level },
       { key: 'part', label: 'Part', get: (w) => w.part, html: (w) => (w.part ? `<a href="#part/${esc(w.part)}" class="mono">${esc(w.part)}</a>` : '') },
       { key: 'mpn', label: 'Number', get: (w) => parts.get(w.part)?.mpn || '', html: (w) => `<span class="mono">${esc(parts.get(w.part)?.mpn || '')}</span>` },
-      { key: 'what', label: 'What', get: (w) => w.what, html: (w) => `${w.flag === 'revision' ? '<span class="tag bad" title="the part is gone and what could take its place does not fit the board">new revision needed</span> ' : ''}${w.flag === 'find-alternate' ? '<span class="tag bad" title="the part is going out of production and nothing that fits is recorded in its place: find an alternate now">find alternate</span> ' : ''}${esc(w.what)}` },
+      { key: 'what', label: 'What', get: (w) => w.what, html: (w) => `${w.flag === 'revision' ? '<span class="tag bad" title="the part is gone and what could take its place does not fit the board">new revision needed</span> ' : ''}${w.flag === 'rohs-exemption' ? '<span class="tag warn" title="the part is RoHS compliant only by an exemption, which ends">RoHS exemption</span> ' : ''}${w.flag === 'find-alternate' ? '<span class="tag bad" title="the part is going out of production and nothing that fits is recorded in its place: find an alternate now">find alternate</span> ' : ''}${esc(w.what)}` },
       { key: 'trend', label: 'Stock', get: (w) => goneOf(parts.get(w.part) || {})?.days ?? Infinity, html: (w) => { const p = parts.get(w.part); return p ? `${spark(p)}${goneWords(p) ? `<div class="small">${goneWords(p)}</div>` : ''}` : ''; }, csv: (w) => { const g = goneOf(parts.get(w.part) || {}); return g ? `out ${g.on}` : ''; } },
       { key: 'used_by', label: 'Used by', get: (w) => arr(w.used_by).join(', '), html: (w) => arr(w.used_by).map((u) => { const m = /^(.*) \((\w+)\)$/.exec(u); return m ? `<a href="#product/${esc(m[1])}">${esc(m[1])}</a> <span class="tag ${m[2] === 'prod' ? 'ok' : 'info'}">${esc(m[2])}</span>` : esc(u); }).join(' ') },
     ],
@@ -223,6 +224,7 @@ function viewProduct(id) {
   }).join('');
   return `<div class="card"><h2>${esc(p.name || p.id)}</h2>
     <div><span class="tag ${p.state === 'prod' ? 'ok' : 'info'}">${esc(p.state)}</span>${p.hold ? ' <span class="tag warn" title="set aside for now: sellers with a daily quota are not asked about its parts">on hold</span>' : ''} <span class="muted">${esc(p.id)}${p.rev ? ` · rev ${esc(p.rev)}` : ''} · ${esc(p.build || 0)} boards a year${p.order ? ` · next order ${esc(p.order.boards)} boards on ${esc(p.order.on)}` : ''} · parts ${esc(cost(p).text)} a board</span></div>
+    <p class="muted">${complianceOf(p)}</p>
     ${arr(p.states).length ? `<p class="muted">${arr(p.states).map((s) => `${esc(s.hold === true ? 'on hold' : s.hold === false ? 'taken up again' : s.state)} ${esc(String(s.at || '').slice(0, 10))}`).join(' → ')}</p>` : ''}
   </div>
   <div class="wide"><table><thead><tr><th>Qty</th><th>Part</th><th>Value</th><th class="hide-s">Footprint</th><th>Each for ${esc(n)} boards</th><th>Watch</th><th class="hide-s">References</th></tr></thead>
@@ -335,10 +337,61 @@ function viewPart(id) {
     </dl>
     ${p.facts ? factCard(p.facts) : '<p class="muted">Not checked against its datasheet yet: no public facts for this number.</p>'}
   </div>
+  ${lifeCard(p)}
   ${alternatesOf(p, qty)}
   <div class="wide"><table><thead><tr><th>Seller</th><th>Code</th><th>Stock</th><th>Min</th><th title="days the maker takes to deliver when the seller has none">Lead, days</th><th>Each for ${qty}</th><th class="hide-s">Price breaks</th><th class="hide-s">Seen</th></tr></thead>
   <tbody>${src || '<tr><td colspan="8" class="muted">No seller known.</td></tr>'}</tbody></table></div>
   ${overTime(p, qty)}`;
+}
+
+// The life ahead and the compliance of a part, with the reasons and the notices of change.
+const LIFE_TAG = { ended: 'bad', high: 'bad', medium: 'warn', low: 'ok' };
+function lifeTag(p) {
+  const l = p.life;
+  if (!l) return '';
+  return `<span class="tag ${LIFE_TAG[l.risk] || 'info'}" title="${esc(arr(l.why).join('; ') || 'nothing says it is going')}">life: ${esc(l.risk)}${l.years ? `, ${esc(l.years[0])}–${esc(l.years[1])} y` : ''}</span>`;
+}
+function lifeCard(p) {
+  const l = p.life || {};
+  const c = p.compliance || {};
+  const d = p.declared || {};
+  const names = { rohs: 'RoHS', reach: 'REACH', msl: 'Moisture (MSL)', eccn: 'Export (ECCN)', hts: 'Customs (HTS)', origin: 'Made in' };
+  const comp = Object.keys(names).filter((k) => c[k]).map((k) => `<dt>${esc(names[k])}</dt><dd>${esc(c[k])}</dd>`).join('');
+  const findings = arr(p.compliance_findings).map((f) => `<div>${tag([f.level, f.level])} ${esc(f.what)}</div>`).join('');
+  const notices = [...arr(p.notices)].reverse().map((n) => `<tr><td>${esc(String(n.at || '').slice(0, 10))}</td><td>${esc(sellerName(n.seller))}</td><td>${esc(n.kind)}</td><td>${esc(n.what)}${n.link && /^https:\/\//.test(n.link) ? ` <a href="${esc(n.link)}" rel="noopener">notice</a>` : ''}</td></tr>`).join('');
+  const pcns = arr(p.pcns).map((n) => `<tr><td>${esc(n.date)}</td><td>${esc(n.type)}</td><td>${esc(n.what)}${n.link && /^https:\/\//.test(n.link) ? ` <a href="${esc(n.link)}" rel="noopener">PDF</a>` : ''}</td></tr>`).join('');
+  return `<div class="card"><h3>Life and compliance</h3>
+    <div>${lifeTag(p)} <span class="muted">kind: ${esc(l.kind || 'part')}</span></div>
+    ${arr(l.why).length ? `<ul class="why">${arr(l.why).map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '<p class="muted">Nothing the sellers say, nor its age, tells that it is going.</p>'}
+    ${findings}
+    <dl>${comp}
+      ${d.introduced ? `<dt>Came out</dt><dd>${esc(d.introduced)}</dd>` : ''}
+      ${arr(d.rohs_exemptions).length ? `<dt>RoHS exemptions</dt><dd>${arr(d.rohs_exemptions).map(esc).join(', ')}</dd>` : ''}
+      ${d.pfas ? `<dt>PFAS</dt><dd>${esc(d.pfas)}</dd>` : ''}
+      ${d.declaration && /^https:\/\//.test(d.declaration) ? `<dt>Declaration</dt><dd><a href="${esc(d.declaration)}" rel="noopener">${esc(d.declaration)}</a>${d.checked ? ` <span class="muted">read ${esc(d.checked)}</span>` : ''}</dd>` : ''}
+    </dl>
+    ${!comp && !d.checked ? '<p class="muted">Nothing said of its compliance yet: a refresh reads what the sellers say; the maker\'s declaration is kept with sourcecraft declare.</p>' : ''}
+    ${notices ? `<details open><summary>Notices of change (${arr(p.notices).length})</summary><div class="wide"><table><thead><tr><th>Seen</th><th>From</th><th>Kind</th><th>What</th></tr></thead><tbody>${notices}</tbody></table></div></details>` : ''}
+    ${pcns ? `<details><summary>The maker's notices of change, as DigiKey lists them (${arr(p.pcns).length})</summary><div class="wide"><table><thead><tr><th>Day</th><th>Type</th><th>What</th></tr></thead><tbody>${pcns}</tbody></table></div></details>` : ''}
+  </div>`;
+}
+
+// What the products' parts say of compliance, counted.
+function complianceOf(p) {
+  const parts = new Map(arr(data.parts).map((x) => [x.id, x]));
+  const used = arr(p.bom).map((l) => parts.get(l.part)).filter(Boolean);
+  const rohs = { yes: 0, exemption: 0, no: 0, unknown: 0 };
+  let pfasKnown = 0, risky = 0;
+  for (const x of used) {
+    const r = String(x.compliance?.rohs || '').toLowerCase();
+    if (!r) rohs.unknown++;
+    else if (r.includes('non') || r.startsWith('not')) rohs.no++;
+    else if (r.includes('exemption') || arr(x.declared?.rohs_exemptions).length) rohs.exemption++;
+    else rohs.yes++;
+    if (x.declared?.pfas) pfasKnown++;
+    if (['high', 'ended'].includes(x.life?.risk)) risky++;
+  }
+  return `RoHS: ${rohs.yes} compliant${rohs.exemption ? `, <span class="tag warn">${rohs.exemption} by exemption</span>` : ''}${rohs.no ? `, <span class="tag bad">${rohs.no} not</span>` : ''}${rohs.unknown ? `, ${rohs.unknown} not said` : ''} · PFAS declared for ${pfasKnown} of ${used.length} · ${risky ? `<span class="tag bad">${risky} near their end of life</span>` : 'none near its end of life'}`;
 }
 
 function viewFact(mpn) {

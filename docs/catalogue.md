@@ -191,6 +191,29 @@ coming order needs. Run it several times a day; the rest once a day. A seller's 
 30 a minute, shared by every machine on the key) is what keeps the list short. The part's page draws the need as a
 line on each seller's stock and the order day as a mark, and carries on this week's burn as the dashed line.
 
+## Life ahead and compliance
+
+A refresh keeps each seller's word of a part's compliance with its offer (`compliance`: rohs, reach, msl, eccn,
+hts, origin) and the part's own (DigiKey's word first, then Mouser's, then JLCPCB's), with the seller's signs of its
+life (`signals`, `replacement`, `last_buy`). A change in any of them is kept as a notice with the part
+(`notices`: at, seller, kind, what, link), as are the maker's notices of change DigiKey lists (`pcns`) for a user
+signed in to DigiKey (`sourcecraft seller digikey sign-in`).
+
+What the user read in the maker's papers is kept under `declared` (`sourcecraft declare`): `introduced` (year),
+`rohs_exemptions`, `pfas` (free, contains, unknown), `declaration` (where it was read) and `checked`.
+
+The part's **life** is read from these (`life` in `show --json` and the bundle): **ended** when the sellers say it is
+gone; **high** when they say it is going, give a last day to order, say it is discontinued or suggest a
+replacement, or a notice says so; **medium** for softer signs (not normally stocked, one seller only, a maker that
+takes more than nine months) or an age near the end of its kind's common life; **low** otherwise. With the year it
+came out, the years left are given as a range around how long its kind is commonly made (`rules/life.json`). Each
+reason is said.
+
+The watch tells of: a part that is not RoHS compliant (bad); one compliant only by an EU exemption, with the day the
+exemption ends (`rules/compliance.json`; a warning within a year, bad once it has ended; flag `rohs-exemption`);
+REACH affected; PFAS declared; a likely end of life (as an obsolete part: name the alternate that fits, or flag
+`find-alternate`); and the notices of the last month. In dev one step milder, as everything else.
+
 ## The web view
 
 The catalogue, products and warnings as pages in a browser, served by `sourcecraft serve` from the organisation's

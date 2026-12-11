@@ -1,0 +1,17 @@
+{
+  "note": "How long a part of each kind is commonly made after it comes out, in years: rough figures of our own, to set beside what the sellers say. A part's own signals (its lifecycle, a last day to order, a seller's suggested replacement, a notice of discontinuance) weigh more than its age.",
+  "kinds": [
+    {"kind": "development board or module", "words": ["nucleo", "evaluation", "eval board", "development board", "dev kit", "breakout"], "years": 4},
+    {"kind": "memory", "words": ["dram", "sdram", "ddr", "nand", "nor flash", "eeprom", "fram", "sram", "memory"], "years": 6},
+    {"kind": "radio", "words": [" rf ", "transceiver", "bluetooth", " ble", "lora", "wi-fi", "wifi", "zigbee", "radio"], "years": 8},
+    {"kind": "sensor", "words": ["sensor", "accelerometer", "gyro", "humidity", "mems", "microphone", "ambient light"], "years": 8},
+    {"kind": "microcontroller or programmable logic", "words": ["microcontroller", "mcu", " arm ", "stm32", "fpga", "cpld", "processor"], "years": 12},
+    {"kind": "analog or power", "words": ["amplifier", "adc", "dac", "converter", "regulator", "ldo", "buck", "boost", "pmic", "monitor", "reference", "comparator", "driver", "current sense", "controller", "power supply", "interface"], "years": 15},
+    {"kind": "logic", "words": ["74hc", "74lvc", "logic", "buffer", "mux", "translator", "flip flop"], "years": 18},
+    {"kind": "discrete semiconductor", "words": ["transistor", "mosfet", "diode", "tvs", "zener", "bjt", "rectifier"], "years": 15},
+    {"kind": "crystal or oscillator", "words": ["crystal", "oscillator", "resonator"], "years": 15},
+    {"kind": "connector or mechanical", "words": ["connector", "header", "socket", "terminal", "switch", "bumper", "receptacle", "conn "], "years": 20},
+    {"kind": "passive", "words": ["resistor", "res ", "capacitor", "cap ", "inductor", "ferrite", "fuse", "thermistor"], "years": 20}
+  ],
+  "default_years": 12
+}

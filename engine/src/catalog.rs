@@ -392,6 +392,12 @@ pub struct Offer {
     pub breaks: Vec<(f64, f64)>,
     /// In JLCPCB's basic or preferred library.
     pub basic: bool,
+    /// What the seller says of the part's compliance: rohs, reach, msl, eccn, hts, origin.
+    pub compliance: Vec<(&'static str, String)>,
+    /// The part the seller suggests in its place (Mouser), when it says one.
+    pub replacement: String,
+    /// What else the seller says of the part's life: "discontinued", "end of life", "not normally stocked".
+    pub signals: Vec<&'static str>,
 }
 
 impl Offer {
@@ -426,6 +432,15 @@ impl Offer {
         // The seller's own word of the part: the part's lifecycle is DigiKey's when it has one.
         if !self.lifecycle.is_empty() {
             j.set("lifecycle", self.lifecycle.as_str().into());
+        }
+        if !self.compliance.is_empty() {
+            j.set("compliance", Json::obj(self.compliance.iter().map(|(k, v)| (*k, v.as_str().into())).collect()));
+        }
+        if !self.replacement.is_empty() {
+            j.set("replacement", self.replacement.as_str().into());
+        }
+        if !self.signals.is_empty() {
+            j.set("signals", Json::Arr(self.signals.iter().map(|x| (*x).into()).collect()));
         }
         j
     }
@@ -467,6 +482,12 @@ fn jlcpcb(key: &str, want_code: bool, maker: Option<&str>, fresh: bool) -> Resul
         currency: "USD".into(),
         breaks,
         basic: text(c, "componentLibraryType") == "base" || c.get("preferredComponentFlag").and_then(|v| v.as_bool()).unwrap_or(false),
+        compliance: match c.get("rohsFlag").and_then(|v| v.as_f64()) {
+            Some(f) if f > 0.0 => vec![("rohs", "RoHS".to_string())],
+            Some(_) => vec![("rohs", "not RoHS".to_string())],
+            None => vec![],
+        },
+        ..Offer::default()
     }))
 }
 
@@ -551,6 +572,17 @@ fn digikey(key: &str, maker: Option<&str>, fresh: bool) -> Result<Option<Offer>,
         currency: std::env::var("DIGIKEY_CURRENCY").unwrap_or_else(|_| "USD".into()),
         breaks,
         basic: false,
+        compliance: [("rohs", "RohsStatus"), ("reach", "ReachStatus"), ("msl", "MoistureSensitivityLevel"), ("eccn", "ExportControlClassNumber"), ("hts", "HtsusCode")]
+            .iter()
+            .map(|(k, name)| (*k, s(prod.path(&["Classifications", name])).split_whitespace().collect::<Vec<_>>().join(" ")))
+            .filter(|(_, v)| !v.is_empty())
+            .collect(),
+        replacement: String::new(),
+        signals: [("Discontinued", "discontinued", true), ("EndOfLife", "end of life", true), ("NormallyStocking", "not normally stocked", false)]
+            .iter()
+            .filter(|(k, _, when)| prod.get(k).and_then(|v| v.as_bool()) == Some(*when))
+            .map(|(_, say, _)| *say)
+            .collect(),
     }))
 }
 
@@ -648,6 +680,15 @@ fn mouser_offer(answer: &Json, key: &str, maker: Option<&str>) -> Result<Option<
         currency: list("PriceBreaks").first().map(|b| s(b.get("Currency"))).unwrap_or_default(),
         breaks,
         basic: false,
+        compliance: {
+            let named = |l: &str, name: &str| list(l).iter().find(|c| s(c.get("ComplianceName")) == name).map(|c| s(c.get("ComplianceValue"))).unwrap_or_default();
+            [("rohs", s(prod.get("ROHSStatus"))), ("eccn", named("ProductCompliance", "ECCN")), ("hts", named("ProductCompliance", "USHTS")), ("origin", named("TradeCompliance", "Country of Origin"))]
+                .into_iter()
+                .filter(|(_, v)| !v.is_empty())
+                .collect()
+        },
+        replacement: s(prod.get("SuggestedReplacement")),
+        signals: vec![],
     }))
 }
 
@@ -817,6 +858,7 @@ pub fn add(cat: &Catalog, input: &str, mpn: Option<&str>, maker: Option<&str>, n
             sources.push(Json::obj(vec![("seller", seller.as_str().into()), ("code", code.as_str().into()), ("url", link.url.as_str().into())]));
         }
     }
+    part.set("compliance", compliance_of(&sources));
     part.set("sources", Json::Arr(sources));
     cat.save(&part)?;
     cat.commit(&format!("{} {}: {}", if existing.is_some() { "Sources for" } else { "Add" }, id, mpn))?;
@@ -901,6 +943,89 @@ pub fn number_of(seller: &str, code: &str) -> Result<Option<String>, String> {
     Ok(offer(seller, Some(code), None, None, false)?.map(|o| o.mpn))
 }
 
+/// The part's compliance as its sellers say it: DigiKey's word first, then Mouser's, then JLCPCB's.
+pub fn compliance_of(sources: &[Json]) -> Json {
+    let order = |s: &Json| match text(s, "seller").as_str() {
+        "digikey" => 0,
+        "mouser" => 1,
+        _ => 2,
+    };
+    let mut by: Vec<&Json> = sources.iter().collect();
+    by.sort_by_key(|s| order(s));
+    let mut out: Vec<(&str, Json)> = Vec::new();
+    for key in ["rohs", "reach", "msl", "eccn", "hts", "origin"] {
+        if let Some(v) = by.iter().find_map(|s| s.get("compliance").and_then(|c| c.get(key)).and_then(|v| v.as_str()).filter(|v| !v.is_empty())) {
+            out.push((key, v.into()));
+        }
+    }
+    Json::obj(out)
+}
+
+/// A notice of a change to the part, as a seller or a maker gave it: kept with the part, newest last.
+pub fn note_notice(part: &mut Json, seller: &str, kind: &str, what: &str, link: &str) {
+    let mut all: Vec<Json> = part.get("notices").map(|n| n.as_arr().to_vec()).unwrap_or_default();
+    if all.iter().any(|n| text(n, "kind") == kind && text(n, "what") == what) {
+        return;
+    }
+    let mut n = Json::obj(vec![("at", now_iso().into()), ("seller", seller.into()), ("kind", kind.into()), ("what", what.into())]);
+    if !link.is_empty() {
+        n.set("link", link.into());
+    }
+    all.push(n);
+    let skip = all.len().saturating_sub(100);
+    part.set("notices", Json::Arr(all.into_iter().skip(skip).collect()));
+}
+
+/// Keep what the user read in the maker's papers: the year the part came out, the RoHS exemptions it
+/// is made under, whether it contains PFAS, and where it was read. What is not given stays.
+pub fn declare(cat: &Catalog, word: &str, introduced: Option<f64>, exemptions: Option<&[String]>, pfas: Option<&str>, declaration: Option<&str>) -> Result<Json, String> {
+    let mut p = cat.find(word).ok_or_else(|| format!("no part {word} in {}", cat.org))?;
+    let mut d = p.get("declared").cloned().unwrap_or_else(|| Json::obj(vec![]));
+    if let Some(y) = introduced {
+        if !(1950.0..=2100.0).contains(&y) {
+            return Err("--introduced takes the year the part came out, as 2017".into());
+        }
+        d.set("introduced", y.into());
+    }
+    if let Some(e) = exemptions {
+        d.set("rohs_exemptions", Json::Arr(e.iter().map(|x| x.as_str().into()).collect()));
+    }
+    if let Some(v) = pfas {
+        d.set("pfas", v.into());
+    }
+    if let Some(u) = declaration {
+        d.set("declaration", u.into());
+    }
+    d.set("checked", now_iso().get(..10).unwrap_or("").into());
+    p.set("declared", d);
+    cat.save(&p)?;
+    cat.commit(&format!("Declared {}: {}", text(&p, "id"), text(&p, "mpn")))?;
+    Ok(p)
+}
+
+/// What changed in a seller's word of the part's compliance and life between two answers: each a
+/// notice (kind, what).
+pub fn notices_between(seller: &str, old: &Json, new: &Json) -> Vec<(&'static str, String)> {
+    let mut out = Vec::new();
+    for (key, name) in [("rohs", "RoHS"), ("reach", "REACH")] {
+        let (a, b) = (old.get("compliance").and_then(|c| c.get(key)).and_then(|v| v.as_str()).unwrap_or(""), new.get("compliance").and_then(|c| c.get(key)).and_then(|v| v.as_str()).unwrap_or(""));
+        if !a.is_empty() && !b.is_empty() && a != b {
+            out.push(("compliance", format!("{seller}: {name} {a} -> {b}")));
+        }
+    }
+    let r = text(new, "replacement");
+    if !r.is_empty() && r != text(old, "replacement") {
+        out.push(("replacement", format!("{seller} suggests {r} in its place")));
+    }
+    let had: Vec<String> = old.get("signals").map(|l| l.as_arr().iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+    for sig in new.get("signals").map(|l| l.as_arr()).unwrap_or(&[]).iter().filter_map(|x| x.as_str()) {
+        if !had.iter().any(|h| h == sig) {
+            out.push(("life", format!("{seller}: {sig}")));
+        }
+    }
+    out
+}
+
 fn history_line(o: &Offer) -> Json {
     let mut j = Json::obj(vec![
         ("at", now_iso().into()),
@@ -951,6 +1076,7 @@ pub fn refresh(cat: &Catalog, only: &[String], all_sellers: bool, mut say: impl 
         // another session wrote meanwhile is not written over.
         let mut part = cat.get(&id).unwrap_or(part);
         let (mut lines, mut found) = (Vec::new(), Vec::new());
+        let mut notices: Vec<(String, &'static str, String)> = Vec::new();
         let (mpn, maker) = (text(&part, "mpn"), text(&part, "maker"));
         let mut sources: Vec<Json> = part.get("sources").map(|l| l.as_arr().to_vec()).unwrap_or_default();
         let digikey_has = sources.iter().any(|s| text(s, "seller") == "digikey");
@@ -994,6 +1120,11 @@ pub fn refresh(cat: &Catalog, only: &[String], all_sellers: bool, mut say: impl 
             if !o.lifecycle.is_empty() && o.lifecycle != said && seller != "digikey" && (!said.is_empty() || crate::preferred::life_level(&o.lifecycle).is_some()) {
                 what.push(if said.is_empty() { format!("{seller} says {}", o.lifecycle) } else { format!("{seller} says {said} -> {}", o.lifecycle) });
             }
+            // A change in what the seller says of the part's compliance and life is a notice.
+            for (kind, said) in notices_between(&seller, s, &new) {
+                what.push(said.clone());
+                notices.push((seller.clone(), kind, said));
+            }
             // Every answer is a line of the history, changed or not: the stock and the price over
             // time are drawn, and their slopes read, from what was seen each time.
             lines.push(history_line(&o));
@@ -1004,7 +1135,9 @@ pub fn refresh(cat: &Catalog, only: &[String], all_sellers: bool, mut say: impl 
             // The part's lifecycle is DigiKey's word when DigiKey has the part.
             if !o.lifecycle.is_empty() && o.lifecycle != text(&part, "lifecycle") && (seller == "digikey" || !digikey_has) {
                 if !text(&part, "lifecycle").is_empty() {
-                    found.push(Change { id: id.clone(), seller: seller.clone(), code: o.code.clone(), what: format!("{} -> {}", text(&part, "lifecycle"), o.lifecycle) });
+                    let said = format!("{} -> {}", text(&part, "lifecycle"), o.lifecycle);
+                    notices.push((seller.clone(), "lifecycle", said.clone()));
+                    found.push(Change { id: id.clone(), seller: seller.clone(), code: o.code.clone(), what: said });
                 }
                 part.set("lifecycle", o.lifecycle.as_str().into());
             }
@@ -1029,7 +1162,37 @@ pub fn refresh(cat: &Catalog, only: &[String], all_sellers: bool, mut say: impl 
                 Err(e) => say(&format!("{id} {seller}: {e}")),
             }
         }
+        // DigiKey's notices of change (PCN, discontinuance), for a user signed in to read them:
+        // the parts of active products, or those named, once a week at most.
+        let dk = sources.iter().find(|s| text(s, "seller") == "digikey").map(|s| text(s, "code")).filter(|c| !c.is_empty());
+        if let Some(code) = dk.filter(|_| sellers::digikey_signed_in() && (!only.is_empty() || active.as_ref().is_none_or(|a| a.contains(&id)))) {
+            match sellers::digikey_pcns(&code) {
+                Ok(Some(list)) => {
+                    let old: Vec<String> = part.get("pcns").map(|l| l.as_arr().iter().map(|p| text(p, "link")).collect()).unwrap_or_default();
+                    let now: Vec<Json> = list
+                        .iter()
+                        .map(|n| Json::obj(vec![("date", text(n, "PcnChangeDate").get(..10).unwrap_or("").into()), ("type", text(n, "PcnType").into()), ("what", text(n, "PcnDescription").into()), ("link", text(n, "PcnLink").into())]))
+                        .collect();
+                    for n in now.iter().filter(|n| !old.contains(&text(n, "link"))) {
+                        let said = format!("{} {}: {}", text(n, "type"), text(n, "date"), text(n, "what"));
+                        // The first reading takes the old notices in as they are; the last three months' are news.
+                        let recent = crate::time::days_until(&text(n, "date")).is_some_and(|d| d >= -90);
+                        if part.get("pcns").is_some() || recent {
+                            found.push(Change { id: id.clone(), seller: "digikey".into(), code: code.clone(), what: said.clone() });
+                            note_notice(&mut part, "digikey", "pcn", &said, &text(n, "link"));
+                        }
+                    }
+                    part.set("pcns", Json::Arr(now));
+                }
+                Ok(None) => {}
+                Err(e) => say(&format!("{id} digikey notices: {e}")),
+            }
+        }
+        part.set("compliance", compliance_of(&sources));
         part.set("sources", Json::Arr(sources));
+        for (seller, kind, what) in &notices {
+            note_notice(&mut part, seller, kind, what, "");
+        }
         // A part another session changed in these seconds is left for the next time; the rest go on.
         match cat.save(&part) {
             Ok(()) => {}
@@ -1393,6 +1556,21 @@ pub fn add_need(cat: &Catalog, project: &str, what: &str, qty: f64, note: Option
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_change_in_what_a_seller_says_of_compliance_and_life_is_a_notice() {
+        let old = Json::parse(r#"{"seller":"digikey","compliance":{"rohs":"ROHS3 Compliant","reach":"REACH Unaffected"}}"#).unwrap();
+        let new = Json::parse(r#"{"seller":"digikey","compliance":{"rohs":"RoHS Compliant by Exemption","reach":"REACH Unaffected"},"signals":["discontinued"],"replacement":"NEW1"}"#).unwrap();
+        let n = notices_between("digikey", &old, &new);
+        assert_eq!(n.iter().map(|x| x.0).collect::<Vec<_>>(), vec!["compliance", "replacement", "life"], "{n:?}");
+        assert!(notices_between("digikey", &new, &new).is_empty());
+        let mut p = Json::obj(vec![]);
+        note_notice(&mut p, "digikey", "life", "digikey: discontinued", "");
+        note_notice(&mut p, "digikey", "life", "digikey: discontinued", "");
+        assert_eq!(p.get("notices").map(|l| l.as_arr().len()), Some(1));
+        let c = compliance_of(&[Json::parse(r#"{"seller":"jlcpcb","compliance":{"rohs":"RoHS"}}"#).unwrap(), new.clone(), Json::parse(r#"{"seller":"mouser","compliance":{"origin":"Malaysia","rohs":"RoHS Compliant"}}"#).unwrap()]);
+        assert_eq!((text(&c, "rohs").as_str(), text(&c, "origin").as_str()), ("RoHS Compliant by Exemption", "Malaysia"));
+    }
+
     use super::*;
 
     #[test]

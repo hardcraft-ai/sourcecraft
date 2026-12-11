@@ -1,0 +1,19 @@
+{
+  "checked": "2026-12-11",
+  "note": "The EU RoHS exemptions (Annex III) parts are made under, with the last day each may be used, as read from the Commission's delegated directives (EU) 2025/1802, 2025/2363 and 2025/2364 and the guides written of them. Read EUR-Lex before a decision rests on a day: a renewal applied for in time keeps an exemption valid until it is decided.",
+  "rohs_exemptions": [
+    {"id": "6(a)", "what": "lead in steel, the former entry", "until": "2026-12-11"},
+    {"id": "6(a)-I", "what": "lead in steel for machining, up to 0.35 %", "until": "2027-06-30"},
+    {"id": "6(a)-II", "what": "lead in batch hot-dip galvanised steel, up to 0.2 %", "until": "2027-06-30"},
+    {"id": "6(b)-I", "what": "lead in aluminium from recycling", "until": "2026-12-11"},
+    {"id": "6(c)", "what": "lead in copper alloys, up to 4 % (brass contacts, pins)", "until": "2027-06-30"},
+    {"id": "7(a)", "what": "lead in solder that melts high (85 % lead or more), as inside power semiconductors", "until": "2027-06-30"},
+    {"id": "7(a)-I", "what": "high-melting solder, a sub-entry of 7(a)", "until": "2027-12-31"},
+    {"id": "7(c)-I", "what": "lead in glass or ceramic other than a capacitor's dielectric: thick-film resistors, piezo parts", "until": "2027-06-30"},
+    {"id": "7(c)-II", "what": "lead in the dielectric ceramic of capacitors for 125 V AC or 250 V DC and above", "until": "2027-12-31", "unsure": true},
+    {"id": "7(c)-V", "what": "lead in glass or ceramic, a newer sub-entry", "until": "2027-12-31"},
+    {"id": "7(c)-VI", "what": "lead in glass or ceramic, a newer sub-entry", "until": "2027-12-31"}
+  ],
+  "rohs_draft": "On 8 July 2026 the Commission put out a draft to extend about thirty of these by some 30 months; not adopted when checked.",
+  "pfas": "The EU restriction of all PFAS under REACH: the risk committee's opinion was adopted in March 2026 and the socio-economic committee's final one late in 2026; the Commission decides next. No day is set for electronics yet. A maker's material declaration says whether a part contains PFAS."
+}

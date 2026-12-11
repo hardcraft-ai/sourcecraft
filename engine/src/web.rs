@@ -63,6 +63,9 @@ pub fn bundle(cat: &Catalog, facts_dir: &Path, demo: bool) -> Json {
                 j.set("order_need", Json::obj(vec![("qty", n.qty.into()), ("short", (n.qty - shelf).max(0.0).into()), ("on", n.on.as_str().into()), ("days", (n.days as f64).into()), ("products", Json::Arr(n.products.iter().map(|x| x.as_str().into()).collect()))]));
             }
             j.set("on_shelf", cat.on_shelf(&text(&p, "id")).into());
+            let fact = fact_of(&p);
+            j.set("life", crate::life::estimate(&p, if matches!(fact, Json::Null) { None } else { Some(&fact) }).to_json());
+            j.set("compliance_findings", Json::Arr(crate::life::compliance(&p).iter().map(|f| Json::obj(vec![("level", f.level.into()), ("what", f.what.as_str().into())])).collect()));
             j.set("facts", fact_of(&p));
             j.set("gaps", Json::Arr(crate::preferred::gaps(&p, &all_facts).into_iter().map(Json::from).collect()));
             j
@@ -79,6 +82,7 @@ pub fn bundle(cat: &Catalog, facts_dir: &Path, demo: bool) -> Json {
         ("rates", settings.as_ref().and_then(|s| s.get("rates")).cloned().unwrap_or(Json::Null)),
         ("generated", now_iso().into()),
         ("version", crate::version().into()),
+        ("rules", crate::life::rules()),
         ("parts", Json::Arr(parts)),
         ("lots", Json::Arr(cat.stock())),
         ("needs", Json::Arr(needs)),
