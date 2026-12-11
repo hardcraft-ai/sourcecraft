@@ -172,6 +172,188 @@ pub fn set(cat: &Catalog, id: &str, name: Option<&str>, build: Option<f64>) -> R
     cat.commit(&format!("Product {pid} changed"))
 }
 
+/// The product's next order: how many boards, on what day. `None` takes it away. The day is when
+/// the boards are ordered from the fab, so the parts must be had by then.
+pub fn set_order(cat: &Catalog, id: &str, order: Option<(&str, f64)>) -> Result<(), String> {
+    let mut all = load(cat);
+    let p = find_mut(&mut all, id)?;
+    let pid = text(p, "id");
+    match order {
+        Some((on, boards)) => {
+            if crate::time::days_of(on).is_none() || on.len() != 10 {
+                return Err(format!("--on {on}: a day as 2027-01-15"));
+            }
+            if boards <= 0.0 {
+                return Err("--boards: how many boards the order is for".into());
+            }
+            p.set("order", Json::obj(vec![("on", on.into()), ("boards", boards.into())]));
+            save(cat, &all)?;
+            cat.commit(&format!("Product {pid}: an order of {boards} boards on {on}"))
+        }
+        None => {
+            if p.get("order").is_none() {
+                return Err(format!("{pid} has no order"));
+            }
+            if let Json::Obj(v) = p {
+                v.retain(|(k, _)| k != "order");
+            }
+            save(cat, &all)?;
+            cat.commit(&format!("Product {pid}: the order taken away"))
+        }
+    }
+}
+
+/// What the coming orders of the active products need of a part: the pieces, the earliest day,
+/// and the products that order them. An order whose day has gone is not coming.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OrderNeed {
+    pub qty: f64,
+    pub on: String,
+    pub days: i64,
+    pub products: Vec<String>,
+}
+
+pub fn order_needs(cat: &Catalog) -> BTreeMap<String, OrderNeed> {
+    let mut out: BTreeMap<String, OrderNeed> = BTreeMap::new();
+    for p in load(cat).iter().filter(|p| active(p)) {
+        let Some(o) = p.get("order") else { continue };
+        let on = text(o, "on");
+        let Some(days) = crate::time::days_until(&on).filter(|d| *d >= 0) else { continue };
+        for l in p.get("bom").map(|b| b.as_arr()).unwrap_or(&[]) {
+            let part = text(l, "part");
+            if part.is_empty() {
+                continue;
+            }
+            let n = out.entry(part).or_default();
+            n.qty += num(l, "qty") * num(o, "boards");
+            if n.on.is_empty() || days < n.days {
+                n.on = on.clone();
+                n.days = days;
+            }
+            let pid = text(p, "id");
+            if !n.products.contains(&pid) {
+                n.products.push(pid);
+            }
+        }
+    }
+    out
+}
+
+/// What to do when no seller has enough for an order.
+fn what_now(most: f64) -> String {
+    if most > 0.0 { format!("buy to the shelf what there is ({most} at the most at one seller) or prepare an alternate") } else { "prepare an alternate".into() }
+}
+
+/// `about a day`, `about 12 days`.
+fn about_days(d: f64) -> String {
+    if d < 1.5 { "about a day".into() } else { format!("about {d:.0} days") }
+}
+
+/// One seller's stock of a part now and how fast it goes.
+#[derive(Clone, Debug)]
+struct Going {
+    seller: String,
+    stock: f64,
+    /// Pieces a day, when known.
+    burn: Option<f64>,
+    lead: f64,
+}
+
+impl Going {
+    /// Days until the stock is gone at this rate; None when it is not going.
+    fn gone_in(&self) -> Option<f64> {
+        self.burn.filter(|b| *b > 0.0).map(|b| self.stock / b)
+    }
+    /// What it will have on a day `days` ahead, at this rate.
+    fn on_day(&self, days: f64) -> f64 {
+        (self.stock - self.burn.unwrap_or(0.0) * days).max(0.0)
+    }
+}
+
+fn going(p: &Json, history: &[Json], today: f64) -> Vec<Going> {
+    p.get("sources")
+        .map(|s| s.as_arr())
+        .unwrap_or(&[])
+        .iter()
+        .filter(|s| catalog::SELLERS.contains(&text(s, "seller").as_str()))
+        .map(|s| {
+            let seller = text(s, "seller");
+            Going { burn: crate::trend::burn(history, &seller, today), stock: num(s, "stock"), lead: num(s, "lead_days"), seller }
+        })
+        .collect()
+}
+
+/// What the coming order of a part calls for, as warnings: the shelf counted first, then what
+/// each seller has now and will have on the order day at the rate its stock is going.
+fn order_warnings(id: &str, need: &OrderNeed, shelf: f64, sellers: &[Going], fits: &[(crate::preferred::Alternate, Option<f64>)]) -> Vec<(&'static str, String, Option<f64>)> {
+    let short = need.qty - shelf;
+    let day = need.days as f64;
+    let order = format!("the order of {} ({} days)", need.on, need.days);
+    let mut out = Vec::new();
+    if short <= 0.0 {
+        out.push(("info", format!("the shelf covers {order}: {} needed, {shelf} on the shelf", need.qty), None));
+        return out;
+    }
+    let of = if shelf > 0.0 { format!("{short} ({} less {shelf} on the shelf)", need.qty) } else { format!("{short}") };
+    let now: Vec<&Going> = sellers.iter().filter(|g| g.stock >= short).collect();
+    let then: Vec<&Going> = now.iter().copied().filter(|g| g.on_day(day) >= short).collect();
+    // What may stand in on the board as it is, with enough of it.
+    let alt = fits.iter().find(|(a, n)| crate::preferred::fits_board(&a.kind) && n.unwrap_or(0.0) >= short).map(|(a, _)| format!("; {} ({}) will have enough on the day{}", a.mpn, if a.kind.is_empty() { "alternate" } else { &a.kind }, if a.conditions().is_empty() { String::new() } else { format!(": {}", a.conditions()) })).unwrap_or_else(|| {
+            // One that fits the board but will not have enough either: said, so that nobody counts on it.
+            let short_too: Vec<String> = fits.iter().filter(|(a, _)| crate::preferred::fits_board(&a.kind)).map(|(a, n)| format!("{} {}", a.mpn, n.map(|n| format!("{n:.0}")).unwrap_or_else(|| "?".into()))).collect();
+            if short_too.is_empty() { String::new() } else { format!("; what fits the board will not have enough on the day either ({})", short_too.join(", ")) }
+        });
+    let _ = id;
+    if now.is_empty() {
+        let lead = sellers.iter().map(|g| g.lead).filter(|l| *l > 0.0).fold(None, |m: Option<f64>, l| Some(m.map_or(l, |m| m.min(l))));
+        let most = sellers.iter().map(|g| g.stock).fold(0.0, f64::max);
+        match lead {
+            Some(l) if l <= day => out.push(("warn", format!("no seller has {of} for {order}; the maker's lead is {l} days, so it may come back in time{alt}"), Some(l - day))),
+            Some(l) => out.push(("bad", format!("no seller has {of} for {order}, and the maker's lead of {l} days is past it: {}{alt}", what_now(most)), Some(l - day))),
+            None => out.push(("bad", format!("no seller has {of} for {order}: {}{alt}", what_now(most)), Some(-day))),
+        }
+        return out;
+    }
+    if then.is_empty() {
+        let (g, d) = now.iter().filter_map(|g| Some((*g, g.gone_in()?))).fold(None, |m: Option<(&Going, f64)>, (g, d)| match m { Some((_, md)) if md >= d => m, _ => Some((g, d)) }).map(|(g, d)| (g.seller.clone(), d)).unwrap_or_default();
+        out.push(("bad", format!("at the rate it goes, {g} is out of {of} in {}, before {order}: buy to the shelf now{alt}", about_days(d)), Some(d - day)));
+        return out;
+    }
+    if then.len() == 1 {
+        out.push(("warn", format!("only {} will have {of} for {order}{alt}", then[0].seller), then[0].gone_in().map(|d| d - day)));
+    }
+    let best = then.iter().map(|g| g.stock).fold(0.0, f64::max);
+    if best < 3.0 * short {
+        let g = then.iter().find(|g| g.stock == best).map(|g| g.seller.clone()).unwrap_or_default();
+        out.push(("warn", format!("thin: {best} at {g} for a need of {of}, {order}"), None));
+    }
+    out
+}
+
+/// Parts worth asking about more often than once a day: those of the active products that no
+/// seller has, whose stock goes fast enough to be gone within `days`, or that a coming order
+/// needs. The sellers' daily limits allow that only for a few.
+pub fn risky(cat: &Catalog, days: f64) -> Vec<String> {
+    let Some(active) = active_parts(cat) else { return Vec::new() };
+    let needs = order_needs(cat);
+    let histories = cat.histories();
+    let today = crate::trend::day_of(&now_iso()).unwrap_or(0.0);
+    let mut out = Vec::new();
+    for p in cat.parts() {
+        let id = text(&p, "id");
+        if !active.contains(&id) {
+            continue;
+        }
+        let g = going(&p, histories.get(&id).map(|h| h.as_slice()).unwrap_or(&[]), today);
+        let empty = !g.is_empty() && g.iter().all(|x| x.stock <= 0.0);
+        let fast = g.iter().any(|x| x.gone_in().is_some_and(|d| d <= days));
+        if empty || fast || needs.contains_key(&id) {
+            out.push(id);
+        }
+    }
+    out
+}
+
 /// What taking a bill of materials in did.
 #[derive(Debug, Default)]
 pub struct BomTaken {
@@ -473,6 +655,9 @@ pub struct Warning {
     /// What the warning calls for beyond buying: `revision` when only a new revision of the
     /// board helps (the part is gone and what could take its place does not fit the board).
     pub flag: &'static str,
+    /// Days of slack: when the stock is gone (or comes back) against the order day. Negative is
+    /// too late. The watch puts the least slack first within a level.
+    pub slack: Option<f64>,
 }
 
 impl Warning {
@@ -480,6 +665,9 @@ impl Warning {
         let mut j = Json::obj(vec![("level", self.level.into()), ("part", self.part.as_str().into()), ("what", self.what.as_str().into()), ("used_by", Json::Arr(self.used_by.iter().map(|u| u.as_str().into()).collect()))]);
         if !self.flag.is_empty() {
             j.set("flag", self.flag.into());
+        }
+        if let Some(d) = self.slack {
+            j.set("slack_days", d.round().into());
         }
         j
     }
@@ -506,7 +694,10 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
         board: bool,
     }
     let mut uses: BTreeMap<String, Use> = BTreeMap::new();
-    let mut out = Vec::new();
+    let mut out: Vec<Warning> = Vec::new();
+    let orders_need = order_needs(cat);
+    let histories = cat.histories();
+    let today = crate::trend::day_of(&now_iso()).unwrap_or(0.0);
     for p in &products {
         let state = text(p, "state");
         if state == "obsolete" {
@@ -517,7 +708,7 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
             let part = text(l, "part");
             if part.is_empty() {
                 if !early(&state) {
-                    out.push(Warning { level: "warn", part: String::new(), what: format!("{} {} ({}) has no number to buy by", text(l, "value"), text(l, "footprint"), text(l, "refs")), used_by: vec![format!("{pid} ({state})")], flag: "" });
+                    out.push(Warning { level: "warn", part: String::new(), what: format!("{} {} ({}) has no number to buy by", text(l, "value"), text(l, "footprint"), text(l, "refs")), used_by: vec![format!("{pid} ({state})")], flag: "", slack: None });
                 }
                 continue;
             }
@@ -547,7 +738,7 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
                 continue;
             }
             if let Some(level) = crate::preferred::life_level(&text(p, "lifecycle")) {
-                out.push(Warning { level, part: id.clone(), what: format!("preferred, but {}", text(p, "lifecycle")), used_by: vec![], flag: "" });
+                out.push(Warning { level, part: id.clone(), what: format!("preferred, but {}", text(p, "lifecycle")), used_by: vec![], flag: "", slack: None });
             }
             continue;
         };
@@ -560,10 +751,10 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
         by.extend(projects);
         // In dev a lost part is a redesign, not a stop: one step milder.
         let soften = |l: &'static str| if live { l } else if l == "bad" { "warn" } else { "info" };
-        let mut flagged = |level: &'static str, what: String, flag: &'static str| out.push(Warning { level, part: id.clone(), what, used_by: by.clone(), flag });
+        let mut flagged = |level: &'static str, what: String, flag: &'static str, slack: Option<f64>| out.push(Warning { level, part: id.clone(), what, used_by: by.clone(), flag, slack });
         macro_rules! warn {
             ($level:expr, $what:expr) => {
-                flagged($level, $what, "")
+                flagged($level, $what, "", None)
             };
         }
         let fact = crate::preferred::fact_of(p, facts);
@@ -587,14 +778,17 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
             let stand = crate::preferred::standing(p, &parts);
             let has = |fits: bool| stand.iter().find(|(a, n)| crate::preferred::fits_board(&a.kind) == fits && n.unwrap_or(0.0) > 0.0).map(|(a, _)| a.clone());
             let named = |a: &crate::preferred::Alternate| format!("{} ({})", a.mpn, if a.kind.is_empty() { "alternate" } else { &a.kind });
-            if let Some(a) = has(true) {
+            // A coming order says the same with its day and its need; the new revision stays said.
+            let ordered = orders_need.contains_key(&id);
+            if ordered && has(false).is_none() || ordered && has(true).is_some() {
+            } else if let Some(a) = has(true) {
                 let c = a.conditions();
                 // One that is not the same calls for a decision whatever the product's state.
                 let level = if a.kind == "pin-compatible" { "warn" } else { soften("warn") };
                 warn!(level, format!("no seller has any; {} is in stock{}", named(&a), if c.is_empty() { String::new() } else { format!(": {c}") }));
             } else if let Some(a) = has(false) {
                 if u.board {
-                    flagged(soften("bad"), format!("no seller has any and nothing that fits the board: a new revision is needed to fit {}", named(&a)), "revision");
+                    flagged(soften("bad"), format!("no seller has any and nothing that fits the board: a new revision is needed to fit {}", named(&a)), "revision", None);
                 } else {
                     warn!(soften("bad"), format!("no seller has any; {} is in stock, and the board can still change", named(&a)));
                 }
@@ -614,6 +808,31 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
             let short = u.need - shelf;
             warn!(if stock >= short { "warn" } else { "bad" }, format!("short {short} on the shelf for {}{}", u.projects.join(", "), if stock >= short { "" } else { ", no seller has them" }));
         }
+        // The coming order: the shelf, the sellers now and on the order day at the rate they go.
+        let g = going(p, histories.get(&id).map(|h| h.as_slice()).unwrap_or(&[]), today);
+        if let Some(need) = orders_need.get(&id) {
+            // An alternate is measured as the part is: what its sellers will have on the order day.
+            let fits: Vec<(crate::preferred::Alternate, Option<f64>)> = crate::preferred::standing(p, &parts)
+                .into_iter()
+                .map(|(a, n)| {
+                    let then = parts.iter().find(|x| !a.part.is_empty() && text(x, "id") == a.part).map(|x| {
+                        going(x, histories.get(&a.part).map(|h| h.as_slice()).unwrap_or(&[]), today).iter().map(|g| g.on_day(need.days as f64)).fold(0.0, f64::max)
+                    });
+                    (a, then.or(n))
+                })
+                .collect();
+            for (level, what, slack) in order_warnings(&id, need, shelf, &g, &fits) {
+                flagged(level, what, "", slack);
+            }
+        } else {
+            // No order: every seller that has some is going, and the last of them is gone within a month.
+            let outs: Option<Vec<(&Going, f64)>> = g.iter().filter(|x| x.stock > 0.0).map(|x| x.gone_in().map(|d| (x, d))).collect();
+            if let Some((s, d)) = outs.unwrap_or_default().into_iter().max_by(|a, b| a.1.total_cmp(&b.1)) {
+                if d <= 30.0 {
+                    flagged(soften("warn"), format!("at the rate it goes, every seller is out in {} ({} the last)", about_days(d), s.seller), "", Some(d));
+                }
+            }
+        }
         // A generic part (a 10 kΩ 0603 resistor, any approved maker) has no datasheet of its own.
         let generic = p.get("generic").and_then(|v| v.as_bool()).unwrap_or(false);
         if live && fact.is_none() && !generic && !text(p, "mpn").is_empty() {
@@ -625,7 +844,8 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
         "warn" => 1,
         _ => 2,
     };
-    out.sort_by(|a, b| rank(a.level).cmp(&rank(b.level)).then(b.used_by.iter().any(|u| u.contains("(prod)")).cmp(&a.used_by.iter().any(|u| u.contains("(prod)")))).then(a.part.cmp(&b.part)));
+    let slack = |w: &Warning| w.slack.unwrap_or(f64::MAX);
+    out.sort_by(|a, b| rank(a.level).cmp(&rank(b.level)).then(slack(a).total_cmp(&slack(b))).then(b.used_by.iter().any(|u| u.contains("(prod)")).cmp(&a.used_by.iter().any(|u| u.contains("(prod)")))).then(a.part.cmp(&b.part)));
     out
 }
 
@@ -785,6 +1005,56 @@ mod tests {
         // A proof of concept has no board yet: the functional one may be designed in.
         assert_eq!(of("P0003"), ("warn", "no seller has any; OTHER (functional) is in stock, and the board can still change", ""));
         assert_eq!(of("P0004"), ("bad", "no seller has any, nor any of its alternate", ""));
+    }
+
+    #[test]
+    fn a_coming_order_is_measured_against_the_shelf_and_the_rate_the_sellers_go() {
+        use std::time::{Duration, SystemTime};
+        let at = |d: i64| crate::time::iso(if d >= 0 { SystemTime::now() + Duration::from_secs(d as u64 * 86400) } else { SystemTime::now() - Duration::from_secs((-d) as u64 * 86400) });
+        let on = at(20)[..10].to_string();
+        let src = |seller: &str, stock: f64, lead: f64| format!(r#"{{"seller":"{seller}","code":"{seller}-x","stock":{stock},"lead_days":{lead}}}"#);
+        let part = |id: &str, sources: &[String]| format!(r#"{{"id":"{id}","mpn":"M{id}","lifecycle":"Active","sources":[{}]}}"#, sources.join(","));
+        let c = cat_with(
+            &[
+                &part("P0001", &[src("jlcpcb", 500.0, 0.0), src("digikey", 0.0, 0.0)]),
+                &part("P0002", &[src("jlcpcb", 0.0, 0.0), src("digikey", 0.0, 182.0)]),
+                &part("P0003", &[src("jlcpcb", 150.0, 0.0), src("digikey", 20.0, 0.0)]),
+                &part("P0004", &[src("jlcpcb", 10000.0, 0.0), src("digikey", 10000.0, 0.0)]),
+                &part("P0005", &[src("jlcpcb", 10000.0, 0.0)]),
+            ],
+            &format!(r#"{{"products":[{{"id":"meter","state":"poc","build":0,"order":{{"on":"{on}","boards":100}},"bom":[{{"part":"P0001","qty":1}},{{"part":"P0002","qty":1}},{{"part":"P0003","qty":1}},{{"part":"P0004","qty":1}},{{"part":"P0005","qty":1}}]}}]}}"#),
+            r#"{"needs":[],"orders":[]}"#,
+        );
+        // JLCPCB's stock of P0001 went from 900 to 500 in a day.
+        std::fs::create_dir_all(c.dir.join("prices")).unwrap();
+        std::fs::write(c.dir.join("prices/P0001.jsonl"), format!("{{\"at\":\"{}\",\"seller\":\"jlcpcb\",\"code\":\"jlcpcb-x\",\"stock\":900}}\n{{\"at\":\"{}\",\"seller\":\"jlcpcb\",\"code\":\"jlcpcb-x\",\"stock\":500}}\n", at(-1), at(0))).unwrap();
+        // The shelf has 100 of P0005: the order is covered.
+        std::fs::write(c.dir.join("stock.json"), r#"{"lots":[{"id":"L1","part":"P0005","qty":100,"left":100}]}"#).unwrap();
+        let w = watch(&c, &[]);
+        let of = |id: &str| w.iter().filter(|x| x.part == id && (x.what.contains("order of") || x.what.contains("thin:"))).map(|x| (x.level, x.what.clone())).collect::<Vec<_>>();
+        let p1 = of("P0001");
+        assert_eq!(p1.len(), 1, "{w:?}");
+        assert_eq!(p1[0].0, "bad");
+        assert!(p1[0].1.starts_with("at the rate it goes, jlcpcb is out of 100 in about a day, before the order of "), "{}", p1[0].1);
+        let p2 = of("P0002");
+        assert!(p2[0].0 == "bad" && p2[0].1.contains("the maker's lead of 182 days is past it"), "{p2:?}");
+        let p3 = of("P0003");
+        assert_eq!(p3.iter().map(|x| x.0).collect::<Vec<_>>(), vec!["warn", "warn"], "{p3:?}");
+        assert!(p3[0].1.starts_with("only jlcpcb will have 100") && p3[1].1.starts_with("thin: 150 at jlcpcb for a need of 100"), "{p3:?}");
+        assert!(of("P0004").is_empty(), "{:?}", of("P0004"));
+        assert!(w.iter().any(|x| x.part == "P0005" && x.level == "info" && x.what.starts_with("the shelf covers the order of")), "{w:?}");
+        // The least slack first: P0001 is gone 19 days before the order day, P0002 comes back half a
+        // year after it, which is later but known; what is gone soonest before the day comes first.
+        let bad: Vec<&str> = w.iter().filter(|x| x.level == "bad" && x.slack.is_some()).map(|x| x.part.as_str()).collect();
+        assert_eq!(bad, vec!["P0001", "P0002"], "{w:?}");
+        // At risk: the empty one, the fast one, and every part the order needs.
+        for args in [vec!["init", "-q"], vec!["config", "user.email", "t@t"], vec!["config", "user.name", "t"]] {
+            let _ = std::process::Command::new("git").arg("-C").arg(&c.dir).args(&args).output();
+        }
+        assert_eq!(risky(&c, 30.0).len(), 5);
+        set_order(&c, "meter", None).unwrap();
+        assert_eq!(risky(&c, 30.0), vec!["P0001".to_string(), "P0002".to_string()]);
+        assert!(set_order(&c, "meter", Some(("15.1.2027", 5.0))).is_err());
     }
 
     #[test]

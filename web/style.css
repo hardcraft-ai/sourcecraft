@@ -55,6 +55,8 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .wide.below { margin-bottom: 1.2rem; }
 table.spacing td, table.spacing th { text-align: center; padding: .2rem .4rem; }
 table.spacing td.muted { opacity: .45; }
+.chart line.need { stroke: var(--muted, #8a8f8c); stroke-width: 1; stroke-dasharray: 3 3; }
+.chart text.need { fill: var(--muted, #8a8f8c); }
 .star { color: var(--accent); }
 .wide { overflow-x: auto; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin-bottom: 1rem; }

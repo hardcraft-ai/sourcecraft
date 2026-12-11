@@ -219,7 +219,7 @@ function viewProduct(id) {
       <td class="muted hide-s"><div class="clip">${esc(l.refs)}</div></td></tr>`;
   }).join('');
   return `<div class="card"><h2>${esc(p.name || p.id)}</h2>
-    <div><span class="tag ${p.state === 'prod' ? 'ok' : 'info'}">${esc(p.state)}</span>${p.hold ? ' <span class="tag warn" title="set aside for now: sellers with a daily quota are not asked about its parts">on hold</span>' : ''} <span class="muted">${esc(p.id)}${p.rev ? ` · rev ${esc(p.rev)}` : ''} · ${esc(p.build || 0)} boards a year · parts ${esc(cost(p).text)} a board</span></div>
+    <div><span class="tag ${p.state === 'prod' ? 'ok' : 'info'}">${esc(p.state)}</span>${p.hold ? ' <span class="tag warn" title="set aside for now: sellers with a daily quota are not asked about its parts">on hold</span>' : ''} <span class="muted">${esc(p.id)}${p.rev ? ` · rev ${esc(p.rev)}` : ''} · ${esc(p.build || 0)} boards a year${p.order ? ` · next order ${esc(p.order.boards)} boards on ${esc(p.order.on)}` : ''} · parts ${esc(cost(p).text)} a board</span></div>
     ${arr(p.states).length ? `<p class="muted">${arr(p.states).map((s) => `${esc(s.hold === true ? 'on hold' : s.hold === false ? 'taken up again' : s.state)} ${esc(String(s.at || '').slice(0, 10))}`).join(' → ')}</p>` : ''}
   </div>
   <div class="wide"><table><thead><tr><th>Qty</th><th>Part</th><th>Value</th><th class="hide-s">Footprint</th><th>Each for ${esc(n)} boards</th><th>Watch</th><th class="hide-s">References</th></tr></thead>
@@ -364,13 +364,16 @@ let charts = []; // the charts on the page, for the pointer: { points: [{ t, v, 
 
 // One line over time. `zero`: the axis starts from nothing (stock); else it fits the values (price).
 // `perDay`: the slope to carry on from the last point, dashed.
-function lineChart({ points, color, zero, perDay, unit }) {
+// need: a level the stock must stay over (the coming order's pieces, less the shelf), drawn as a
+// line; until: the order day, drawn as a mark and kept on the axis when it is near.
+function lineChart({ points, color, zero, perDay, unit, need, until }) {
   const W = 320, H = 120, L = 46, R = 12, T = 10, B = 22;
   const t0 = points[0].t, tl = points[points.length - 1].t;
-  const ahead = perDay ? Math.min(30 * DAY, Math.max(3 * DAY, (tl - t0) * 0.5)) : 0;
+  let ahead = perDay ? Math.min(30 * DAY, Math.max(3 * DAY, (tl - t0) * 0.5)) : 0;
+  if (until && until > tl && until - tl <= 60 * DAY) ahead = Math.max(ahead, until - tl + DAY);
   const tEnd = Math.max(tl + ahead, t0 + DAY);
   const vals = points.map((p) => p.v);
-  let lo = zero ? 0 : Math.min(...vals), hi = Math.max(...vals);
+  let lo = zero ? 0 : Math.min(...vals), hi = Math.max(...vals, need || 0);
   if (zero) hi = niceTop(hi);
   else {
     // A price moves little: the axis spans a tenth above and below at least, so that a change of a
@@ -392,10 +395,12 @@ function lineChart({ points, color, zero, perDay, unit }) {
     if (ve > hi) { te = last.t + ((hi - last.v) / perDay) * DAY; ve = hi; }
     trend = `<line class="trend" x1="${x(last.t).toFixed(1)}" y1="${y(last.v).toFixed(1)}" x2="${x(te).toFixed(1)}" y2="${y(ve).toFixed(1)}" stroke="${color}"/>`;
   }
+  const needLine = need ? `<line class="need" x1="${L}" x2="${W - R}" y1="${y(need).toFixed(1)}" y2="${y(need).toFixed(1)}"/><text class="tick need" x="${W - R}" y="${(y(need) - 3).toFixed(1)}" text-anchor="end">need ${esc(compact(need))}</text>` : '';
+  const dayMark = until && until <= tEnd && until >= t0 ? `<line class="need" x1="${x(until).toFixed(1)}" x2="${x(until).toFixed(1)}" y1="${T}" y2="${H - B}"/><text class="tick need" x="${(x(until) - 3).toFixed(1)}" y="${(H - B - 4).toFixed(1)}" text-anchor="end">order</text>` : '';
   const n = charts.push({ points, x, y, W, H, T, B }) - 1;
   const dates = `<text class="tick" x="${L}" y="${H - 6}">${esc(dayText(t0))}</text>${tl - t0 >= DAY ? `<text class="tick" x="${x(tl).toFixed(1)}" y="${H - 6}" text-anchor="${ahead ? 'middle' : 'end'}">${esc(dayText(tl))}</text>` : ''}`;
   return `<svg class="chart" data-n="${n}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(unit)}: ${esc(compact(points[0].v))} on ${esc(dayText(t0))}, ${esc(compact(vals[vals.length - 1]))} on ${esc(dayText(tl))}">
-    ${grid}${dates}${trend}<path class="line" d="${path}" stroke="${color}"/>${dots}<line class="cross" y1="${T}" y2="${H - B}" hidden/></svg>`;
+    ${grid}${dates}${needLine}${dayMark}${trend}<path class="line" d="${path}" stroke="${color}"/>${dots}<line class="cross" y1="${T}" y2="${H - B}" hidden/></svg>`;
 }
 
 // What the engine read from the history, in words.
@@ -423,15 +428,22 @@ function overTime(p, qty) {
     const stock = lines.map(({ h, t: at }) => ({ t: at, v: h.stock || 0, say: `${(h.stock || 0).toLocaleString('en-US')} in stock` }));
     const price = lines.map(({ h, t: at }) => ({ t: at, v: unitPrice(h, qty), say: `${money(unitPrice(h, qty), h.currency)} each for ${qty}` })).filter((x) => x.v != null);
     const priceSlope = t && t.price ? ((t.price_per_day || 0) / t.price) * (price.length ? price[price.length - 1].v : 0) : 0;
+    // This week's burn, when the stock is going: it says more of the coming days than a month's slope.
+    const burn = arr(p.burns).find((b) => b.seller === id);
+    const perDay = burn && burn.per_day > 0 ? -burn.per_day : t ? t.stock_per_day : 0;
+    const need = p.order_need && p.order_need.short > 0 ? p.order_need.short : 0;
+    const until = p.order_need ? Date.parse(`${p.order_need.on}T12:00:00Z`) : 0;
+    const left = stock.length ? stock[stock.length - 1].v : 0;
+    const burnWords = burn && burn.per_day > 0 ? `Going ${compact(burn.per_day)} a day this week${left > 0 ? `: gone in about ${Math.max(1, Math.round(left / burn.per_day))} day${Math.round(left / burn.per_day) > 1 ? 's' : ''}` : ''}. ` : '';
     return `<div class="card">
       <h3><span class="key" style="background:${color}"></span>${esc(sellerName(id))} <span class="mono muted">${esc(code)}</span></h3>
-      <div class="ctitle">Stock, pieces</div>${lineChart({ points: stock, color, zero: true, perDay: t ? t.stock_per_day : 0, unit: `${sellerName(id)} stock` })}
+      <div class="ctitle">Stock, pieces</div>${lineChart({ points: stock, color, zero: true, perDay, unit: `${sellerName(id)} stock`, need, until })}
       ${price.length ? `<div class="ctitle">Each for ${esc(qty)}, ${esc(cur)}</div>${lineChart({ points: price, color, zero: false, perDay: priceSlope, unit: `${sellerName(id)} price` })}` : ''}
-      <p class="muted">${esc(trendWords(t))}</p></div>`;
+      <p class="muted">${esc(burnWords)}${esc(trendWords(t))}</p></div>`;
   }).join('');
   const rows = [...hist].reverse().map((h) => `<tr><td>${esc(String(h.at).slice(0, 16).replace('T', ' '))}</td><td>${esc(sellerName(h.seller))}</td><td class="mono">${esc(h.code)}</td><td class="num">${esc(h.stock ?? '')}</td><td class="num">${esc(money(unitPrice(h, qty), h.currency))}</td><td class="num">${h.lead_days ? esc(h.lead_days) : ''}</td></tr>`).join('');
   return `<h3>Stock and price over time</h3>
-    <p class="muted">Every answer of a seller is kept, one a day shown here, the last 180 days. The dashed line carries on the slope of the last 30 days.</p>
+    <p class="muted">Every answer of a seller is kept, one a day shown here, the last 180 days. The dashed line carries on how fast the stock went this week, or else the slope of the last 30 days.${p.order_need ? ` The grey line is what the order of ${esc(p.order_need.on)} needs (${esc(p.order_need.qty)}${p.order_need.short < p.order_need.qty ? `, ${esc(p.order_need.short)} after the shelf` : ''}), the mark its day.` : ''}</p>
     <div class="cards">${cards}</div>
     <details><summary>Every answer shown above, as a table (${hist.length})</summary>
     <div class="wide"><table><thead><tr><th>Asked (UTC)</th><th>Seller</th><th>Code</th><th>Stock</th><th>Each for ${esc(qty)}</th><th>Lead, days</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;

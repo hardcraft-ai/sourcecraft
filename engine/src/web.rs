@@ -32,6 +32,7 @@ pub fn bundle(cat: &Catalog, facts_dir: &Path, demo: bool) -> Json {
     // The history of each part as the pages draw it, and where each seller's stock and price are going.
     let histories = cat.histories();
     let today = crate::trend::day_of(&now_iso()).unwrap_or(0.0);
+    let orders_need = crate::products::order_needs(cat);
     let parts: Vec<Json> = cat
         .parts()
         .into_iter()
@@ -43,6 +44,19 @@ pub fn bundle(cat: &Catalog, facts_dir: &Path, demo: bool) -> Json {
                 if !t.is_empty() {
                     j.set("trends", Json::Arr(t.iter().map(|t| t.to_json()).collect()));
                 }
+                // How fast each seller's stock goes this week, since its last restock.
+                let burns: Vec<Json> = p.get("sources").map(|s| s.as_arr()).unwrap_or(&[]).iter().filter_map(|s| {
+                    let seller = text(s, "seller");
+                    let b = crate::trend::burn(h, &seller, today)?;
+                    Some(Json::obj(vec![("seller", seller.as_str().into()), ("per_day", ((b * 10.0).round() / 10.0).into())]))
+                }).collect();
+                if !burns.is_empty() {
+                    j.set("burns", Json::Arr(burns));
+                }
+            }
+            if let Some(n) = orders_need.get(&text(&p, "id")) {
+                let shelf = cat.on_shelf(&text(&p, "id"));
+                j.set("order_need", Json::obj(vec![("qty", n.qty.into()), ("short", (n.qty - shelf).max(0.0).into()), ("on", n.on.as_str().into()), ("days", (n.days as f64).into()), ("products", Json::Arr(n.products.iter().map(|x| x.as_str().into()).collect()))]));
             }
             j.set("on_shelf", cat.on_shelf(&text(&p, "id")).into());
             j.set("facts", fact_of(&p));

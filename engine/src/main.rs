@@ -25,7 +25,10 @@ or the tables of a database, see below)
   sourcecraft show PART [--history] [--json]   one part: links, offers and price breaks, lots on the shelf
   sourcecraft refresh [PART..] [--all-sellers] ask every seller again; every answer goes to the part's history.
                                                --all-sellers asks also those a part has no offer from yet,
-                                               by the maker's number: a part known from one gets the other's code
+                                               by the maker's number: a part known from one gets the other's code.
+                                               --risky asks only the parts at risk: of active products, no seller
+                                               has them, they go fast enough to be gone in a month, or a coming
+                                               order needs them (to be asked several times a day)
   sourcecraft offer PART SELLER CODE --remove  take a seller's offer away from a part: a code that was never
                                                this part's
   sourcecraft sellers [--json]                 the sellers: which are asked and how (DigiKey and Mouser with
@@ -65,6 +68,11 @@ Products (the boards made, each in a state: poc, dev, pilot, prod, obsolete)
                                                with a daily quota (Mouser) is asked about the parts of
                                                active products only, when a refresh names no part
   sourcecraft product set ID [--name N] [--build N]
+  sourcecraft product order ID --on DAY --boards N
+                                               the next order: boards ordered on that day (2027-01-15). The watch
+                                               measures each part's need (pieces a board x boards, less the
+                                               shelf) against what the sellers have now and will have on the
+                                               day at the rate their stock goes. --remove takes it away
   sourcecraft product bom ID FILE.json [--rev R]
                                                the bill of materials from pcbcraft bom --json; new parts are added.
                                                A line's seller code is kept only when the seller has the line's
@@ -417,6 +425,19 @@ fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
             println!("product    {id}: {}{}", if hold { "on hold" } else { "active" }, if changed { "" } else { " already" });
             Ok(true)
         }
+        "order" => {
+            let id = arg(1, "ID --on DAY --boards N")?;
+            if a.has("remove") {
+                products::set_order(&cat, id, None)?;
+                println!("product    {id}: no order");
+                return Ok(true);
+            }
+            let on = a.get("on").ok_or("--on DAY: the day the boards are ordered (2027-01-15)")?;
+            let boards = a.num("boards")?.ok_or("--boards N: how many boards")?;
+            products::set_order(&cat, id, Some((on, boards)))?;
+            println!("product    {id}: an order of {boards} boards on {on}; sourcecraft watch measures its parts against it");
+            Ok(true)
+        }
         "set" => {
             products::set(&cat, arg(1, "ID")?, a.get("name"), a.num("build")?)?;
             println!("product    {} changed", arg(1, "ID")?);
@@ -445,7 +466,7 @@ fn product_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
                 println!("{}", p.pretty());
                 return Ok(true);
             }
-            println!("{}  {}  {}{}  rev {}  {}/year", text(&p, "id"), text(&p, "name"), text(&p, "state"), if p.get("hold").and_then(|h| h.as_bool()) == Some(true) { " (on hold)" } else { "" }, text(&p, "rev"), num(&p, "build"));
+            println!("{}  {}  {}{}  rev {}  {}/year{}", text(&p, "id"), text(&p, "name"), text(&p, "state"), if p.get("hold").and_then(|h| h.as_bool()) == Some(true) { " (on hold)" } else { "" }, text(&p, "rev"), num(&p, "build"), p.get("order").map(|o| format!("  order: {} boards on {}", num(o, "boards"), text(o, "on"))).unwrap_or_default());
             let parts = cat.parts();
             for l in p.get("bom").map(|b| b.as_arr()).unwrap_or(&[]) {
                 let part = parts.iter().find(|x| text(x, "id") == text(l, "part"));
@@ -1218,7 +1239,7 @@ fn cad_cmd(argv: &[String]) -> Result<bool, String> {
 }
 
 fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
-    let a = Args::parse(argv, &["json", "history", "empty", "all", "candidate", "generic", "all-sellers", "no", "remove"])?;
+    let a = Args::parse(argv, &["json", "history", "empty", "all", "candidate", "generic", "all-sellers", "no", "remove", "risky"])?;
     let words: Vec<String> = a.pos.clone();
     let json = a.has("json");
     let money = |v: f64, cur: &str| if v >= 1.0 { format!("{v:.2} {cur}") } else { format!("{v:.4} {cur}") };
@@ -1408,6 +1429,13 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
             for t in sourcecraft::trend::trends(&history, today) {
                 println!("  trend     {:<9} {}", t.seller, t.say());
             }
+            for s in p.get("sources").map(|l| l.as_arr()).unwrap_or(&[]) {
+                let seller = text(s, "seller");
+                if let Some(b) = sourcecraft::trend::burn(&history, &seller, today).filter(|b| *b > 0.0) {
+                    let left = num(s, "stock");
+                    println!("  burn      {seller:<9} {b:.0} a day this week{}", if left > 0.0 { format!(", {left} left: gone in about {:.1} days", left / b) } else { ", none left".to_string() });
+                }
+            }
             if a.has("history") {
                 for h in history {
                     let p1 = h.get("breaks").map(|b| b.as_arr()).and_then(|b| b.first()).and_then(|b| b.as_arr().get(1)).and_then(|v| v.as_f64());
@@ -1448,6 +1476,18 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
         }
         "refresh" => {
             let cat = Catalog::open(a.get("org"))?;
+            // The parts at risk only: asked more often than the rest, within the sellers' limits.
+            let words = if a.has("risky") {
+                let r = sourcecraft::products::risky(&cat, 30.0);
+                if r.is_empty() {
+                    println!("refreshed  {}: no part at risk, no seller asked", cat.org);
+                    return Ok(true);
+                }
+                eprintln!("  at risk: {}", r.join(" "));
+                r
+            } else {
+                words
+            };
             let changes = catalog::refresh(&cat, &words, a.has("all-sellers"), |s| eprintln!("  {s}"))?;
             if json {
                 println!("{}", Json::Arr(changes.iter().map(|c| Json::obj(vec![("id", c.id.as_str().into()), ("seller", c.seller.as_str().into()), ("code", c.code.as_str().into()), ("what", c.what.as_str().into())])).collect()).pretty());
