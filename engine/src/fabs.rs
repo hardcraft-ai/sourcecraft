@@ -179,6 +179,10 @@ mod tests {
     #[test]
     fn a_build_up_is_found_by_its_name_or_by_what_it_is() {
         let fab = load("JLCPCB").unwrap();
+        // From a hole to copper of another net: the limit that decides on fine-pitch parts.
+        let (two, six) = (fab.limits(2).unwrap(), fab.limits(6).unwrap());
+        assert_eq!((f(two, "hole_to_track"), f(six, "pth_to_track"), f(six, "hole_to_inner_copper"), f(six, "pth_to_inner_copper")), (0.2, 0.28, 0.2, 0.3));
+        assert!(two.get("hole_to_inner_copper").is_none());
         let st = fab.stackup(&Want { name: Some("jlc04161h-7628"), ..Default::default() }).unwrap();
         assert_eq!((f(&st, "layers"), f(&st, "thickness"), s(&st, "name").as_str()), (4.0, 1.6, "JLC04161H-7628"));
         // The default needs the thickness and copper to be one.
