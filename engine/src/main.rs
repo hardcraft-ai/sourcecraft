@@ -55,6 +55,8 @@ or the tables of a database, see below)
                                                followed like any other
   sourcecraft alternate PART MPN --remove
   sourcecraft substitutes PART [--json]     what the sellers suggest in its place (a hint: check it)
+  sourcecraft candidates [PART..] [--all] [--json]  the parts at risk (before they are gone) and the candidates kept for them
+  sourcecraft candidates find [PART..] [--again]    look for candidates with DigiKey: substitutes and its parameter search, same package or another, other makers first
   sourcecraft settings [--json]             every setting: what it is now, where it is kept, how it is changed
   sourcecraft settings set KEY VALUE        the catalogue's: currency, rates (USD=0.92,.. or ecb), a watch limit (or default)
   sourcecraft currency [CODE] [--rates USD=0.95,..]  the catalogue's own currency: prices summed and compared in it,
@@ -259,6 +261,7 @@ fn main() {
         "watch" => watch_cmd(&argv[1..]),
         "bom" => bom_cmd(&argv[1..]),
         "prefer" | "preferred" | "alternate" => preferred_cmd(cmd, &argv[1..]),
+        "candidates" => candidates_cmd(&argv[1..]),
         sub => catalogue_cmd(sub, &argv[1..]),
     };
     // A read that failed because the database did is a fault, whatever the command made of it.
@@ -1386,6 +1389,97 @@ fn cad_cmd(argv: &[String]) -> Result<bool, String> {
     if sourcecraft::lookup::CAD.iter().all(|k| text(&cad, k).is_empty()) {
         println!("  no symbol or footprint of the organisation's own: those of KiCad's libraries are in the public facts");
     }
+    Ok(true)
+}
+
+/// Candidates to take the place of parts at risk, found before the parts are gone.
+fn candidates_cmd(argv: &[String]) -> Result<bool, String> {
+    use sourcecraft::{products, replace};
+    let a = Args::parse(argv, &["json", "all", "again"])?;
+    let cat = Catalog::open(a.get("org"))?;
+    let facts: Vec<Json> = facts::load(&facts::dir()).into_iter().filter_map(|(_, j)| j.ok()).collect();
+    let finding = a.pos.first().map(|s| s.as_str()) == Some("find");
+    let words: Vec<String> = a.pos.iter().skip(usize::from(finding)).cloned().collect();
+    let risky = products::at_risk(&cat, &facts, a.has("all"));
+    // The parts named (with why they are at risk, if they are), or every part at risk.
+    let chosen: Vec<(Json, Vec<String>)> = if words.is_empty() {
+        risky
+    } else {
+        words
+            .iter()
+            .map(|w| {
+                let p = cat.find(w).ok_or_else(|| format!("no part {w} in {}", cat.org))?;
+                let why = risky.iter().find(|(r, _)| text(r, "id") == text(&p, "id")).map(|(_, w)| w.clone()).unwrap_or_default();
+                Ok((p, why))
+            })
+            .collect::<Result<_, String>>()?
+    };
+    if chosen.is_empty() {
+        println!("candidates nothing at risk among the active products' parts{}", if a.has("all") { "" } else { " (--all also those an alternate in stock covers)" });
+        return Ok(true);
+    }
+    if finding && !sourcecraft::sellers::digikey_ready() {
+        return Err("candidates are found with DigiKey's search: no DigiKey key here (sourcecraft sellers)".into());
+    }
+    let mut out: Vec<Json> = Vec::new();
+    let (mut asked, mut kept) = (0, 0);
+    for (p, why) in &chosen {
+        let mut p = p.clone();
+        let stale = replace::age(&p).is_none_or(|d| d >= 7.0);
+        if finding && (stale || a.has("again")) {
+            let (list, said) = replace::find(&cat, &p)?;
+            replace::keep(&cat, &p, &list, why)?;
+            asked += 1;
+            for s in said {
+                eprintln!("{:<10} {s}", text(&p, "id"));
+            }
+            p = cat.find(&text(&p, "id")).unwrap_or(p);
+        }
+        let c = p.get("candidates").cloned();
+        if c.is_some() {
+            kept += 1;
+        }
+        if a.has("json") {
+            out.push(Json::obj(vec![("part", text(&p, "id").into()), ("mpn", text(&p, "mpn").into()), ("why", Json::Arr(why.iter().map(|w| w.as_str().into()).collect())), ("candidates", c.unwrap_or(Json::Null))]));
+            continue;
+        }
+        println!("{} {}  {}{}", text(&p, "id"), text(&p, "mpn"), text(&p, "maker"), if why.is_empty() { String::new() } else { format!("  at risk: {}", why.join("; ")) });
+        let Some(c) = c else {
+            println!("  none looked for yet: sourcecraft candidates find {}", text(&p, "id"));
+            continue;
+        };
+        let list = c.get("list").map(|l| l.as_arr().to_vec()).unwrap_or_default();
+        if list.is_empty() {
+            println!("  DigiKey has nothing in stock doing its job ({}): search by hand, or ask the maker", text(&c, "found").get(..10).unwrap_or(""));
+        }
+        for x in &list {
+            let price = num(x, "price");
+            println!(
+                "  {:<15} {:<22} {:<22} {:>8}  {:>12}  {}{}",
+                format!("{}?", text(x, "kind")),
+                text(x, "mpn"),
+                text(x, "maker").chars().take(22).collect::<String>(),
+                num(x, "stock"),
+                if price > 0.0 { format!("{price:.2} {}", text(x, "currency")) } else { String::new() },
+                text(x, "package"),
+                if text(x, "part").is_empty() { String::new() } else { format!("  (in the catalogue: {})", text(x, "part")) }
+            );
+            for d in x.get("differs").map(|d| d.as_arr().to_vec()).unwrap_or_default().iter().take(4) {
+                println!("  {:<15} differs {}", "", d.as_str().unwrap_or(""));
+            }
+            if let Some(ch) = x.get("check").map(|c| c.as_arr().iter().filter_map(|y| y.as_str()).collect::<Vec<_>>().join("; ")) {
+                println!("  {:<15} check {ch}", "");
+            }
+        }
+    }
+    if a.has("json") {
+        println!("{}", Json::Arr(out).pretty());
+        return Ok(true);
+    }
+    if asked > 0 {
+        cat.commit(&format!("Candidates for {asked} parts at risk, from DigiKey"))?;
+    }
+    println!("candidates {} parts, {kept} with candidates kept{}; a candidate is a proposal: read its datasheet and pinout, then sourcecraft add MPN and sourcecraft alternate PART MPN --kind K", chosen.len(), if asked > 0 { format!(", {asked} looked for now") } else { String::new() });
     Ok(true)
 }
 

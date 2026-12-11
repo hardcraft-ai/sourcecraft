@@ -231,6 +231,38 @@ pub fn digikey_substitutes(dk_code: &str) -> Result<Vec<Json>, String> {
     }
 }
 
+/// DigiKey's word and parameter search (`/products/v4/search/keyword`) with the question as DigiKey
+/// takes it, kept on disk for `cache_days`: the same question is asked once a day at most.
+pub fn digikey_search(ask: &Json, cache_days: f64) -> Result<Json, String> {
+    let dir = cache_dir("digikey");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let body = ask.write();
+    let file = dir.join(format!("search-{}.json", hash(&body)));
+    let fresh = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| SystemTime::now().duration_since(t).ok()).map(|age| age.as_secs_f64() < cache_days * 86400.0).unwrap_or(false);
+    if fresh {
+        if let Ok(j) = std::fs::read_to_string(&file).map_err(|e| e.to_string()).and_then(|t| Json::parse(&t)) {
+            return Ok(j);
+        }
+    }
+    let Some(token) = token()? else { return Err("no DigiKey key here".into()) };
+    let (id, _) = credentials().ok_or("DigiKey key missing")?;
+    let quoted = body.replace('\\', "\\\\").replace('"', "\\\"");
+    let cfg = format!("url = \"{}/products/v4/search/keyword\"\nrequest = \"POST\"\nheader = \"Content-Type: application/json\"\ndata = \"{quoted}\"\n{}", base(), digikey_headers(&token, &id));
+    std::thread::sleep(Duration::from_millis(400));
+    let (status, answer) = curl(&cfg)?;
+    if status != 200 {
+        return Err(format!("DigiKey's search answered HTTP {status}"));
+    }
+    let j = Json::parse(&answer)?;
+    let _ = std::fs::write(&file, j.write());
+    Ok(j)
+}
+
+/// The currency DigiKey is asked to price in.
+pub fn digikey_currency() -> String {
+    std::env::var("DIGIKEY_CURRENCY").unwrap_or_else(|_| "USD".into())
+}
+
 fn escape(code: &str) -> String {
     code.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }

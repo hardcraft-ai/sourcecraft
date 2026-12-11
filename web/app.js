@@ -98,6 +98,27 @@ function standsFor(id) {
   for (const p of arr(data.parts)) for (const a of arr(p.alternates).map(altNorm)) if (a.part === id) out.push({ p, a });
   return out;
 }
+// Candidates to take the part's place, found before it is gone (sourcecraft candidates find):
+// a proposal each, its kind as judged by the seller's parameters, to be read and approved.
+function candidatesOf(p) {
+  const c = p.candidates;
+  if (!c) return '';
+  const list = arr(c.list);
+  const kindTag = (k) => `<span class="tag ${k === 'functional' ? 'warn' : k === 'pin-compatible' ? 'info' : 'ok'}" title="as judged by the seller's parameters: a proposal until its datasheet and pinout are read">${esc(k)}?</span>`;
+  const rows = list.map((x) => `<tr>
+      <td>${kindTag(x.kind)}</td>
+      <td class="mono">${x.url && /^https:\/\//.test(x.url) ? `<a href="${esc(x.url)}" rel="noopener">${esc(x.mpn)}</a>` : esc(x.mpn)}${x.part ? ` <a href="#part/${esc(x.part)}" class="muted">${esc(x.part)}</a>` : ''}</td>
+      <td>${esc(x.maker)}${x.other_maker ? ' <span class="tag info" title="another maker: a second source">2nd source</span>' : ''}</td>
+      <td class="mono hide-s">${esc(x.package)}</td>
+      <td class="num">${esc(x.stock)}</td>
+      <td class="num">${x.price ? esc(money(x.price, x.currency)) : ''}</td>
+      <td class="muted">${arr(x.differs).map(esc).join('<br>')}${arr(x.check).length ? `<br><b>check</b> ${arr(x.check).map(esc).join('; ')}` : ''}</td></tr>`).join('');
+  return `<div class="card"><h3>Candidates in its place</h3>
+    <p class="muted">${arr(c.why).length ? `At risk: ${arr(c.why).map(esc).join('; ')}. ` : ''}Found ${esc(String(c.found || '').slice(0, 10))} with DigiKey's substitutes and parameter search, in stock, the most interchangeable and other makers first. Each is a proposal: read its datasheet and pinout, then approve it as an alternate.</p>
+    ${list.length ? `<div class="wide"><table><thead><tr><th>Kind</th><th>Number</th><th>Maker</th><th class="hide-s">Package</th><th>Stock</th><th>Each</th><th>Differs</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Nothing in stock doing its job was found: search by hand, or ask the maker.</p>'}
+  </div>`;
+}
+
 function alternatesOf(p, qty) {
   const parts = new Map(arr(data.parts).map((x) => [x.id, x]));
   const order = ['equal', 'drop-in', '', 'pin-compatible', 'functional'];
@@ -163,7 +184,7 @@ function viewWatch() {
       { key: 'level', label: 'Level', get: (w) => rank[w.level] ?? 3, html: (w) => tag([w.level, w.level]), csv: (w) => w.level },
       { key: 'part', label: 'Part', get: (w) => w.part, html: (w) => (w.part ? `<a href="#part/${esc(w.part)}" class="mono">${esc(w.part)}</a>` : '') },
       { key: 'mpn', label: 'Number', get: (w) => parts.get(w.part)?.mpn || '', html: (w) => `<span class="mono">${esc(parts.get(w.part)?.mpn || '')}</span>` },
-      { key: 'what', label: 'What', get: (w) => w.what, html: (w) => `${w.flag === 'revision' ? '<span class="tag bad" title="the part is gone and what could take its place does not fit the board">new revision needed</span> ' : ''}${w.flag === 'rohs-exemption' ? '<span class="tag warn" title="the part is RoHS compliant only by an exemption, which ends">RoHS exemption</span> ' : ''}${w.flag === 'library' ? '<span class="tag info" title="its footprint, model or symbol changed after the board took it">library changed</span> ' : ''}${w.flag === 'find-alternate' ? '<span class="tag bad" title="the part is going out of production and nothing that fits is recorded in its place: find an alternate now">find alternate</span> ' : ''}${esc(w.what)}` },
+      { key: 'what', label: 'What', get: (w) => w.what, html: (w) => `${w.flag === 'revision' ? '<span class="tag bad" title="the part is gone and what could take its place does not fit the board">new revision needed</span> ' : ''}${w.flag === 'rohs-exemption' ? '<span class="tag warn" title="the part is RoHS compliant only by an exemption, which ends">RoHS exemption</span> ' : ''}${w.flag === 'library' ? '<span class="tag info" title="its footprint, model or symbol changed after the board took it">library changed</span> ' : ''}${w.flag === 'board' ? '<span class="tag warn" title="the board\'s own drawing and the product\'s bill name different parts">board ≠ bill</span> ' : ''}${w.flag === 'candidates' ? '<span class="tag info" title="at risk before any seller is out: candidates to take its place, found with DigiKey">candidates</span> ' : ''}${w.flag === 'find-alternate' ? '<span class="tag bad" title="the part is going out of production and nothing that fits is recorded in its place: find an alternate now">find alternate</span> ' : ''}${esc(w.what)}` },
       { key: 'trend', label: 'Stock', get: (w) => goneOf(parts.get(w.part) || {})?.days ?? Infinity, html: (w) => { const p = parts.get(w.part); return p ? `${spark(p)}${goneWords(p) ? `<div class="small">${goneWords(p)}</div>` : ''}` : ''; }, csv: (w) => { const g = goneOf(parts.get(w.part) || {}); return g ? `out ${g.on}` : ''; } },
       { key: 'used_by', label: 'Used by', get: (w) => arr(w.used_by).join(', '), html: (w) => arr(w.used_by).map((u) => { const m = /^(.*) \((\w+)\)$/.exec(u); return m ? `<a href="#product/${esc(m[1])}">${esc(m[1])}</a> <span class="tag ${m[2] === 'prod' ? 'ok' : 'info'}">${esc(m[2])}</span>` : esc(u); }).join(' ') },
     ],
@@ -383,6 +404,7 @@ function viewPart(id) {
   ${lifeCard(p)}
   ${libraryCard(p)}
   ${alternatesOf(p, qty)}
+  ${candidatesOf(p)}
   <div class="wide"><table><thead><tr><th>Seller</th><th>Code</th><th>Stock</th><th>Min</th><th title="days the maker takes to deliver when the seller has none">Lead, days</th><th>Each for ${qty}</th><th class="hide-s">Price breaks</th><th class="hide-s">Seen</th></tr></thead>
   <tbody>${src || '<tr><td colspan="8" class="muted">No seller known.</td></tr>'}</tbody></table></div>
   ${overTime(p, qty)}`;
