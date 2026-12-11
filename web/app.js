@@ -238,6 +238,16 @@ function costChart(p) {
     <p class="muted">${esc(money(first, cur))} on ${esc(dayText(pts[0].t))}, ${esc(money(now, cur))} now (${ch >= 0 ? '+' : ''}${esc(ch.toFixed(1))} %)${bills.length ? `; the bill changed on ${esc(bills.join(', '))}` : ''}${esc(missing)}. Each line at the cheapest seller in stock for ${esc(Math.max(1, p.build || 1))} board${(p.build || 1) > 1 ? 's' : ''}: a guide, not a quote.</p></div>`;
 }
 
+// What the board's own KiCad project said when its library was taken (cad take --project).
+function boardOf(p) {
+  const b = p.board;
+  if (!b) return '';
+  const name = String(b.project || '').replace(/\/+$/, '').split('/').pop();
+  const d = arr(b.differs);
+  return `<p class="muted">Board drawing ${esc(name)} read ${esc(b.read)}: ${d.length ? `<span class="tag warn">${d.length} differ${d.length === 1 ? 's' : ''} from the bill</span>` : '<span class="tag ok">matches the bill</span>'}</p>
+    ${d.length ? `<ul class="muted">${d.map((x) => `<li><a href="#part/${esc(x.part)}" class="mono">${esc(x.part)}</a> ${esc(x.what)}</li>`).join('')}</ul>` : ''}`;
+}
+
 function viewProduct(id) {
   const p = arr(data.products).find((x) => x.id === id);
   if (!p) return `<div class="empty">No product ${esc(id)}.</div>`;
@@ -250,12 +260,13 @@ function viewProduct(id) {
       <td>${part ? `<a href="#part/${esc(part.id)}" class="mono">${esc(part.mpn || part.id)}</a>${l.part_rev ? ` <span class="tag ${part.rev > l.part_rev ? 'warn' : 'info'}" title="${part.rev > l.part_rev ? `the board took rev ${esc(l.part_rev)}; the part is at rev ${esc(part.rev)}: check it on the next revision` : 'the revision of the part the board took'}">rev ${esc(l.part_rev)}${part.rev > l.part_rev ? ` → ${esc(part.rev)}` : ''}</span>` : ''}${altLines(part, parts, p)}` : '<span class="tag warn">no number</span>'}</td>
       <td>${esc(l.value)}</td><td class="mono hide-s">${esc(l.footprint)}</td>
       <td class="num">${b ? `${esc(money(b.p, b.s.currency))} <span class="muted">${esc(b.s.seller)}</span>` : ''}</td>
-      <td>${part ? problems(part, 1).map(tag).join('') : ''}</td>
+      <td>${part ? problems(part, 1).map(tag).join('') : ''}${arr(p.board?.differs).filter((d) => d.part === l.part).map((d) => `<span class="tag warn" title="${esc(d.what)}">≠ board</span>`).join('')}</td>
       <td class="muted hide-s"><div class="clip">${esc(l.refs)}</div></td></tr>`;
   }).join('');
   return `<div class="card"><h2>${esc(p.name || p.id)}</h2>
     <div><span class="tag ${p.state === 'prod' ? 'ok' : 'info'}">${esc(p.state)}</span>${p.hold ? ' <span class="tag warn" title="set aside for now: sellers with a daily quota are not asked about its parts">on hold</span>' : ''} <span class="muted">${esc(p.id)}${p.rev ? ` · rev ${esc(p.rev)}` : ''} · ${esc(p.build || 0)} boards a year${p.order ? ` · next order ${esc(p.order.boards)} boards on ${esc(p.order.on)}` : ''} · parts ${esc(cost(p).text)} a board</span></div>
     <p class="muted">${complianceOf(p)}</p>
+    ${boardOf(p)}
     ${arr(p.states).length ? `<p class="muted">${arr(p.states).map((s) => `${esc(s.hold === true ? 'on hold' : s.hold === false ? 'taken up again' : s.state)} ${esc(String(s.at || '').slice(0, 10))}`).join(' → ')}</p>` : ''}
   </div>
   ${costChart(p)}

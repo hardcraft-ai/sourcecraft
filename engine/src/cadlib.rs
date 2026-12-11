@@ -120,6 +120,120 @@ fn symbol_blocks(share: &Path, lib_name: &str) -> Option<Vec<String>> {
     Some(out)
 }
 
+/// What a KiCad project draws a board with: each reference's symbol, footprint, value and part
+/// number, the symbols as its schematics keep them, and the project's own footprint libraries.
+pub struct Project {
+    pub dir: PathBuf,
+    fp_libs: Vec<(String, PathBuf)>,
+    pub refs: Vec<BoardRef>,
+    lib_symbols: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoardRef {
+    pub reference: String,
+    pub symbol: String,
+    pub footprint: String,
+    pub value: String,
+    pub mpn: String,
+}
+
+/// The value of `(KEY "…")` or `(property "KEY" "…")` in a piece of KiCad text.
+fn quoted_after<'a>(t: &'a str, key: &str) -> Option<&'a str> {
+    let i = t.find(key)? + key.len();
+    let rest = &t[i..];
+    Some(&rest[..rest.find('"')?])
+}
+
+fn prop<'a>(t: &'a str, name: &str) -> Option<&'a str> {
+    quoted_after(t, &format!("(property \"{name}\" \"")).filter(|s| !s.is_empty())
+}
+
+impl Project {
+    /// Read a project's schematics and footprint library table.
+    pub fn read(dir: &Path) -> Result<Project, String> {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|e| e == "kicad_sch")).collect();
+        files.sort();
+        if files.is_empty() {
+            return Err(format!("{}: no KiCad schematics (*.kicad_sch)", dir.display()));
+        }
+        let mut p = Project { dir: dir.to_path_buf(), fp_libs: Vec::new(), refs: Vec::new(), lib_symbols: Vec::new() };
+        for f in &files {
+            let t = std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?;
+            p.add_schematic(&t);
+        }
+        if let Ok(t) = std::fs::read_to_string(dir.join("fp-lib-table")) {
+            for it in items(&t).into_iter().filter(|it| it.starts_with("(lib ")) {
+                if let (Some(name), Some(uri)) = (quoted_after(it, "(name \""), quoted_after(it, "(uri \"")) {
+                    let uri = uri.replace("${KIPRJMOD}", &dir.display().to_string());
+                    p.fp_libs.push((name.to_string(), PathBuf::from(uri)));
+                }
+            }
+        }
+        Ok(p)
+    }
+
+    fn add_schematic(&mut self, t: &str) {
+        for it in items(t) {
+            if it.starts_with("(lib_symbols") {
+                self.lib_symbols.push(it.to_string());
+            } else if it.starts_with("(symbol") {
+                let Some(symbol) = quoted_after(it, "(lib_id \"") else { continue };
+                // A sheet used more than once names each of its references under its instances.
+                let mut names: Vec<String> = Vec::new();
+                let mut rest = it.find("(instances").map(|i| &it[i..]).unwrap_or("");
+                while let Some(i) = rest.find("(reference \"") {
+                    rest = &rest[i + 12..];
+                    if let Some(e) = rest.find('"') {
+                        names.push(rest[..e].to_string());
+                    }
+                }
+                if names.is_empty() {
+                    names.extend(prop(it, "Reference").map(String::from));
+                }
+                for r in names.into_iter().filter(|r| !r.starts_with('#') && !r.ends_with('?')) {
+                    if self.refs.iter().any(|x| x.reference == r) {
+                        continue;
+                    }
+                    let mpn = ["MPN", "Manufacturer Part Number", "MFR Part", "Part Number"].iter().find_map(|k| prop(it, k)).unwrap_or("");
+                    self.refs.push(BoardRef { reference: r, symbol: symbol.to_string(), footprint: prop(it, "Footprint").unwrap_or("").to_string(), value: prop(it, "Value").unwrap_or("").to_string(), mpn: mpn.to_string() });
+                }
+            }
+        }
+    }
+
+    pub fn by_ref(&self, r: &str) -> Option<&BoardRef> {
+        self.refs.iter().find(|x| x.reference == r)
+    }
+
+    /// A footprint from the project's own libraries.
+    fn footprint_file(&self, name: &str) -> Option<(String, PathBuf)> {
+        let (lib, n) = name.split_once(':')?;
+        let (_, dir) = self.fp_libs.iter().find(|(l, _)| l == lib)?;
+        let f = dir.join(format!("{n}.kicad_mod"));
+        f.is_file().then(|| (name.to_string(), f))
+    }
+
+    /// A symbol as the schematics keep it, flattened, under its own name as a library has it.
+    fn symbol(&self, lib_id: &str) -> Option<String> {
+        let n = lib_id.split_once(':').map(|x| x.1).unwrap_or(lib_id);
+        self.lib_symbols.iter().find_map(|l| symbol_block(l, lib_id)).map(|b| b.replacen(&format!("(symbol \"{lib_id}\""), &format!("(symbol \"{n}\""), 1))
+    }
+}
+
+/// Whether a symbol or a value names the part: the same letters, an `x` standing for any.
+pub fn names_part(name: &str, mpn: &str) -> bool {
+    let (a, b) = (name.to_uppercase(), mpn.to_uppercase());
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    !a.is_empty() && a.len() <= b.len() && a.iter().zip(b.iter()).all(|(x, y)| x == y || *x == 'X')
+}
+
+/// Whether a name is of the part's family but not of the part: its first four letters the same.
+pub fn other_of_family(name: &str, mpn: &str) -> bool {
+    let n = name.split_once(':').map(|x| x.1).unwrap_or(name);
+    n.len() >= 6 && mpn.len() >= 4 && n.to_uppercase().get(..4) == mpn.to_uppercase().get(..4) && !names_part(n, mpn)
+}
+
 /// The SVG as KiCad draws it, without its dated title.
 fn clean_svg(s: &str) -> String {
     let mut s = s.to_string();
@@ -147,12 +261,17 @@ fn scratch(what: &str) -> PathBuf {
 }
 
 /// The 3D model a footprint names: its file name and the STEP found in KiCad's models.
-fn model_of(share: &Path, kicad_mod: &str) -> Option<(String, PathBuf)> {
+fn model_of(share: &Path, project: Option<&Path>, kicad_mod: &str) -> Option<(String, PathBuf)> {
     let i = kicad_mod.find("(model \"")? + 8;
     let path = &kicad_mod[i..i + kicad_mod[i..].find('"')?];
-    // ${KICAD10_3DMODEL_DIR}/Lib.3dshapes/Name.step (or .wrl, whose STEP twin is what KiCad 10 has)
+    // ${KICAD10_3DMODEL_DIR}/Lib.3dshapes/Name.step (or .wrl, whose STEP twin is what KiCad 10 has);
+    // ${KIPRJMOD}/… in the board's own project; or a path of its own.
     let rel = path.split_once('}').map(|(_, r)| r.trim_start_matches('/')).unwrap_or(path);
-    let mut f = share.join("3dmodels").join(rel);
+    let mut f = match project {
+        Some(d) if path.starts_with("${KIPRJMOD}") => d.join(rel),
+        _ if Path::new(path).is_absolute() => PathBuf::from(path),
+        _ => share.join("3dmodels").join(rel),
+    };
     if !f.is_file() {
         f.set_extension("step");
     }
@@ -364,34 +483,70 @@ pub struct Taken {
 
 /// Copy a part's footprint, symbol and model out of KiCad's libraries into the catalogue, unless
 /// they are there already (`again` takes them anew).
-pub fn take(cat: &Catalog, p: &Json, facts_dir: &Path, again: bool) -> Result<Taken, String> {
+pub fn take(cat: &Catalog, p: &Json, facts_dir: &Path, again: bool, board: Option<(&Project, &[String])>) -> Result<Taken, String> {
     let cli = kicad_cli().ok_or("KiCad is not on this machine (KICAD_CLI): the library is taken where it is")?;
     let share = kicad_share().ok_or("KiCad's libraries are not found (KICAD_SHARE)")?;
     let version = kicad_version(&cli);
     let id = text(p, "id");
-    let (fp, sym) = names_of(cat, p, facts_dir);
+    let (mut fp, mut sym) = names_of(cat, p, facts_dir);
     let mut said = Vec::new();
+    // What the board draws the part with fills in what the catalogue does not know; where the two
+    // differ, it is told.
+    if let Some((prj, refs)) = board {
+        let mpn = text(p, "mpn");
+        let on: Vec<&BoardRef> = refs.iter().filter_map(|r| prj.by_ref(r)).collect();
+        if let Some(b) = on.first() {
+            if fp.is_none() && !b.footprint.is_empty() {
+                fp = Some(b.footprint.clone());
+            }
+            if sym.is_none() {
+                sym = Some(b.symbol.clone());
+            }
+        }
+        for b in &on {
+            if !b.mpn.is_empty() && !b.mpn.eq_ignore_ascii_case(&mpn) {
+                said.push(format!("warn: {} on the board is {}, the part is {mpn}: the product's bill is not the board's", b.reference, b.mpn));
+            } else if b.mpn.is_empty() && (other_of_family(&b.symbol, &mpn) || other_of_family(&b.value, &mpn)) {
+                said.push(format!("warn: {} on the board is drawn as {} ({}), the part is {mpn}", b.reference, b.symbol, b.value));
+            }
+            if let Some(f) = fp.as_ref().filter(|f| !b.footprint.is_empty() && **f != b.footprint && f.split(':').next_back() != b.footprint.split(':').next_back()) {
+                said.push(format!("info: {} on the board has footprint {}, the catalogue {f}", b.reference, b.footprint));
+            }
+        }
+    }
+    let prj = board.map(|b| b.0);
     let mut view = p.get("view").cloned().unwrap_or_else(|| Json::obj(vec![]));
-    let source = format!("{LICENSE}; KiCad {version}");
+    let kicad_source = format!("{LICENSE}; KiCad {version}");
+    let own_source = format!("the board's own project {}; KiCad {version}", prj.and_then(|x| x.dir.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
     if let Some(fp) = fp {
-        match footprint_file(&share, &fp) {
-            None => said.push(format!("footprint {fp} is not in KiCad's libraries")),
-            Some((lib_name, file)) => {
+        let found = prj.and_then(|x| x.footprint_file(&fp)).map(|f| (f, true)).or_else(|| footprint_file(&share, &fp).map(|f| (f, false)));
+        match found {
+            None => said.push(format!("footprint {fp} is not in KiCad's libraries{}", if prj.is_some() { " nor the project's" } else { "" })),
+            Some(((lib_name, file), own)) => {
+                let source = if own { &own_source } else { &kicad_source };
                 let name = doc_name("fp", &lib_name);
                 if again || cat.doc(&name).is_none() {
                     let kicad_mod = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
-                    let (lib, n) = lib_name.split_once(':').unwrap_or(("", &lib_name));
+                    let n = lib_name.split_once(':').map(|x| x.1).unwrap_or(&lib_name);
                     let d = scratch("fp");
                     let _ = Command::new(&cli).args(["fp", "export", "svg", "--layers", "F.Cu,B.Cu,F.Mask,F.SilkS,F.CrtYd", "--fp", n, "-o"]).arg(&d).arg(file.parent().unwrap_or(Path::new("."))).output();
                     let svg = first_svg(&d).unwrap_or_default();
                     let mut doc = Json::obj(vec![("footprint", lib_name.as_str().into()), ("kicad_mod", kicad_mod.as_str().into()), ("svg", svg.into()), ("source", source.as_str().into()), ("taken", crate::time::now_iso().into())]);
-                    match model_of(&share, &kicad_mod) {
+                    match model_of(&share, prj.map(|x| x.dir.as_path()), &kicad_mod) {
                         Some((mname, mfile)) => {
                             doc.set("model_name", mname.as_str().into());
                             doc.set("step", std::fs::read_to_string(&mfile).unwrap_or_default().into());
                             let b = scratch("3d");
                             let board = b.join("one.kicad_pcb");
-                            if let Some(t) = one_board(&kicad_mod, &lib_name) {
+                            // The model where it was found, for KiCad to draw it whatever path the footprint gives.
+                            let mut placed = kicad_mod.clone();
+                            if let Some(i) = placed.find("(model \"") {
+                                let s = i + 8;
+                                if let Some(e) = placed[s..].find('"') {
+                                    placed.replace_range(s..s + e, &mfile.display().to_string());
+                                }
+                            }
+                            if let Some(t) = one_board(&placed, &lib_name) {
                                 let _ = std::fs::write(&board, t);
                                 let mut c = Command::new(&cli);
                                 c.args(["pcb", "export", "glb", "--no-board-body", "--include-pads", "-f", "-o"]).arg(b.join("one.glb"));
@@ -406,10 +561,9 @@ pub fn take(cat: &Catalog, p: &Json, facts_dir: &Path, again: bool) -> Result<Ta
                             }
                             let _ = std::fs::remove_dir_all(&b);
                         }
-                        None => said.push(format!("{lib_name}: no 3D model in KiCad's libraries")),
+                        None => said.push(format!("{lib_name}: no 3D model found")),
                     }
                     let _ = std::fs::remove_dir_all(&d);
-                    let _ = lib;
                     keep_doc(cat, &name, doc.clone())?;
                     said.push(format!("footprint {lib_name}{}", if doc.get("step").is_some() { " with its 3D model" } else { "" }));
                 }
@@ -418,16 +572,22 @@ pub fn take(cat: &Catalog, p: &Json, facts_dir: &Path, again: bool) -> Result<Ta
         }
     }
     if let Some(sym) = sym {
-        match symbol_blocks(&share, &sym) {
-            None => said.push(format!("symbol {sym} is not in KiCad's libraries")),
-            Some(blocks) => {
+        let found = symbol_blocks(&share, &sym).map(|b| (b, false)).or_else(|| prj.and_then(|x| x.symbol(&sym)).map(|b| (vec![b], true)));
+        match found {
+            None => said.push(format!("symbol {sym} is not in KiCad's libraries{}", if prj.is_some() { " nor the project's schematics" } else { "" })),
+            Some((blocks, own)) => {
                 let name = doc_name("sym", &sym);
                 if again || cat.doc(&name).is_none() {
-                    let (lib, n) = sym.split_once(':').unwrap_or(("", &sym));
+                    let n = sym.split_once(':').map(|x| x.1).unwrap_or(&sym);
                     let d = scratch("sym");
-                    let _ = Command::new(&cli).args(["sym", "export", "svg", "-s", n, "-o"]).arg(&d).arg(share.join("symbols").join(format!("{lib}.kicad_sym"))).output();
-                    let svg = first_svg(&d).unwrap_or_default();
+                    let lib = d.join("one.kicad_sym");
+                    let _ = std::fs::write(&lib, format!("(kicad_symbol_lib (version 20241209) (generator \"sourcecraft\")\n{}\n)\n", blocks.join("\n")));
+                    let out = d.join("svg");
+                    let _ = std::fs::create_dir_all(&out);
+                    let _ = Command::new(&cli).args(["sym", "export", "svg", "-s", n, "-o"]).arg(&out).arg(&lib).output();
+                    let svg = first_svg(&out).unwrap_or_default();
                     let _ = std::fs::remove_dir_all(&d);
+                    let source = if own { &own_source } else { &kicad_source };
                     keep_doc(cat, &name, Json::obj(vec![("symbol", sym.as_str().into()), ("kicad_sym", blocks.join("\n").into()), ("svg", svg.into()), ("source", source.as_str().into()), ("taken", crate::time::now_iso().into())]))?;
                     said.push(format!("symbol {sym}"));
                 }
@@ -842,5 +1002,47 @@ mod tests {
         g.extend_from_slice(b"BIN\0");
         g.extend_from_slice(&bin);
         assert_eq!(mesh_of_glb(&g).unwrap(), r##"{"unit":"um","parts":[{"c":"#ff0000","p":[0,1000,0,2000,1000,0,0,1000,3000],"i":[0,1,2]}]}"##);
+    }
+
+    #[test]
+    fn a_project_tells_each_reference_and_keeps_its_symbols_and_footprints() {
+        let d = std::env::temp_dir().join(format!("sc-prj-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("own.pretty")).unwrap();
+        std::fs::write(d.join("own.pretty/T6.kicad_mod"), "(footprint \"T6\" (pad \"1\" smd rect))").unwrap();
+        std::fs::write(d.join("fp-lib-table"), "(fp_lib_table (version 7)\n  (lib (name \"own\")(type \"KiCad\")(uri \"${KIPRJMOD}/own.pretty\")(options \"\")(descr \"\")))").unwrap();
+        std::fs::write(
+            d.join("b.kicad_sch"),
+            r##"(kicad_sch (version 20250114)
+  (lib_symbols (symbol "Sensor:TMP117xxDRV" (pin_names) (symbol "TMP117xxDRV_1_1" (pin input line (number "1")))))
+  (symbol (lib_id "Sensor:TMP117xxDRV") (at 0 0 0)
+    (property "Reference" "U?" (at 0 0 0))
+    (property "Value" "TMP117AIDRVR" (at 0 0 0))
+    (property "Footprint" "own:T6" (at 0 0 0))
+    (instances (project "b" (path "/a" (reference "U2") (unit 1)) (path "/b" (reference "U3") (unit 1)))))
+  (symbol (lib_id "power:GND") (property "Reference" "#PWR01"))
+  (symbol (lib_id "MCU:STM32L412KBTx") (property "Reference" "U1") (property "Value" "STM32L412KBT6") (property "MPN" "STM32L412KBT6") (property "Footprint" "Package_QFP:LQFP-32")))"##,
+        )
+        .unwrap();
+        let p = Project::read(&d).unwrap();
+        let refs: Vec<&str> = p.refs.iter().map(|r| r.reference.as_str()).collect();
+        assert_eq!(refs, ["U2", "U3", "U1"]);
+        assert_eq!(p.by_ref("U3").unwrap().footprint, "own:T6");
+        assert_eq!(p.by_ref("U1").unwrap().mpn, "STM32L412KBT6");
+        assert_eq!(p.footprint_file("own:T6").unwrap().1, d.join("own.pretty/T6.kicad_mod"));
+        assert!(p.footprint_file("own:T7").is_none());
+        let sym = p.symbol("Sensor:TMP117xxDRV").unwrap();
+        assert!(sym.starts_with("(symbol \"TMP117xxDRV\"") && sym.contains("(number \"1\")"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_symbol_names_its_part_with_x_for_any_letter() {
+        assert!(names_part("STM32L432KBUx", "STM32L432KBU6"));
+        assert!(names_part("TMP117xxDRV", "TMP117AIDRVR"));
+        assert!(!names_part("STM32L412KBTx", "STM32L432KBU6"));
+        assert!(other_of_family("MCU_ST_STM32L4:STM32L412KBTx", "STM32L432KBU6"));
+        assert!(!other_of_family("Device:LED", "150060VS75000"));
+        assert!(!other_of_family("TMP117AIDRVR", "TMP117AIDRVR"));
     }
 }

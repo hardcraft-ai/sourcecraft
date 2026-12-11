@@ -148,6 +148,7 @@ A part looked up once (before a symbol, a footprint or a datasheet is searched f
   sourcecraft digest check                     check every digest: its title, the datasheet's address, the date
   sourcecraft cad PART [--symbol LIB:NAME] [--footprint LIB:NAME] [--model NAME]
   sourcecraft cad take [PART..|--product ID] [--again]  footprints, symbols and 3D models from KiCad's libraries into the catalogue
+  sourcecraft cad take --product ID --project DIR  also from the board's own KiCad project (its footprints, the symbols its schematics keep); tells where board and bill differ
   sourcecraft cad check [PART..|--product ID]  symbol pins against footprint pads, pads against the datasheet, the 3D model against the courtyard
   sourcecraft cad export DIR [PART..|--product ID] [--as-of DAY]  the catalogue's library as KiCad's (.pretty, .kicad_sym,
                                                .3dshapes); --as-of: as it was that day, older revisions from the archive
@@ -1285,13 +1286,44 @@ fn cad_cmd(argv: &[String]) -> Result<bool, String> {
         Some("take") => {
             let parts = chosen(&a.pos[1..])?;
             let facts_dir = facts::dir();
-            let mut n = 0;
+            // The board's own KiCad project: what it draws each part with, and its own libraries.
+            let project = match a.get("project") {
+                None => None,
+                Some(d) => {
+                    let pid = a.get("product").ok_or("--project DIR goes with --product ID: the bill tells which references are which part")?;
+                    let prod = sourcecraft::products::load(&cat).into_iter().find(|p| text(p, "id") == pid).ok_or_else(|| format!("no product {pid}"))?;
+                    let prj = sourcecraft::cadlib::Project::read(Path::new(d))?;
+                    println!("project    {} references in {d}", prj.refs.len());
+                    Some((prj, prod))
+                }
+            };
+            let refs_of = |id: &str| -> Vec<String> {
+                project.as_ref().map(|(_, prod)| prod.get("bom").map(|b| b.as_arr().iter().filter(|l| text(l, "part") == id).flat_map(|l| text(l, "refs").split(',').map(|r| r.trim().to_string()).filter(|r| !r.is_empty()).collect::<Vec<_>>()).collect()).unwrap_or_default()).unwrap_or_default()
+            };
+            let (mut n, mut differs) = (0, Vec::new());
             for p in &parts {
-                let t = sourcecraft::cadlib::take(&cat, p, &facts_dir, a.has("again"))?;
+                let refs = refs_of(&text(p, "id"));
+                let board = project.as_ref().map(|(prj, _)| (prj, refs.as_slice()));
+                let t = sourcecraft::cadlib::take(&cat, p, &facts_dir, a.has("again"), board)?;
                 for s in &t.said {
                     println!("{:<10} {s}", t.id);
+                    if let Some(w) = s.strip_prefix("warn: ").filter(|w| w.contains(" on the board ")) {
+                        differs.push(Json::obj(vec![("part", t.id.as_str().into()), ("what", w.into())]));
+                    }
                 }
                 n += 1;
+            }
+            // Where the board and its bill differ is kept with the product, for the watch and the pages.
+            if let (Some((_, prod)), Some(d)) = (&project, a.get("project")) {
+                let pid = text(prod, "id");
+                let mut all = sourcecraft::products::load(&cat);
+                if let Some(x) = all.iter_mut().find(|x| text(x, "id") == pid) {
+                    x.set("board", Json::obj(vec![("project", d.into()), ("read", sourcecraft::time::now_iso().get(..10).unwrap_or("").into()), ("differs", Json::Arr(differs.clone()))]));
+                }
+                sourcecraft::products::save(&cat, &all)?;
+                if !differs.is_empty() {
+                    println!("board      {} place{} where {pid}'s board and its bill differ: take the bill anew from the board (sourcecraft product bom)", differs.len(), if differs.len() == 1 { "" } else { "s" });
+                }
             }
             let lines = sourcecraft::products::note_part_revs(&cat)?;
             if lines > 0 {

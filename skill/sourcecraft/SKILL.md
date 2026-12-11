@@ -367,7 +367,11 @@ key or the database's password: the list shows neither, and neither should you.
 
 Footprints, symbols and 3D models live in the catalogue, not in each board's folder. When a board is started
 or its bill is taken: `sourcecraft cad take --product ID` (where KiCad is), then `sourcecraft cad check --product ID`
-and read every `bad` and `warn` line to the user: a symbol pin without a pad is a board that will not work. Give
+and read every `bad` and `warn` line to the user: a symbol pin without a pad is a board that will not work.
+When the board's KiCad project is at hand, add `--project DIR`: parts without a footprint or symbol take the
+board's own, and every place where the board and the product's bill differ (another part number, a symbol of
+another part of the family) is told and stays in the watch until the bill is taken anew from the board. Tell the
+user; never change the board or the bill to make them agree. Give
 a board its library with `sourcecraft cad export DIR --product ID` (`--as-of DAY` for an old board). A part's
 `rev` rises when its footprint, model or symbol changes; `revs` is its change log. When a new bill is taken,
 `sourcecraft product bom` lists the parts changed since the board's last one under `check`: go through each with

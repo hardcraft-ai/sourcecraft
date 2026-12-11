@@ -261,6 +261,15 @@ what the pages show: the footprint and the symbol drawn by KiCad (SVG) and the m
 documents of the catalogue, `lib-fp-<Lib__Name>` and `lib-sym-<Lib__Name>` (`footprint`/`symbol`, `kicad_mod`,
 `step`, `model_name`/`kicad_sym`, `svg`, `mesh`, `source`, `taken`, `rev`), and the part names them in `view`.
 
+With the board's own KiCad project, `sourcecraft cad take --product ID --project DIR` reads its schematics (each
+reference's symbol, footprint, value and part number, the symbols as the schematics keep them) and its
+`fp-lib-table`: what the catalogue does not name is taken as the board draws it, a footprint from the project's own
+library (with its model under `${KIPRJMOD}`), a symbol from KiCad's libraries or else from the schematic. The bill's
+references tell which part is which. Where the board and the bill differ, a part number other than the part's, or
+a symbol of the same family but another part (`STM32L412KBTx` for `STM32L432KBU6`; an `x` stands for any
+letter), it is said and kept with the product, `board` (project, read, differs: part, what), for the watch (flag
+`library`) and the product's page: the bill is then taken anew from the board.
+
 `sourcecraft cad check [PART..|--product ID]` checks each part: every pin of the symbol has a pad on the footprint
 and every pad a pin, the pads are as many as the datasheet's package has pins (one more: an exposed pad?), there is
 a 3D model and it sits inside the courtyard. The result is kept in `view.checks` (level, what) and shown on the
@@ -272,7 +281,8 @@ symbol, footprint_rev, symbol_rev, what), the part's change log. A library docum
 its old self in the archive, `<document>--r<N>`, for the boards made with it. Each line of a product's bill names
 the revision of its part the board took (`part_rev`): a new bill takes the parts as they are then and lists those
 changed since the board's last bill, to be checked on the new revision of the board, and the watch says of each
-active board that uses an older revision of a part (flag `library`).
+active board that uses an older revision of a part (flag `library`), when a footprint or symbol the board took
+is another or changed since; one added where the part had none is not a change to the board.
 
 `sourcecraft cad export DIR [PART..|--product ID] [--as-of DAY]` writes the library out as KiCad's:
 `<org>.pretty/`, `<org>.kicad_sym` and `<org>.3dshapes/`, each footprint naming its model where it was written;
