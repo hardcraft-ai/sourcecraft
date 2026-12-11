@@ -19,8 +19,30 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
 
-/// The version of the tables this engine makes and expects.
-pub const VERSION: &str = "1";
+/// The migrations this engine knows, in order: each takes the schema one step on, once. A migration
+/// once run is never changed; a change is a new one. `0001` is the store as it was before
+/// migrations, so that a database made then is taken up where it is.
+pub const MIGRATIONS: &[(u32, &str, &str)] = &[
+    (1, "0001_json_store", include_str!("../migrations/0001_json_store.sql")),
+    (2, "0002_relational", include_str!("../migrations/0002_relational.sql")),
+    (3, "0003_json_api", include_str!("../migrations/0003_json_api.sql")),
+    (4, "0004_move_json", include_str!("../migrations/0004_move_json.sql")),
+];
+
+/// The last migration this engine knows: the schema it works with.
+pub fn latest() -> u32 {
+    MIGRATIONS.last().map(|m| m.0).unwrap_or(0)
+}
+
+/// A migration's checksum (FNV-1a, 64 bits, as hex): what was run is what this engine has.
+pub fn checksum(sql: &str) -> String {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in sql.as_bytes() {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    format!("{h:016x}")
+}
 
 pub struct Db {
     pub address: String,
@@ -234,14 +256,28 @@ impl Db {
         self.text(sql).map(|_| ())
     }
 
-    /// The version of the tables there; an error that says what to do when there are none.
+    /// The migration the database is at; an error that says what to do when it is not the one this
+    /// engine works with.
     pub fn hello(&self) -> Result<String, String> {
-        match self.text("select value from meta where key = 'version'") {
-            Ok(v) if !v.trim().is_empty() => Ok(v.trim().to_string()),
-            Ok(_) => Err("the database has no SourceCraft tables yet: sourcecraft db init".into()),
-            Err(e) if e.contains("does not exist") => Err("the database has no SourceCraft tables yet: sourcecraft db init".into()),
-            Err(e) => Err(e),
+        let at = self.at()?;
+        let want = latest();
+        match at {
+            None => Err("the database has no SourceCraft tables yet: sourcecraft db init".into()),
+            Some(n) if n < want => Err(format!("the database is at migration {n} of {want}: sourcecraft db migrate (a copy first: pg_dump)")),
+            Some(n) if n > want => Err(format!("the database is at migration {n}, newer than this engine knows ({want}): update sourcecraft")),
+            Some(n) => Ok(n.to_string()),
         }
+    }
+
+    /// The last migration run here: none when there are no tables; 1 for a store made before
+    /// migrations.
+    pub fn at(&self) -> Result<Option<u32>, String> {
+        let has = self.text("select (to_regclass('migration') is not null)::int || ',' || (to_regclass('meta') is not null)::int")?;
+        Ok(match has.trim() {
+            "1,1" | "1,0" => self.text("select coalesce(max(n), 0) from migration")?.trim().parse().ok().filter(|n| *n > 0).or(Some(1)),
+            "0,1" => Some(1),
+            _ => None,
+        })
     }
 
     /// The address without a password and without its options, for saying where the store is.
@@ -258,78 +294,45 @@ impl Db {
         format!("{masked} (schema {})", self.schema)
     }
 
-    /// Make the tables, or bring them up to this engine's version. Safe to run again.
-    pub fn init(&self) -> Result<(), String> {
-        let mut sql = format!("begin;\ncreate schema if not exists \"{}\";\n", self.schema);
-        sql.push_str(TABLES);
-        for (tbl, a, b) in [("part", "org", "id"), ("doc", "org", "name"), ("fact", "maker", "mpn"), ("digest", "maker", "mpn")] {
-            sql.push_str(&format!(
-                "create or replace function keep_{tbl}() returns trigger language plpgsql set search_path = \"{schema}\" as $keep$
-begin
-  if tg_op = 'UPDATE' and old.body::text = new.body::text then return null; end if;
-  insert into history (who, tbl, op, k1, k2, version, body) values (current_setting('sourcecraft.who', true), '{tbl}', tg_op, old.{a}, old.{b}, old.version, old.body::text);
-  return null;
-end $keep$;
-create or replace trigger keep_{tbl} after update or delete on {tbl} for each row execute function keep_{tbl}();\n",
-                schema = self.schema
-            ));
+    /// Make the tables, or take them up to this engine's last migration: each one not run yet, in
+    /// order, each in one transaction with its record. Safe to run again. A migration that fails
+    /// leaves the database as it was before it, and says why. What was run is told.
+    pub fn init(&self) -> Result<Vec<String>, String> {
+        self.run(&format!(
+            "create schema if not exists \"{schema}\";
+             create table if not exists migration (n integer primary key, name text not null, checksum text not null,
+               applied timestamptz not null default now(), who text);
+             insert into migration (n, name, checksum, who)
+               select 1, '{name}', '{sum}', 'taken up: made before migrations' where to_regclass('meta') is not null
+               and not exists (select 1 from migration)",
+            schema = self.schema,
+            name = MIGRATIONS[0].1,
+            sum = checksum(MIGRATIONS[0].2)
+        ))?;
+        let done = self.ask("select coalesce(json_agg(json_build_object('n', n, 'sum', checksum) order by n), '[]') from migration")?.unwrap_or(Json::Arr(vec![]));
+        let mut ran = Vec::new();
+        for d in done.as_arr() {
+            let n = d.get("n").and_then(|v| v.as_f64()).unwrap_or(0.0) as u32;
+            match MIGRATIONS.iter().find(|m| m.0 == n) {
+                None => return Err(format!("the database has migration {n}, newer than this engine knows ({}): update sourcecraft", latest())),
+                Some(m) if n > 1 && d.get("sum").and_then(|v| v.as_str()) != Some(checksum(m.2).as_str()) => {
+                    return Err(format!("migration {} in the database is not the one this engine has: it was changed after it ran", m.1));
+                }
+                _ => {}
+            }
         }
-        sql.push_str(VIEWS);
-        sql.push_str(&format!("insert into meta (key, value) values ('version', '{VERSION}') on conflict (key) do update set value = excluded.value;\ncommit"));
-        self.run(&sql)
+        let have: Vec<u32> = done.as_arr().iter().filter_map(|d| d.get("n").and_then(|v| v.as_f64())).map(|n| n as u32).collect();
+        for (n, name, sql) in MIGRATIONS.iter().filter(|m| !have.contains(&m.0)) {
+            self.run(&format!(
+                "begin;\n{sql}\n;\ninsert into migration (n, name, checksum, who) values ({n}, '{name}', '{}', current_setting('sourcecraft.who', true));\ncommit",
+                checksum(sql)
+            ))
+            .map_err(|e| format!("migration {name}: {e} (nothing of it was kept)"))?;
+            ran.push(name.to_string());
+        }
+        Ok(ran)
     }
 }
-
-/// The tables. A catalogue's part, a whole document of it (stock, needs, products, watch,
-/// settings), a line of a part's price history; a public fact; a digest. `body` is the same JSON
-/// (or Markdown) the files hold, `version` counts its changes so that two sessions cannot write
-/// over each other unseen, and what a row was before a change goes to `history`.
-const TABLES: &str = "
-create table if not exists meta (key text primary key, value text not null);
-create table if not exists org (org text primary key, made timestamptz not null default now());
-create table if not exists part (org text not null references org on delete cascade, id text not null, body json not null,
-  version integer not null default 1, changed timestamptz not null default now(), primary key (org, id));
-create table if not exists doc (org text not null references org on delete cascade, name text not null, body json not null,
-  version integer not null default 1, changed timestamptz not null default now(), primary key (org, name));
-create table if not exists price (n bigserial primary key, org text not null references org on delete cascade, part text not null, body json not null);
-create index if not exists price_part on price (org, part, n);
-create table if not exists fact (maker text not null, mpn text not null, body json not null,
-  version integer not null default 1, changed timestamptz not null default now(), primary key (maker, mpn));
-create table if not exists digest (maker text not null, mpn text not null, body text not null,
-  version integer not null default 1, changed timestamptz not null default now(), primary key (maker, mpn));
-create table if not exists change (n bigserial primary key, at timestamptz not null default now(), org text, who text, message text not null);
-create table if not exists history (n bigserial primary key, at timestamptz not null default now(), who text, tbl text not null, op text not null,
-  k1 text not null, k2 text not null, version integer, body text);
-create index if not exists history_row on history (tbl, k1, k2, n);
-";
-
-/// Views for asking in SQL (a dashboard, a report): the JSON's fields as columns.
-const VIEWS: &str = "
-create or replace view parts as
-  select org, id, body->>'mpn' as mpn, body->>'maker' as maker, body->>'description' as description, body->>'package' as package,
-         body->>'lifecycle' as lifecycle, coalesce(body->>'preferred', 'false') = 'true' as preferred, body->>'datasheet' as datasheet, changed
-  from part;
-create or replace view offers as
-  select p.org, p.id as part, p.body->>'mpn' as mpn, s->>'seller' as seller, s->>'code' as code, s->>'stock' as stock, s->>'moq' as moq,
-         s->>'currency' as currency, s->'breaks'->0->>1 as price, s->>'seen' as seen
-  from part p, json_array_elements(case when json_typeof(p.body->'sources') = 'array' then p.body->'sources' else '[]'::json end) s;
-create or replace view prices as
-  select org, part, body->>'at' as at, body->>'seller' as seller, body->>'code' as code, body->>'stock' as stock,
-         body->>'currency' as currency, body->'breaks'->0->>1 as price
-  from price;
-create or replace view lots as
-  select d.org, l->>'id' as id, l->>'part' as part, l->>'qty' as qty, l->>'left' as remaining, l->>'place' as place, l->>'seller' as seller,
-         l->>'order' as order_no, l->>'date' as date, l->>'price' as price, l->>'currency' as currency
-  from doc d, json_array_elements(case when json_typeof(d.body->'lots') = 'array' then d.body->'lots' else '[]'::json end) l
-  where d.name = 'stock';
-create or replace view needs as
-  select d.org, n->>'id' as id, n->>'project' as project, n->>'part' as part, n->>'qty' as qty, n->>'order' as order_no, n->>'note' as note
-  from doc d, json_array_elements(case when json_typeof(d.body->'needs') = 'array' then d.body->'needs' else '[]'::json end) n
-  where d.name = 'needs';
-create or replace view facts as
-  select maker, mpn, body->>'description' as description, body->'package'->>'name' as package, body->>'lifecycle' as lifecycle, changed
-  from fact;
-";
 
 #[cfg(test)]
 mod tests {

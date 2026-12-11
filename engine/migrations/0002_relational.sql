@@ -8,6 +8,17 @@ alter table price rename to json_price;
 alter table fact rename to json_fact;
 alter table digest rename to json_digest;
 alter table history rename to json_history;
+-- Index and sequence names are the schema's, not the table's: they go aside with their tables.
+alter index if exists part_pkey rename to json_part_pkey;
+alter index if exists doc_pkey rename to json_doc_pkey;
+alter index if exists price_pkey rename to json_price_pkey;
+alter index if exists price_part rename to json_price_part;
+alter index if exists fact_pkey rename to json_fact_pkey;
+alter index if exists digest_pkey rename to json_digest_pkey;
+alter index if exists history_pkey rename to json_history_pkey;
+alter index if exists history_row rename to json_history_row;
+alter sequence if exists price_n_seq rename to json_price_n_seq;
+alter sequence if exists history_n_seq rename to json_history_n_seq;
 drop view if exists parts, offers, prices, lots, needs, facts;
 drop trigger if exists keep_part on json_part;
 drop trigger if exists keep_doc on json_doc;
@@ -94,7 +105,7 @@ insert into level values ('bad', 1), ('warn', 2), ('info', 3), ('ok', 4);
 
 -- An organisation and what it says of itself.
 
-alter table org add column currency text not null default 'EUR' check (currency ~ '^[A-Z]{3}$');
+alter table org add column currency text check (currency ~ '^[A-Z]{3}$');
 
 create table rate (
   org text not null references org on delete cascade,
@@ -107,7 +118,7 @@ create table rate_source (
   org text primary key references org on delete cascade,
   source text not null,
   stated date,
-  read timestamptz
+  read date
 );
 
 -- Parts.
@@ -159,6 +170,7 @@ create table offer (
   part text not null,
   seller text not null references seller on update cascade,
   code text not null check (code <> ''),
+  rank integer not null default 1,
   url text,
   currency text check (currency ~ '^[A-Z]{3}$'),
   moq integer check (moq >= 0),
@@ -197,7 +209,7 @@ create table alternate (
   note text,
   primary key (org, part, mpn),
   foreign key (org, part) references part on delete cascade on update cascade,
-  foreign key (org, alt_part) references part on update cascade
+  foreign key (org, alt_part) references part on update cascade deferrable initially deferred
 );
 
 -- The search for replacements of a part at risk, and what it found.
@@ -235,11 +247,22 @@ create table candidate (
   description text,
   url text,
   digikey text,
+  rank integer not null,
   chosen_as text,
-  check_note text,
   primary key (org, part, mpn),
   foreign key (org, part) references candidate_search on delete cascade on update cascade,
-  foreign key (org, chosen_as) references part on update cascade
+  foreign key (org, chosen_as) references part on update cascade deferrable initially deferred
+);
+
+-- What to look at before taking a candidate.
+create table candidate_check (
+  org text not null,
+  part text not null,
+  mpn text not null,
+  n integer not null,
+  what text not null,
+  primary key (org, part, mpn, n),
+  foreign key (org, part, mpn) references candidate on delete cascade on update cascade
 );
 
 create table candidate_differs (
@@ -271,7 +294,7 @@ create table part_rev (
 create table part_check (
   org text not null,
   part text not null,
-  checked timestamptz not null,
+  checked date not null,
   fingerprint text not null,
   footprint text,
   symbol text,
@@ -344,6 +367,7 @@ create table price_seen_break (
 create table product (
   org text not null references org on delete cascade,
   id text not null check (id ~ '^[a-z0-9][a-z0-9_-]*$'),
+  rank integer not null default 1,
   name text not null default '',
   rev text not null default '',
   state text not null references product_state on update cascade,
@@ -371,6 +395,7 @@ create table bom_line (
   org text not null,
   product text not null,
   refs text not null,
+  line integer not null,
   qty integer not null check (qty >= 1),
   value text not null default '',
   footprint text not null default '',
@@ -562,6 +587,7 @@ create table watch_run (
 create table fact (
   maker text not null,
   mpn text not null,
+  maker_name text not null,
   description text not null default '',
   lifecycle text references lifecycle on update cascade,
   marking text,
@@ -587,6 +613,7 @@ create table fact_read (
 create table fact_read_gave (
   maker text not null, mpn text not null, n integer not null,
   field text not null,
+  rank integer not null,
   primary key (maker, mpn, n, field),
   foreign key (maker, mpn, n) references fact_read on delete cascade on update cascade
 );
@@ -621,7 +648,7 @@ create table digest (
 select kept(t) from unnest(array[
   'org', 'rate', 'rate_source', 'lifecycle', 'seller', 'alternate_kind', 'product_state', 'purchase_state', 'level',
   'part', 'part_removed', 'part_link', 'offer', 'offer_break', 'alternate', 'candidate_search', 'candidate_reason',
-  'candidate', 'candidate_differs', 'part_rev', 'part_check', 'part_check_line', 'pcn', 'notice',
+  'candidate', 'candidate_check', 'candidate_differs', 'part_rev', 'part_check', 'part_check_line', 'pcn', 'notice',
   'product', 'product_state_change', 'bom_line', 'board_differs', 'product_cost', 'quote', 'quote_cost', 'quote_option',
   'purchase', 'need', 'lot', 'footprint', 'symbol', 'fact', 'fact_read', 'fact_design', 'fact_footprint', 'fact_symbol',
   'fact_read_gave', 'digest'

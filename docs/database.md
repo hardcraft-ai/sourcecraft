@@ -33,7 +33,7 @@ written out as a home of files, and the public facts are written out as files fo
 4. The tables, and what there is in files:
 
    ```sh
-   sourcecraft db init                  # the tables; safe to run again, also after an upgrade
+   sourcecraft db init                  # the tables: every migration the database has not had yet
    sourcecraft db import                # the catalogues, facts and digests of ~/SourceCraft go in
    sourcecraft db                       # where the store is and what it holds
    ```
@@ -62,58 +62,63 @@ part of it.
 New facts from the public repository come in the other way: `sourcecraft db import --from DIR` where DIR holds a
 `facts` folder, or `sourcecraft facts put FILE.json` for one.
 
+## Upgrading
+
+The tables change only by migrations: numbered SQL files in `engine/migrations/`, built into the command, each run
+once, in order, in a transaction of its own, and recorded in the table `migration` with its checksum.
+
+```sh
+pg_dump "$DB" -n sourcecraft -f copy.sql   # a copy first
+sourcecraft db migrate                     # the migrations this engine knows and the database has not had
+sourcecraft db                             # "tables  migration N"
+```
+
+A command on a database behind the engine stops and says to run `db migrate`; one a newer engine has migrated past
+stops too, and says to update the command. A database made before migrations (only the table `meta`) is taken up as
+at `0001`.
+
 ## The tables
 
-All in the schema `sourcecraft` (`SOURCECRAFT_SCHEMA` or `schema` in the settings to change). `body` is the same
-JSON, or Markdown, that the file holds; the column is `json`, so the order of the fields stays as written.
+All in the schema `sourcecraft` (`SOURCECRAFT_SCHEMA` or `schema` in the settings to change). Names are English;
+the words a field may hold (a lifecycle, a seller, a product's or a purchase's state, a warning's level) are rows
+of small tables of their own, so a new word is added there, not typed loose. The whole list, column by column, is
+`engine/migrations/0002_relational.sql`; in short:
 
-| table     | a row is                                             | named by        | the file it stands for          |
-|-----------|------------------------------------------------------|-----------------|---------------------------------|
-| `org`     | an organisation that has a catalogue                 | `org`           | the folder `<org>/`             |
-| `part`    | a part of a catalogue                                | `org`, `id`     | `<org>/parts/<id>.json`         |
-| `price`   | a change of a seller's price or stock                | `n` (in order)  | a line of `<org>/prices/<id>.jsonl` |
-| `doc`     | a whole document: `stock`, `needs`, `products`, `watch`, `catalogue` | `org`, `name` | `<org>/<name>.json` |
-| `fact`    | the public facts of a part                           | `maker`, `mpn`  | `facts/<Maker>/<NUMBER>.json`   |
-| `digest`  | a part's datasheet as it was read and written down   | `maker`, `mpn`  | `digests/<Maker>/<NUMBER>.md`   |
-| `change`  | what was written together, by whom and why (a commit's message) | `n`  | a commit of the catalogue       |
-| `history` | what a row was before it was changed or removed      | `n`             | the repository's history        |
-| `meta`    | the version of the tables                            | `key`           |                                 |
+| tables | what they hold |
+|--------|----------------|
+| `org`, `rate`, `rate_source`, `part_removed` | a catalogue: its currency, rates and the parts taken out |
+| `part`, `part_link`, `offer`, `offer_break`, `alternate`, `part_rev`, `part_check`, `pcn`, `notice` | a part and what is known of it |
+| `candidate_search`, `candidate`, `candidate_reason`, `candidate_check`, `candidate_differs` | the numbers a search found for a part |
+| `price_seen`, `price_seen_break` | every change of a seller's price or stock seen |
+| `product`, `bom_line`, `board_differs`, `product_cost`, `quote`, `quote_cost`, `quote_option`, `product_state_change` | products, their BOMs and quotes |
+| `purchase`, `need`, `lot` | what is to be bought and what is on the shelf |
+| `footprint`, `symbol` | the organisation's own CAD library |
+| `warning`, `warning_used_by`, `watch_run` | what the watch found |
+| `fact`, `fact_read`, `fact_read_gave`, `fact_design`, `fact_footprint`, `fact_symbol`, `digest` | the public facts and the digests |
+| `history`, `change`, `migration` | what rows were, what was written together and why, the migrations run |
 
-`maker` and `mpn` of a fact or a digest are the folder's and the file's names (the maker's name and the number with
-anything but letters, digits, `-`, `.` and `_` turned to `-`).
+The command still handles a part, a document (`stock`, `needs`, `products`, `watch`, `catalogue`, `lib-*`) or a
+fact as one JSON value: the database's own functions (`part_json`/`part_put`, `doc_json`/`doc_put`,
+`fact_json`/`fact_put`, `price_json`/`price_add`) put it together from the rows and take it apart into them, so
+there is one mapping, in SQL, for the command, `db import`, `db export` and the move from the old tables.
 
-### Versions
+### Versions and history
 
-`part`, `doc`, `fact` and `digest` carry a `version` that grows with every change. A command remembers the version
-of what it read, and its write goes through only when the row is still at that version, or is still not there when
-it was not. Otherwise nothing is written and the command says that another session changed the row meanwhile: run
-it again. So the shelf counted by one session is not lost under a lot added by another.
-
-What a row held before each change goes to `history` (the table, the row's name, its version, its body, who and
-when); `change` holds the messages a catalogue kept in files would have as commits.
-
-### Views
-
-For asking in SQL. The values are text as the JSON has them: cast as needed (`stock::numeric`).
-
-| view     | columns                                                                              |
-|----------|--------------------------------------------------------------------------------------|
-| `parts`  | org, id, mpn, maker, description, package, lifecycle, preferred, datasheet, changed |
-| `offers` | org, part, mpn, seller, code, stock, moq, currency, price (for one), seen            |
-| `prices` | org, part, at, seller, code, stock, currency, price (for one)                        |
-| `lots`   | org, id, part, qty, remaining, place, seller, order_no, date, price, currency        |
-| `needs`  | org, id, project, part, qty, order_no, note                                          |
-| `facts`  | maker, mpn, description, package, lifecycle, changed                                 |
+Every table has `version`, `changed` and `who`, kept by triggers, and every change or removal writes what the row
+was to `history` (`tbl`, `op`, `row`) — also a change made in `psql` or an editor. A command remembers what it read
+and its write goes through only when that is still what the database has; otherwise nothing is written and the
+command says another session changed it meanwhile: run it again.
 
 ```sql
 -- parts on the shelf that no seller has any more
-select l.org, l.part, p.mpn, sum(l.remaining::numeric) as on_shelf
-from sourcecraft.lots l join sourcecraft.parts p on p.org = l.org and p.id = l.part
-where not exists (select 1 from sourcecraft.offers o where o.org = l.org and o.part = l.part and o.stock::numeric > 0)
+select l.org, l.part, p.mpn, sum(l.remaining) as on_shelf
+from sourcecraft.lot l join sourcecraft.part p on p.org = l.org and p.id = l.part
+where not exists (select 1 from sourcecraft.offer o where o.org = l.org and o.part = l.part and o.stock > 0)
 group by 1, 2, 3;
 ```
 
-Write through the `sourcecraft` command, not in SQL: the command checks what it writes and keeps the versions.
+Edits in SQL are checked by the tables' own keys and checks, and kept in the history. The tables of the old JSON
+store stay beside them as `json_*` for a while after the move, and are then dropped by a migration.
 
 ## What is not there yet
 

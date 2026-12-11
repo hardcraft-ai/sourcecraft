@@ -69,13 +69,13 @@ the database cannot tell where the database is.
 ## Migrations
 
 The schema changes only by migrations: numbered SQL files in `engine/migrations/` (`0002_relational.sql`,
-`0003_move_json.sql`, ...), each run once, in order, in one transaction, and recorded in the database with its
+`0003_json_api.sql`, `0004_move_json.sql`), each run once, in order, in one transaction, and recorded in the database with its
 checksum. A migration once run is never edited; a change is a new migration. An engine finds the migrations it
 knows of that the database has not had, and runs them on `db migrate`; it refuses to work on a database a newer
 engine has migrated past it. `0001` is the JSON store as it stands, so that a database made before migrations
 is taken up where it is.
 
-A migration that moves data checks first that nothing is left behind: `0003` names every JSON field no column
+A migration that moves data checks first that nothing is left behind: `0004` names every JSON field no column
 takes and stops, rather than losing it unseen.
 
 ## What the move found
@@ -104,3 +104,19 @@ Data the schema refuses is fixed in the catalogue before the move, not let throu
 5. **Switch.** The live catalogue moves; the old tables are dropped after a week.
 6. **Editing.** A database editor (NocoDB, its own data kept apart) on the tables, and forms and tables made from
    the schema for the application pages.
+
+## Where it stands (11.12.2026)
+
+Steps 1–3 are done on the branch `wip/relaatiokanta`. A copy of the live database (`pg_dump`, both catalogues,
+720 parts) was migrated by `sourcecraft db migrate` in 7.5 s. `db export` before and after gives the same files,
+apart from what the schema normalises on purpose:
+
+- an empty text (`"currency": ""`, `"symbol": ""`) is not kept;
+- an offer always has its `breaks`, if only `[]`;
+- a lifecycle word is the table's (`Active`, not `active`);
+- of a seller's code given twice for one part, the last seen is kept (one part);
+- fields may come in another order.
+
+All the price history lines are the same. The read commands compared (`list`, `stock`, `needs`, `products`,
+`show --json`, `show --history`, `facts list`, `lookup --json`, `db log`, for both organisations) answer the same,
+apart from the lifecycle case and the database's name.
