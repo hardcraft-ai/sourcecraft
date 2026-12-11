@@ -274,7 +274,9 @@ REACH affected; PFAS declared; a likely end of life (as an obsolete part: name t
 ## The web view
 
 The catalogue, products and warnings as pages in a browser, served by `sourcecraft serve` from the organisation's
-own catalogue, with a public demo on a made-up organisation.
+own catalogue, with a public demo on a made-up organisation. Kept running as a service (launchd with KeepAlive,
+systemd with Restart=always), `sourcecraft serve --follow-updates` ends when the sourcecraft it runs is replaced by
+an update, so that the service starts the new one; it listens on 127.0.0.1 only.
 
 ## The bill of materials in VS Code
 

@@ -107,6 +107,7 @@ sourcecraft fabs                            # board fabs; fab show NAME, fab sta
 sourcecraft product hold sensor-node        # set a product aside for now (--no takes it up again)
 sourcecraft watch                           # parts at risk, the worst first
 sourcecraft serve                           # the web view on this machine: parts, watch, shelf, needs, facts
+sourcecraft serve --follow-updates          # the same as a service: restarts itself into an updated sourcecraft
 sourcecraft db                              # where the store is: files, or your database (docs/database.md)
 sourcecraft help
 ```
