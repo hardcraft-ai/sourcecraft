@@ -11,6 +11,7 @@ pub mod digest;
 pub mod fabs;
 pub mod facts;
 pub mod json;
+pub mod life;
 pub mod lookup;
 pub mod preferred;
 pub mod products;

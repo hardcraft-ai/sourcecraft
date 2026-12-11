@@ -769,7 +769,14 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
         }
         let fact = crate::preferred::fact_of(p, facts);
         let life = crate::preferred::lifecycle(p, fact);
-        if let Some(level) = crate::preferred::life_level(&life) {
+        // Going out of production by the sellers' word, or likely soon by the other signs.
+        let est = crate::life::estimate(p, fact);
+        let going_out = match crate::preferred::life_level(&life) {
+            Some(level) => Some((level, life.clone())),
+            None if est.risk == "high" => Some(("warn", format!("end of life likely soon ({})", est.why.join("; ")))),
+            None => None,
+        };
+        if let Some((level, life)) = going_out {
             // Going out of production: what may take its place, or a call to find one now.
             let stand = crate::preferred::standing(p, &parts);
             let fits = stand.iter().find(|(a, n)| crate::preferred::fits_board(&a.kind) && n.unwrap_or(0.0) > 0.0);
@@ -779,6 +786,17 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
                 (None, Some((a, _))) if u.board => flagged(soften(level), format!("{life}; only {} ({}) is in stock and it does not fit the board: find one that fits, or a new revision", a.mpn, a.kind), "find-alternate", None),
                 (None, Some((a, _))) => warn!(soften(level), format!("{life}; {} ({}) is in stock, and the board can still change", a.mpn, a.kind)),
                 (None, None) => flagged(soften(level), format!("{life}; no alternate in stock is recorded: find one now"), "find-alternate", None),
+            }
+        }
+        // Compliance: not RoHS, RoHS by an exemption that ends, REACH, PFAS. In dev one step milder.
+        for f in crate::life::compliance(p) {
+            let flag = if f.what.starts_with("RoHS by exemption") { "rohs-exemption" } else { "compliance" };
+            flagged(soften(f.level), f.what, flag, f.days.map(|d| d as f64));
+        }
+        // What the sellers and makers gave notice of in the last month.
+        for n in p.get("notices").map(|l| l.as_arr()).unwrap_or(&[]) {
+            if crate::time::days_until(text(n, "at").get(..10).unwrap_or("")).is_some_and(|d| d >= -30) && text(n, "kind") != "lifecycle" {
+                warn!("info", format!("notice of {}: {}", text(n, "at").get(..10).unwrap_or(""), text(n, "what")));
             }
         }
         let sources = p.get("sources").map(|s| s.as_arr().to_vec()).unwrap_or_default();

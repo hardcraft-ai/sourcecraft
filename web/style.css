@@ -106,3 +106,4 @@ summary { cursor: pointer; color: var(--muted); }
 .spark .need { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 2; }
 .small { font-size: .8rem; white-space: nowrap; }
 .cards.fill { grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); }
+ul.why { margin: .3rem 0 .6rem 1.1rem; padding: 0; color: var(--muted); }

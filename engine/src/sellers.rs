@@ -216,6 +216,123 @@ pub fn digikey_product(code: &str, cache_days: f64) -> Result<Option<(Json, bool
     Ok(Some((j, true)))
 }
 
+/// What DigiKey offers in a product's place: its substitutes (`ProductSubstitutes`, each with its
+/// type, maker, number and stock). Asked with the application's own key.
+pub fn digikey_substitutes(dk_code: &str) -> Result<Vec<Json>, String> {
+    let Some(token) = token()? else { return Err("no DigiKey key here".into()) };
+    let (id, _) = credentials().ok_or("DigiKey key missing")?;
+    let cfg = format!("url = \"{}/products/v4/search/{}/substitutions\"\n{}", base(), escape(dk_code), digikey_headers(&token, &id));
+    std::thread::sleep(Duration::from_millis(400));
+    let (status, body) = curl(&cfg)?;
+    match status {
+        200 => Ok(Json::parse(&body)?.get("ProductSubstitutes").map(|l| l.as_arr().to_vec()).unwrap_or_default()),
+        404 => Ok(vec![]),
+        other => Err(format!("DigiKey answered HTTP {other}")),
+    }
+}
+
+fn escape(code: &str) -> String {
+    code.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+/// DigiKey's notices of change (PCN) are given only to a person signed in (OAuth with the user's
+/// own consent, once): the token that keeps the consent is kept in a file of the user's own,
+/// readable by the user only.
+fn user_file() -> PathBuf {
+    let home = std::env::var("HOME").or_else(|_| std::env::var("APPDATA")).unwrap_or_else(|_| ".".into());
+    PathBuf::from(home).join(".config").join("sourcecraft").join("digikey-user.json")
+}
+
+/// The address DigiKey sends the browser back to after the sign-in: the one set in the user's
+/// DigiKey application (DIGIKEY_REDIRECT_URI, else https://localhost).
+pub fn redirect_uri() -> String {
+    std::env::var("DIGIKEY_REDIRECT_URI").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "https://localhost".into())
+}
+
+/// The page to open to let SourceCraft read DigiKey's notices of change.
+pub fn digikey_sign_in_url() -> Result<String, String> {
+    let (id, _) = credentials().ok_or("no DigiKey key here: set the application's client id and secret first")?;
+    Ok(format!("{}/v1/oauth2/authorize?response_type=code&client_id={id}&redirect_uri={}", base(), escape(&redirect_uri())))
+}
+
+fn keep_user_token(body: &str) -> Result<String, String> {
+    let j = Json::parse(body).map_err(|_| "DigiKey's answer was not understood".to_string())?;
+    let access = j.get("access_token").and_then(|t| t.as_str()).ok_or_else(|| format!("DigiKey refused: {}", j.get("error_description").or(j.get("ErrorMessage")).and_then(|t| t.as_str()).unwrap_or("no reason given")))?;
+    let refresh = j.get("refresh_token").and_then(|t| t.as_str()).ok_or("DigiKey gave no token to keep")?;
+    let f = user_file();
+    if let Some(d) = f.parent() {
+        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    }
+    let keep = Json::obj(vec![("refresh_token", refresh.into()), ("at", crate::time::now_iso().into())]).write();
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600);
+    }
+    o.open(&f).and_then(|mut w| w.write_all(keep.as_bytes())).map_err(|e| format!("{}: {e}", f.display()))?;
+    *USER_TOKEN.lock().map_err(|e| e.to_string())? = Some((access.to_string(), Instant::now()));
+    Ok(access.to_string())
+}
+
+/// Take the code DigiKey gave back (the whole address the browser was sent to, or the code alone).
+pub fn digikey_sign_in(answer: &str) -> Result<(), String> {
+    let (id, secret) = credentials().ok_or("no DigiKey key here")?;
+    let code = answer.split(['?', '&']).find_map(|p| p.strip_prefix("code=")).unwrap_or(answer).trim().to_string();
+    let cfg = format!("url = \"{}/v1/oauth2/token\"\nrequest = \"POST\"\ndata = \"grant_type=authorization_code&code={}&client_id={id}&client_secret={secret}&redirect_uri={}\"\n", base(), escape(&code), escape(&redirect_uri()));
+    let (_, body) = curl(&cfg)?;
+    keep_user_token(&body).map(|_| ())
+}
+
+static USER_TOKEN: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+
+/// Is the user signed in to DigiKey for its notices of change?
+pub fn digikey_signed_in() -> bool {
+    user_file().exists()
+}
+
+/// The signed-in user's token: renewed from the kept one (which DigiKey replaces each time).
+fn user_token() -> Result<Option<String>, String> {
+    if let Some((t, since)) = USER_TOKEN.lock().map_err(|e| e.to_string())?.as_ref() {
+        if since.elapsed() < Duration::from_secs(480) {
+            return Ok(Some(t.clone()));
+        }
+    }
+    let Ok(kept) = std::fs::read_to_string(user_file()) else { return Ok(None) };
+    let refresh = Json::parse(&kept).ok().and_then(|j| j.get("refresh_token").and_then(|t| t.as_str()).map(String::from)).ok_or("the kept DigiKey sign-in is not readable: sourcecraft seller digikey sign-in")?;
+    let (id, secret) = credentials().ok_or("no DigiKey key here")?;
+    let cfg = format!("url = \"{}/v1/oauth2/token\"\nrequest = \"POST\"\ndata = \"grant_type=refresh_token&refresh_token={}&client_id={id}&client_secret={secret}\"\n", base(), escape(&refresh));
+    let (_, body) = curl(&cfg)?;
+    keep_user_token(&body).map(Some).map_err(|e| format!("{e}: sign in again (sourcecraft seller digikey sign-in)"))
+}
+
+/// DigiKey's notices of change for one of its products: each with its day, type, words and
+/// link. None when the user has not signed in. Asked once a week at most.
+pub fn digikey_pcns(dk_code: &str) -> Result<Option<Vec<Json>>, String> {
+    let dir = cache_dir("digikey-pcn");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let file = dir.join(format!("{}.json", hash(dk_code)));
+    let fresh = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| SystemTime::now().duration_since(t).ok()).map(|age| age.as_secs_f64() < 7.0 * 86400.0).unwrap_or(false);
+    if fresh {
+        if let Ok(j) = std::fs::read_to_string(&file).map_err(|e| e.to_string()).and_then(|t| Json::parse(&t)) {
+            return Ok(Some(j.as_arr().to_vec()));
+        }
+    }
+    let Some(token) = user_token()? else { return Ok(None) };
+    let (id, _) = credentials().ok_or("DigiKey key missing")?;
+    let cfg = format!("url = \"{}/ChangeNotifications/v3/Products/{}\"\n{}", base(), escape(dk_code), digikey_headers(&token, &id));
+    std::thread::sleep(Duration::from_millis(400));
+    let (status, body) = curl(&cfg)?;
+    let list = match status {
+        200 => Json::parse(&body)?.get("ProductChangeNotifications").map(|l| l.as_arr().to_vec()).unwrap_or_default(),
+        404 => vec![],
+        other => return Err(format!("DigiKey's notices of change answered HTTP {other}")),
+    };
+    let _ = std::fs::write(&file, Json::Arr(list.clone()).write());
+    Ok(Some(list))
+}
+
 
 const MOUSER_URL: &str = "https://api.mouser.com/api/v1/search/partnumber";
 /// Seconds kept between two questions to Mouser: its interface takes thirty a minute.
