@@ -103,6 +103,7 @@ pub fn list(cat: &Catalog) -> Vec<Json> {
     out.push(item("This machine", "database", crate::db::address().map(|a| safe_address(&a)).unwrap_or_else(|| "none: plain files".into()), if env_or("SOURCECRAFT_DB").is_some() { "environment" } else { "this machine" }, "where the catalogues are kept (the password is never shown)", "SOURCECRAFT_DB, or \"db\" in settings.json; then sourcecraft db init", ""));
     out.push(item("This machine", "facts", crate::facts::dir().display().to_string(), if env_or("SOURCECRAFT_FACTS").is_some() { "environment" } else { "built in" }, "the shared facts of parts", "SOURCECRAFT_FACTS", ""));
     out.push(item("This machine", "version", crate::version(), "built in", "this sourcecraft", "the install script again, with SOURCECRAFT_VERSION", ""));
+    out.push(item("This machine", "publish", crate::publish::target(&cat.org).unwrap_or_else(|| "nowhere".into()), "this machine", "where the catalogue's pages are published (over ssh), at once after a change made from them or a candidate chosen", "sourcecraft settings set publish host:/folder (none: nowhere); sourcecraft publish", ""));
     out
 }
 
@@ -111,6 +112,7 @@ pub fn list(cat: &Catalog) -> Vec<Json> {
 pub fn set(cat: &Catalog, key: &str, value: &str) -> Result<String, String> {
     let value = value.trim();
     match key {
+        "publish" => crate::publish::set_target(&cat.org, value),
         "currency" => {
             let k = crate::money::set_currency(cat, value, &[])?;
             Ok(format!("currency {} at the ECB's rates of {}", text(&k, "currency"), text(&k, "rates_on")))

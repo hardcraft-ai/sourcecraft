@@ -159,6 +159,45 @@ document.addEventListener('click', async (e) => {
   }
 });
 
+// Taking an approved alternate away, for a choice made by mistake: a button where the pages are
+// served on this machine, else the command, copied with a click.
+function unchooser(p, a) {
+  const alt = a.part || a.mpn;
+  const cmd = `sourcecraft alternate ${p.id} ${alt} --remove`;
+  const attrs = `data-part="${esc(p.id)}" data-alt="${esc(alt)}" data-mpn="${esc(a.mpn)}" data-cmd="${esc(cmd)}"`;
+  return data.editable
+    ? `<button class="unalt" ${attrs} title="no longer an alternate of ${esc(p.mpn)}: the part stays in the catalogue">Remove</button><span class="said muted"></span>`
+    : `<button class="unalt copy" ${attrs} title="copies the command: ${esc(cmd)}">Remove…</button><span class="said muted"></span>`;
+}
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button.unalt');
+  if (!b) return;
+  const said = b.nextElementSibling;
+  if (b.classList.contains('copy')) {
+    try {
+      await navigator.clipboard.writeText(b.dataset.cmd);
+      said.textContent = ' command copied';
+    } catch {
+      said.textContent = ` ${b.dataset.cmd}`;
+    }
+    return;
+  }
+  if (!confirm(`${b.dataset.mpn} is no longer an alternate of ${b.dataset.part}: what was written with it (its kind, what differs, the note) goes with it.`)) return;
+  b.disabled = true;
+  said.textContent = ' …';
+  try {
+    const r = await fetch('api/alternates', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SourceCraft': '1' }, body: JSON.stringify({ part: b.dataset.part, alt: b.dataset.alt }) });
+    const t = await r.text();
+    if (!r.ok) { said.textContent = ` ${t}`; b.disabled = false; return; }
+    data = await (await fetch('data/catalogue.json', { cache: 'no-store' })).json();
+    route();
+  } catch (err) {
+    said.textContent = ` ${err.message}`;
+    b.disabled = false;
+  }
+});
+
 function alternatesOf(p, qty) {
   const parts = new Map(arr(data.parts).map((x) => [x.id, x]));
   const order = ['equal', 'drop-in', '', 'pin-compatible', 'functional'];
@@ -172,10 +211,11 @@ function alternatesOf(p, qty) {
       <td class="mono">${o ? `<a href="#part/${esc(o.id)}">${esc(o.mpn || o.id)}</a>` : esc(a.mpn)}</td>
       <td class="num">${o ? esc(stockOf(o)) : '<span class="muted" title="not a part of the catalogue: nobody has been asked">?</span>'}</td>
       <td class="num">${b ? `${esc(money(b.p, b.s.currency))} <span class="muted">${esc(b.s.seller)}</span>` : ''}</td>
-      <td>${esc(conditions(a))}</td><td class="muted hide-s">${esc(a.note || '')}</td></tr>`;
+      <td>${esc(conditions(a))}</td><td class="muted hide-s">${esc(a.note || '')}</td>
+      <td>${unchooser(p, a)}</td></tr>`;
   };
   return `${alts.length ? `<h3>Alternates</h3>
-  <div class="wide below"><table><thead><tr><th>Kind</th><th>Part</th><th>Stock</th><th>Each for ${esc(qty)}</th><th>On what conditions</th><th class="hide-s">Note</th></tr></thead>
+  <div class="wide below"><table><thead><tr><th>Kind</th><th>Part</th><th>Stock</th><th>Each for ${esc(qty)}</th><th>On what conditions</th><th class="hide-s">Note</th><th></th></tr></thead>
   <tbody>${alts.map(row).join('')}</tbody></table></div>` : ''}
   ${back.length ? `<p class="muted">May take the place of ${back.map(({ p: o, a }) => `<a href="#part/${esc(o.id)}" class="mono">${esc(o.mpn || o.id)}</a> ${kindTag(a.kind)}${conditions(a) ? ` <span title="${esc(conditions(a))}">(${esc(conditions(a))})</span>` : ''}`).join(', ')}</p>` : ''}`;
 }

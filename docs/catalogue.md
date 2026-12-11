@@ -102,7 +102,16 @@ approves one: it comes into the catalogue (only considered, not preferred), by i
 alternate of the kind it was judged, what differs and what to check written with it, so that its stock is
 followed like the part's; `--remove` takes the choice back. The part's page has a button for it where the pages
 are served on this machine (`sourcecraft serve`: `POST /api/candidates` with `{"part", "mpn", "on"}`, from these
-pages only); on pages written out (`sourcecraft web`) the button copies the command.
+pages only); on pages written out (`sourcecraft web`) the button copies the command. An approved alternate has a
+Remove button beside it on the part's page the same way (`POST /api/alternates` with `{"part", "alt"}`; written out,
+it copies `sourcecraft alternate PART ALT --remove`), for a choice made by mistake: the alternate's own part stays
+in the catalogue.
+
+**Publishing the pages.** `sourcecraft settings set publish host:/folder` says where this machine publishes a
+catalogue's pages (in `<home>/settings.json`, `publish` by catalogue; `none` for nowhere; never from the pages).
+`sourcecraft publish` writes them out and copies them there over ssh into a new folder, swapped in whole. A
+candidate chosen, an alternate approved or removed, or a change made from the served pages publishes them again
+at once; a failure to publish is told, and the change stands.
 
 ## Products and their state
 

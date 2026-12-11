@@ -100,6 +100,7 @@ sourcecraft declare PART --introduced 2017 --rohs-exemption 7(c)-I --pfas free -
 sourcecraft substitutes PART                # what the sellers suggest in its place
 sourcecraft candidates find                 # stand-ins for the parts at risk, before they are gone
 sourcecraft candidates choose PART MPN      # approve one as an alternate (a button on the part's page under serve)
+sourcecraft settings set publish host:/dir  # where this machine publishes the pages; sourcecraft publish
 sourcecraft seller digikey sign-in          # once: the makers' notices of change (PCN) from DigiKey
 sourcecraft fabs                            # board fabs; fab show NAME, fab stackups NAME --layers 4,
                                             # fab spacing NAME 0402 QFN (room between parts)

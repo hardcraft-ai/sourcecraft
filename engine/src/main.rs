@@ -57,6 +57,7 @@ or the tables of a database, see below)
   sourcecraft substitutes PART [--json]     what the sellers suggest in its place (a hint: check it)
   sourcecraft candidates [PART..] [--all] [--json]  the parts at risk (before they are gone) and the candidates kept for them
   sourcecraft candidates find [PART..] [--again]    look for candidates with DigiKey: substitutes and its parameter search, same package or another, other makers first
+  sourcecraft publish                        the pages to where this machine publishes them (settings set publish host:/folder)
   sourcecraft candidates choose PART MPN [--remove]  take a candidate into the catalogue as an alternate of the kind it was judged (or take it back)
   sourcecraft settings [--json]             every setting: what it is now, where it is kept, how it is changed
   sourcecraft settings set KEY VALUE        the catalogue's: currency, rates (USD=0.92,.. or ecb), a watch limit (or default)
@@ -263,6 +264,7 @@ fn main() {
         "bom" => bom_cmd(&argv[1..]),
         "prefer" | "preferred" | "alternate" => preferred_cmd(cmd, &argv[1..]),
         "candidates" => candidates_cmd(&argv[1..]),
+        "publish" => publish_cmd(&argv[1..]),
         sub => catalogue_cmd(sub, &argv[1..]),
     };
     // A read that failed because the database did is a fault, whatever the command made of it.
@@ -376,6 +378,9 @@ fn preferred_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
             let said = preferred::Said { differs: a.get("differs"), needs: a.get("needs"), note: a.get("note") };
             let p = preferred::set_alternate(&cat, w, mpn, kind, &said)?;
             cat.commit(&format!("Alternate of {}: {mpn} {}", text(&p, "id"), kind.unwrap_or("removed")))?;
+            if let Some(s) = sourcecraft::publish::after_change(&cat) {
+                println!("publish    {s}");
+            }
             tell(&p);
         }
     }
@@ -410,11 +415,26 @@ fn web_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
                 return Err("the demo is not changed".into());
             }
             let c = Catalog::open(Some(&org))?;
-            match what {
+            let said = match what {
+                // Where the pages go is said on this machine, never from a page.
+                "settings" if text(j, "key") == "publish" => Err("publish is set on this machine: sourcecraft settings set publish host:/folder".into()),
                 "settings" => sourcecraft::settings::set(&c, &text(j, "key"), &text(j, "value")),
                 "candidates" => sourcecraft::replace::choose(&c, &text(j, "part"), &text(j, "mpn"), j.get("on").and_then(|v| v.as_bool()).unwrap_or(true)),
+                "alternates" => {
+                    let p = sourcecraft::preferred::set_alternate(&c, &text(j, "part"), &text(j, "alt"), None, &sourcecraft::preferred::Said::default())?;
+                    c.commit(&format!("Alternate of {}: {} removed", text(&p, "id"), text(j, "alt")))?;
+                    Ok(format!("{} is no longer an alternate of {}", text(j, "alt"), text(&p, "id")))
+                }
                 other => Err(format!("no api/{other}")),
-            }
+            }?;
+            // The published pages follow, without keeping this page waiting.
+            let o = org.clone();
+            std::thread::spawn(move || {
+                if let Some(s) = Catalog::open(Some(&o)).ok().and_then(|c| sourcecraft::publish::after_change(&c)) {
+                    println!("publish    {s}");
+                }
+            });
+            Ok(said)
         },
         |s| println!("serving    {} at {s}", cat.org),
     )?;
@@ -1403,6 +1423,16 @@ fn cad_cmd(argv: &[String]) -> Result<bool, String> {
     Ok(true)
 }
 
+fn publish_cmd(argv: &[String]) -> Result<bool, String> {
+    let a = Args::parse(argv, &[])?;
+    let cat = Catalog::open(a.get("org"))?;
+    match sourcecraft::publish::publish(&cat)? {
+        Some(s) => println!("publish    {s}"),
+        None => println!("publish    nowhere set for {} on this machine: sourcecraft settings set publish host:/folder", cat.org),
+    }
+    Ok(true)
+}
+
 /// Candidates to take the place of parts at risk, found before the parts are gone.
 fn candidates_cmd(argv: &[String]) -> Result<bool, String> {
     use sourcecraft::{products, replace};
@@ -1412,6 +1442,9 @@ fn candidates_cmd(argv: &[String]) -> Result<bool, String> {
     if a.pos.first().map(|s| s.as_str()) == Some("choose") {
         let (Some(part), Some(mpn)) = (a.pos.get(1), a.pos.get(2)) else { return Err("sourcecraft candidates choose PART MPN [--remove]".into()) };
         println!("candidate  {}", replace::choose(&cat, part, mpn, !a.has("remove"))?);
+        if let Some(s) = sourcecraft::publish::after_change(&cat) {
+            println!("publish    {s}");
+        }
         return Ok(true);
     }
     let finding = a.pos.first().map(|s| s.as_str()) == Some("find");
