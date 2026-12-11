@@ -66,10 +66,34 @@ left out below.
 What a machine says of itself (where the database is, where it publishes) stays in that machine's settings file:
 the database cannot tell where the database is.
 
+## Migrations
+
+The schema changes only by migrations: numbered SQL files in `engine/migrations/` (`0002_relational.sql`,
+`0003_move_json.sql`, ...), each run once, in order, in one transaction, and recorded in the database with its
+checksum. A migration once run is never edited; a change is a new migration. An engine finds the migrations it
+knows of that the database has not had, and runs them on `db migrate`; it refuses to work on a database a newer
+engine has migrated past it. `0001` is the JSON store as it stands, so that a database made before migrations
+is taken up where it is.
+
+A migration that moves data checks first that nothing is left behind: `0003` names every JSON field no column
+takes and stops, rather than losing it unseen.
+
+## What the move found
+
+The first run on a copy of the live catalogue stopped on data the schema refuses, as it should:
+
+- eight parts without a maker's number (old invoices and parts read with the camera), some of them a misreading
+  of another part's number;
+- a lot with 494 left of 1 bought;
+- a seller's code given twice for one part (the one seen last is kept);
+- lifecycle words in another case (`active`), taken as the table's word.
+
+Data the schema refuses is fixed in the catalogue before the move, not let through.
+
 ## How it is done
 
-1. **Schema.** The tables above as SQL in the engine (`db init` makes them in a schema beside today's), with their
-   checks, keys and the history trigger. Tested on a scratch schema.
+1. **Schema.** The tables above as migrations, with their checks, keys and the history trigger; tested on a copy of
+   the live catalogue in a scratch schema: every row accounted for, the triggers and the refusals tried.
 2. **Move.** `db migrate` reads today's rows and writes the tables, refusing what does not fit the schema and
    saying why, so that odd data is fixed, not carried. Run on a copy first; the old tables stay until the new are
    proven.
