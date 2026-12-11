@@ -90,6 +90,7 @@ sourcecraft product run sensor-node --fab jlcpcb --boards 50 --layers 4 --thickn
 sourcecraft sellers                         # the sellers: how each is asked, whether its key is here, parts with an offer
 sourcecraft product order NODE --on 2027-01-15 --boards 80   # the watch measures the parts against it
 sourcecraft refresh --risky                 # only the parts at risk, several times a day
+sourcecraft currency EUR                   # prices summed in euros, at the ECB's daily rates
 sourcecraft declare PART --introduced 2017 --rohs-exemption 7(c)-I --pfas free --declaration URL
 sourcecraft substitutes PART                # what the sellers suggest in its place
 sourcecraft seller digikey sign-in          # once: the makers' notices of change (PCN) from DigiKey
