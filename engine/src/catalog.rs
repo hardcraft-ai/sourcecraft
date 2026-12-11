@@ -108,6 +108,21 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
 }
 
 /// One organisation's catalogue.
+/// The catalogues changed by this run, so that what is published can follow them once at its end.
+static CHANGED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn changed(org: &str) {
+    let mut c = CHANGED.lock().unwrap_or_else(|e| e.into_inner());
+    if !c.iter().any(|o| o == org) {
+        c.push(org.to_string());
+    }
+}
+
+/// The organisations whose catalogue this run changed, each once; asking empties the list.
+pub fn take_changed() -> Vec<String> {
+    std::mem::take(&mut *CHANGED.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
 pub struct Catalog {
     pub org: String,
     pub dir: PathBuf,
@@ -163,13 +178,17 @@ impl Catalog {
     /// line in the database's record of changes.
     pub fn commit(&self, msg: &str) -> Result<(), String> {
         if store::in_db(&self.dir) {
-            return store::note_change(Some(&self.org), msg);
+            store::note_change(Some(&self.org), msg)?;
+            changed(&self.org);
+            return Ok(());
         }
         git(&self.dir, &["add", "-A"])?;
         if git(&self.dir, &["status", "--porcelain"])?.trim().is_empty() {
             return Ok(());
         }
-        git(&self.dir, &["commit", "-q", "-m", msg]).map(|_| ())
+        git(&self.dir, &["commit", "-q", "-m", msg])?;
+        changed(&self.org);
+        Ok(())
     }
 
     fn part_file(&self, id: &str) -> PathBuf {
@@ -1804,6 +1823,28 @@ mod tests {
         let (mut parts, mut changed, mut made) = (cat.parts(), Vec::new(), 0);
         let i = part_for(&mut parts, &Json::obj(vec![("mpn", "NEW".into())]), &mut changed, &mut made, cat.retired());
         assert_eq!(text(&parts[i], "id"), "P0004");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_change_kept_names_its_catalogue_once_for_the_pages_to_follow() {
+        let dir = std::env::temp_dir().join(format!("sourcecraft-chg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("parts")).unwrap();
+        let org = format!("chg-{}", std::process::id());
+        let cat = Catalog { org: org.clone(), dir: dir.clone() };
+        let _ = git(&dir, &["init", "-q"]);
+        let _ = git(&dir, &["config", "user.email", "t@t"]);
+        let _ = git(&dir, &["config", "user.name", "t"]);
+        let mine = |l: Vec<String>| l.iter().filter(|o| **o == org).count();
+        cat.commit("nothing").unwrap();
+        assert_eq!(mine(take_changed()), 0, "nothing kept, nothing to publish");
+        for (id, mpn) in [("P0001", "ABC"), ("P0002", "XYZ")] {
+            cat.save(&Json::obj(vec![("id", id.into()), ("mpn", mpn.into())])).unwrap();
+            cat.commit(id).unwrap();
+        }
+        assert_eq!(mine(take_changed()), 1, "two changes, published once");
+        assert_eq!(mine(take_changed()), 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -57,7 +57,8 @@ or the tables of a database, see below)
   sourcecraft substitutes PART [--json]     what the sellers suggest in its place (a hint: check it)
   sourcecraft candidates [PART..] [--all] [--json]  the parts at risk (before they are gone) and the candidates kept for them
   sourcecraft candidates find [PART..] [--again]    look for candidates with DigiKey: substitutes and its parameter search, same package or another, other makers first
-  sourcecraft publish                        the pages to where this machine publishes them (settings set publish host:/folder)
+  sourcecraft publish                        the pages to where this machine publishes them (settings set publish host:/folder);
+                                             any command that changes the catalogue publishes them again at its end
   sourcecraft candidates choose PART MPN [--remove]  take a candidate into the catalogue as an alternate of the kind it was judged (or take it back)
   sourcecraft settings [--json]             every setting: what it is now, where it is kept, how it is changed
   sourcecraft settings set KEY VALUE        the catalogue's: currency, rates (USD=0.92,.. or ecb), a watch limit (or default)
@@ -268,6 +269,15 @@ fn main() {
         "publish" => publish_cmd(&argv[1..]),
         sub => catalogue_cmd(sub, &argv[1..]),
     };
+    // What the run changed goes to the web at its end, once for each catalogue, when this machine says
+    // where (settings set publish host:/folder). The server publishes its own changes as it makes them.
+    if !matches!(cmd, "serve" | "web" | "publish") {
+        for org in sourcecraft::catalog::take_changed() {
+            if let Some(s) = Catalog::open(Some(&org)).ok().and_then(|c| sourcecraft::publish::after_change(&c)) {
+                eprintln!("publish    {s}");
+            }
+        }
+    }
     // A read that failed because the database did is a fault, whatever the command made of it.
     let r = match sourcecraft::store::fault() {
         Some(e) => Err(e),
@@ -379,9 +389,6 @@ fn preferred_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
             let said = preferred::Said { differs: a.get("differs"), needs: a.get("needs"), note: a.get("note") };
             let p = preferred::set_alternate(&cat, w, mpn, kind, &said)?;
             cat.commit(&format!("Alternate of {}: {mpn} {}", text(&p, "id"), kind.unwrap_or("removed")))?;
-            if let Some(s) = sourcecraft::publish::after_change(&cat) {
-                println!("publish    {s}");
-            }
             tell(&p);
         }
     }
@@ -1459,9 +1466,6 @@ fn candidates_cmd(argv: &[String]) -> Result<bool, String> {
     if a.pos.first().map(|s| s.as_str()) == Some("choose") {
         let (Some(part), Some(mpn)) = (a.pos.get(1), a.pos.get(2)) else { return Err("sourcecraft candidates choose PART MPN [--remove]".into()) };
         println!("candidate  {}", replace::choose(&cat, part, mpn, !a.has("remove"))?);
-        if let Some(s) = sourcecraft::publish::after_change(&cat) {
-            println!("publish    {s}");
-        }
         return Ok(true);
     }
     let finding = a.pos.first().map(|s| s.as_str()) == Some("find");
