@@ -134,6 +134,28 @@ pub fn trends(history: &[Json], today: f64) -> Vec<Trend> {
     out
 }
 
+/// Days a burn rate is read from, and the least time between the first and the last answer.
+pub const BURN_DAYS: f64 = 7.0;
+const BURN_MIN_DAYS: f64 = 0.25;
+
+/// How fast a seller's stock of a part is going now: pieces a day, from its answers of the last
+/// week since the stock last rose (a restock starts the count again). A day of answers is enough
+/// when the stock falls fast: 177 in the morning and 10 the next morning is 170 a day, though a
+/// trend (`trends`) wants more days to say anything. None when the answers are too few or too
+/// close together; 0 when the stock has not fallen.
+pub fn burn(history: &[Json], seller: &str, today: f64) -> Option<f64> {
+    let of_seller: Vec<(f64, f64)> = history.iter().filter(|h| text(h, "seller") == seller).filter_map(|h| Some((day_of(&text(h, "at"))?, num(h, "stock")))).filter(|(d, _)| today - d <= BURN_DAYS).collect();
+    // From the last rise on.
+    let from = of_seller.windows(2).rposition(|w| w[1].1 > w[0].1).map(|i| i + 1).unwrap_or(0);
+    let run = &of_seller[from..];
+    let (first, last) = (run.first()?, run.last()?);
+    if last.0 - first.0 < BURN_MIN_DAYS {
+        return None;
+    }
+    let fall = first.1 - last.1;
+    Some(if fall > 0.0 { fall / (last.0 - first.0) } else { 0.0 })
+}
+
 /// The history as the pages draw it: the last `days` days, one answer a day and seller (the last
 /// of the day).
 pub fn thinned(history: &[Json], today: f64, days: f64) -> Vec<Json> {
@@ -186,6 +208,28 @@ mod tests {
         // A day apart is not a trend.
         assert!(slope(&[(0.0, 1.0), (0.5, 2.0), (1.0, 3.0)]).is_none());
         assert_eq!(slope(&[(0.0, 5.0), (1.0, 5.0), (2.0, 5.0)]), Some(0.0));
+    }
+
+    #[test]
+    fn a_fast_burn_is_seen_in_a_day_and_a_restock_starts_it_again() {
+        let today = day_of("2026-12-11T00:00:00Z").unwrap();
+        // The case of INA228AIDGSR at JLCPCB, 9 and 10 December 2026.
+        let h = vec![
+            line("2026-12-02T08:00:00Z", "jlcpcb", "C1", 900.0, 1.0),
+            line("2026-12-09T11:59:00Z", "jlcpcb", "C1", 177.0, 1.0),
+            line("2026-12-10T10:25:00Z", "jlcpcb", "C1", 10.0, 1.0),
+        ];
+        let b = burn(&h, "jlcpcb", today).unwrap();
+        assert!((b - 167.0 / (22.43 / 24.0)).abs() < 1.0, "{b}");
+        assert!(trends(&h[1..], today).is_empty(), "a trend wants more answers over more days");
+        // A restock: counted from it.
+        let mut r = h.clone();
+        r.push(line("2026-12-10T12:00:00Z", "jlcpcb", "C1", 500.0, 1.0));
+        r.push(line("2026-12-10T23:00:00Z", "jlcpcb", "C1", 390.0, 1.0));
+        assert!((burn(&r, "jlcpcb", today).unwrap() - 240.0).abs() < 1e-6);
+        // Too close together, or not falling.
+        assert_eq!(burn(&h[1..2], "jlcpcb", today), None);
+        assert_eq!(burn(&[line("2026-12-09T00:00:00Z", "x", "X", 5.0, 1.0), line("2026-12-10T00:00:00Z", "x", "X", 5.0, 1.0)], "x", today), Some(0.0));
     }
 
     #[test]

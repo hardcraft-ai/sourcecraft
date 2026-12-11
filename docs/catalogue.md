@@ -155,6 +155,34 @@ risks that matter are those of parts in products in pilot or prod: obsolete or a
 source, too little stock everywhere for a year of building. Each is a warning with the products it touches and the
 approved alternates.
 
+### A coming order and how fast the stock goes
+
+A product's next order (`sourcecraft product order ID --on 2027-01-15 --boards 80`) gives each of its parts a need:
+pieces a board times boards, less what is on the shelf. A part bought ahead and fitted in-house covers the need;
+the watch says so (`the shelf covers the order …`) and asks no more of it.
+
+How fast a seller's stock goes is read from its answers of the last week since the stock last rose: a restock
+starts the count again, and a day of answers is enough when the stock falls fast (177 one morning and 10 the next
+is about 170 a day, which a month's slope would not see yet). With that rate the watch tells, for the order:
+
+- a seller that has enough now but at this rate is out before the order day: **buy to the shelf now** (bad);
+- no seller has enough: whether the maker's lead time brings it back before the day (warn) or not (bad: buy what
+  there is, or prepare an alternate);
+- only one seller will have enough on the day (warn), or the most any seller has is under three times the need
+  (`thin`, warn);
+- an alternate that fits the board is measured the same way, by what its sellers will have on the day; one that
+  will not have enough either is named so that nobody counts on it.
+
+Within a level the watch puts first what has the least slack: the days until the stock is gone, or comes back,
+against the order day (`slack_days` in `watch --json`). Without an order, a part whose every seller is going and
+the last of them is gone within a month is a warning too.
+
+A daily question sees 177, then 10, then 0. Parts at risk are asked more often: `sourcecraft refresh --risky` asks
+only the parts of active products that no seller has, that go fast enough to be gone within a month, or that a
+coming order needs. Run it several times a day; the rest once a day. A seller's daily limit (Mouser: 1000 a day,
+30 a minute, shared by every machine on the key) is what keeps the list short. The part's page draws the need as a
+line on each seller's stock and the order day as a mark, and carries on this week's burn as the dashed line.
+
 ## The web view
 
 The catalogue, products and warnings as pages in a browser, served by `sourcecraft serve` from the organisation's

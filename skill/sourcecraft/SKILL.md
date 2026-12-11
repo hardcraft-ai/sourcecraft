@@ -76,12 +76,14 @@ with the alternatives you find, not a verdict.
 
 ```sh
 sourcecraft refresh [PART..] [--all-sellers]
+sourcecraft refresh --risky                     # only the parts at risk: several times a day
 ```
 
 Asks every seller again and writes a line to the part's history for every answer, changed or not: the stock and
 the price over time are drawn on the part's page, and `sourcecraft show PART` says the trend (`stock -11.1 a day,
 gone in about 60 days at this rate`). It is a straight line through the last 30 days' answers, three at least: say
-it to the user as what it is, a rate so far, not a promise. When no part is named, a seller with a daily quota
+it to the user as what it is, a rate so far, not a promise. `burn` lines say how fast each seller's stock went this
+week since its last restock, which sees a fast fall in a day. When no part is named, a seller with a daily quota
 (Mouser) is asked only about the parts of active products; `sourcecraft product hold ID` sets a product aside for
 now (`--no` takes it up again), which is the user's word to give. JLCPCB is asked
 slowly on purpose (a few seconds between questions), so a large catalogue takes a while: run it in the background.
@@ -108,8 +110,15 @@ sourcecraft product add sensor-node --name "Sensor node" --state dev --build 500
 pcbcraft bom BOARD --json -o bom.json && sourcecraft product bom sensor-node bom.json --rev B
 sourcecraft product state sensor-node pilot     # poc, dev, pilot, prod, obsolete
 sourcecraft products
+sourcecraft product order sensor-node --on 2027-01-15 --boards 80   # the next order; --remove takes it away
 sourcecraft watch                               # parts at risk, the worst first
 ```
+
+The order day and the boards are the user's to give: ask, never guess them. With an order, the watch measures each
+part's need (pieces a board x boards, less the shelf) against what each seller has now and will have on the day at
+the rate its stock goes this week. `buy to the shelf now` means the stock will be gone before the order day: tell
+the user at once, with how much and from whom. `thin` and `only X will have` are warnings to plan for. Read the
+least slack first (the order the watch gives). Buying is the user's decision; you do not order anything.
 
 `product bom` ties each line to a part by its maker's number. A line's seller code is checked first: lines
 listed as `not taken` carry a code that is another part's (a field left on the board from the part that was

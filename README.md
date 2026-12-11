@@ -88,6 +88,8 @@ sourcecraft product bom sensor-node bom.json --rev B   # from pcbcraft bom --jso
 sourcecraft product quote sensor-node quote.json --fab jlcpcb --total 231.40   # a fab's price, with the board's figures (pcbcraft quote --json)
 sourcecraft product run sensor-node --fab jlcpcb --boards 50 --layers 4 --thickness 1.6 --copper 1/0.5 --order Y1234
 sourcecraft sellers                         # the sellers: how each is asked, whether its key is here, parts with an offer
+sourcecraft product order NODE --on 2027-01-15 --boards 80   # the watch measures the parts against it
+sourcecraft refresh --risky                 # only the parts at risk, several times a day
 sourcecraft fabs                            # board fabs; fab show NAME, fab stackups NAME --layers 4,
                                             # fab spacing NAME 0402 QFN (room between parts)
 sourcecraft product hold sensor-node        # set a product aside for now (--no takes it up again)
