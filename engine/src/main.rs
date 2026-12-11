@@ -57,6 +57,7 @@ or the tables of a database, see below)
   sourcecraft substitutes PART [--json]     what the sellers suggest in its place (a hint: check it)
   sourcecraft candidates [PART..] [--all] [--json]  the parts at risk (before they are gone) and the candidates kept for them
   sourcecraft candidates find [PART..] [--again]    look for candidates with DigiKey: substitutes and its parameter search, same package or another, other makers first
+  sourcecraft candidates choose PART MPN [--remove]  take a candidate into the catalogue as an alternate of the kind it was judged (or take it back)
   sourcecraft settings [--json]             every setting: what it is now, where it is kept, how it is changed
   sourcecraft settings set KEY VALUE        the catalogue's: currency, rates (USD=0.92,.. or ecb), a watch limit (or default)
   sourcecraft currency [CODE] [--rates USD=0.95,..]  the catalogue's own currency: prices summed and compared in it,
@@ -404,7 +405,17 @@ fn web_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
             Ok(b)
         },
         |name| Catalog::open(Some(&org)).ok().and_then(|c| c.doc(name)),
-        |k, v| if demo { Err("the demo is not changed".into()) } else { sourcecraft::settings::set(&Catalog::open(Some(&org))?, k, v) },
+        |what, j| {
+            if demo {
+                return Err("the demo is not changed".into());
+            }
+            let c = Catalog::open(Some(&org))?;
+            match what {
+                "settings" => sourcecraft::settings::set(&c, &text(j, "key"), &text(j, "value")),
+                "candidates" => sourcecraft::replace::choose(&c, &text(j, "part"), &text(j, "mpn"), j.get("on").and_then(|v| v.as_bool()).unwrap_or(true)),
+                other => Err(format!("no api/{other}")),
+            }
+        },
         |s| println!("serving    {} at {s}", cat.org),
     )?;
     Ok(true)
@@ -1395,9 +1406,14 @@ fn cad_cmd(argv: &[String]) -> Result<bool, String> {
 /// Candidates to take the place of parts at risk, found before the parts are gone.
 fn candidates_cmd(argv: &[String]) -> Result<bool, String> {
     use sourcecraft::{products, replace};
-    let a = Args::parse(argv, &["json", "all", "again"])?;
+    let a = Args::parse(argv, &["json", "all", "again", "remove"])?;
     let cat = Catalog::open(a.get("org"))?;
     let facts: Vec<Json> = facts::load(&facts::dir()).into_iter().filter_map(|(_, j)| j.ok()).collect();
+    if a.pos.first().map(|s| s.as_str()) == Some("choose") {
+        let (Some(part), Some(mpn)) = (a.pos.get(1), a.pos.get(2)) else { return Err("sourcecraft candidates choose PART MPN [--remove]".into()) };
+        println!("candidate  {}", replace::choose(&cat, part, mpn, !a.has("remove"))?);
+        return Ok(true);
+    }
     let finding = a.pos.first().map(|s| s.as_str()) == Some("find");
     let words: Vec<String> = a.pos.iter().skip(usize::from(finding)).cloned().collect();
     let risky = products::at_risk(&cat, &facts, a.has("all"));

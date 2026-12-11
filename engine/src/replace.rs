@@ -301,6 +301,51 @@ pub fn keep(cat: &Catalog, p: &Json, list: &[Json], why: &[String]) -> Result<()
     cat.save(&q)
 }
 
+/// Choose a kept candidate to take the part's place, or take the choice back (`on` false): chosen, it
+/// becomes a part of the catalogue (only considered, not preferred) and an approved alternate of the
+/// kind it was judged, what differs written with it, so that its stock is followed like the part's.
+/// Returns what was done, in words.
+pub fn choose(cat: &Catalog, word: &str, mpn: &str, on: bool) -> Result<String, String> {
+    let p = cat.find(word).ok_or_else(|| format!("no part {word} in {}", cat.org))?;
+    let id = text(&p, "id");
+    let mut c = p.get("candidates").cloned().ok_or_else(|| format!("no candidates kept for {id}: sourcecraft candidates find {id}"))?;
+    let mut list = c.get("list").map(|l| l.as_arr().to_vec()).unwrap_or_default();
+    let i = list.iter().position(|x| text(x, "mpn").eq_ignore_ascii_case(mpn)).ok_or_else(|| format!("{mpn} is not among {id}'s candidates"))?;
+    let x = list[i].clone();
+    let said = if on {
+        // By DigiKey's code when there is one: the part comes in with its offer and parameters.
+        let code = Some(text(&x, "digikey")).filter(|d| !d.is_empty()).unwrap_or_else(|| text(&x, "mpn"));
+        let added = crate::catalog::add(cat, &code, Some(&text(&x, "mpn")), Some(&text(&x, "maker")), Some(&format!("a candidate in place of {id} {}", text(&p, "mpn"))))?;
+        let mut alt = added.part.clone();
+        if !added.existing {
+            alt.set("preferred", false.into());
+            cat.save(&alt)?;
+        }
+        let differs: Vec<String> = x.get("differs").map(|d| d.as_arr().iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+        let checks: Vec<String> = x.get("check").map(|d| d.as_arr().iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+        let note = format!("chosen from the candidates on {}{}", crate::time::now_iso().get(..10).unwrap_or(""), if checks.is_empty() { String::new() } else { format!(": check {}", checks.join("; ")) });
+        let joined = differs.join("; ");
+        let said = crate::preferred::Said { differs: (!joined.is_empty()).then_some(joined.as_str()), needs: None, note: Some(&note) };
+        crate::preferred::set_alternate(cat, &id, &text(&alt, "id"), Some(&text(&x, "kind")), &said)?;
+        list[i].set("chosen", true.into());
+        list[i].set("part", text(&alt, "id").into());
+        format!("{} ({}) is now a {} alternate of {id}", text(&x, "mpn"), text(&alt, "id"), text(&x, "kind"))
+    } else {
+        let alt = Some(text(&x, "part")).filter(|s| !s.is_empty()).unwrap_or_else(|| text(&x, "mpn"));
+        if crate::preferred::alternates(&p).iter().any(|a| a.part == alt || a.mpn.eq_ignore_ascii_case(mpn)) {
+            crate::preferred::set_alternate(cat, &id, &alt, None, &crate::preferred::Said::default())?;
+        }
+        list[i].set("chosen", false.into());
+        format!("{} is no longer an alternate of {id}", text(&x, "mpn"))
+    };
+    c.set("list", Json::Arr(list));
+    let mut q = cat.find(&id).unwrap_or(p);
+    q.set("candidates", c);
+    cat.save(&q)?;
+    cat.commit(&format!("Candidate {}: {said}", text(&x, "mpn")))?;
+    Ok(said)
+}
+
 /// How old the kept candidates are, in days; None when there are none.
 pub fn age(p: &Json) -> Option<f64> {
     let at = p.get("candidates").map(|c| text(c, "found"))?;

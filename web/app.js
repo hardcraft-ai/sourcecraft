@@ -112,12 +112,52 @@ function candidatesOf(p) {
       <td class="mono hide-s">${esc(x.package)}</td>
       <td class="num">${esc(x.stock)}</td>
       <td class="num">${x.price ? esc(money(x.price, x.currency)) : ''}</td>
-      <td class="muted">${arr(x.differs).map(esc).join('<br>')}${arr(x.check).length ? `<br><b>check</b> ${arr(x.check).map(esc).join('; ')}` : ''}</td></tr>`).join('');
+      <td class="muted">${arr(x.differs).map(esc).join('<br>')}${arr(x.check).length ? `<br><b>check</b> ${arr(x.check).map(esc).join('; ')}` : ''}</td>
+      <td>${chooser(p, x)}</td></tr>`).join('');
   return `<div class="card"><h3>Candidates in its place</h3>
     <p class="muted">${arr(c.why).length ? `At risk: ${arr(c.why).map(esc).join('; ')}. ` : ''}Found ${esc(String(c.found || '').slice(0, 10))} with DigiKey's substitutes and parameter search, in stock, the most interchangeable and other makers first. Each is a proposal: read its datasheet and pinout, then approve it as an alternate.</p>
-    ${list.length ? `<div class="wide"><table><thead><tr><th>Kind</th><th>Number</th><th>Maker</th><th class="hide-s">Package</th><th>Stock</th><th>Each</th><th>Differs</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Nothing in stock doing its job was found: search by hand, or ask the maker.</p>'}
+    ${list.length ? `<div class="wide"><table><thead><tr><th>Kind</th><th>Number</th><th>Maker</th><th class="hide-s">Package</th><th>Stock</th><th>Each</th><th>Differs</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Nothing in stock doing its job was found: search by hand, or ask the maker.</p>'}
   </div>`;
 }
+
+// The choice of a candidate: a button where the pages are served on this machine (sourcecraft serve),
+// else the command, copied with a click.
+function chooser(p, x) {
+  const chosen = arr(p.alternates).map(altNorm).some((a) => a.mpn.toUpperCase() === String(x.mpn).toUpperCase());
+  const cmd = `sourcecraft candidates choose ${p.id} ${x.mpn}${chosen ? ' --remove' : ''}`;
+  const attrs = `data-part="${esc(p.id)}" data-mpn="${esc(x.mpn)}" data-on="${chosen ? '0' : '1'}" data-cmd="${esc(cmd)}"`;
+  if (data.editable) {
+    return `<button class="choose${chosen ? ' chosen' : ''}" ${attrs} title="${chosen ? 'chosen as an alternate: click to take the choice back' : `take it into the catalogue as a ${esc(x.kind)} alternate, what differs written with it`}">${chosen ? 'Chosen ✓' : 'Choose'}</button><span class="said muted"></span>`;
+  }
+  return `${chosen ? '<span class="tag ok">chosen</span> ' : ''}<button class="choose copy" ${attrs} title="copies the command: ${esc(cmd)} (or serve the pages with sourcecraft serve to choose here)">${chosen ? 'Undo…' : 'Choose…'}</button><span class="said muted"></span>`;
+}
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button.choose');
+  if (!b) return;
+  const said = b.nextElementSibling;
+  if (b.classList.contains('copy')) {
+    try {
+      await navigator.clipboard.writeText(b.dataset.cmd);
+      said.textContent = ' command copied';
+    } catch {
+      said.textContent = ` ${b.dataset.cmd}`;
+    }
+    return;
+  }
+  b.disabled = true;
+  said.textContent = ' …';
+  try {
+    const r = await fetch('api/candidates', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SourceCraft': '1' }, body: JSON.stringify({ part: b.dataset.part, mpn: b.dataset.mpn, on: b.dataset.on === '1' }) });
+    const t = await r.text();
+    if (!r.ok) { said.textContent = ` ${t}`; b.disabled = false; return; }
+    data = await (await fetch('data/catalogue.json', { cache: 'no-store' })).json();
+    route();
+  } catch (err) {
+    said.textContent = ` ${err.message}`;
+    b.disabled = false;
+  }
+});
 
 function alternatesOf(p, qty) {
   const parts = new Map(arr(data.parts).map((x) => [x.id, x]));
