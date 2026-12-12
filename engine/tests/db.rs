@@ -186,6 +186,12 @@ fn a_home_of_files_goes_into_the_database_is_used_there_and_comes_back() {
     let was = d.ask("select json_agg(row->>'part' order by n) from history where tbl = 'lot' and op = 'DELETE' and row->>'org' = 'acme'").unwrap().unwrap();
     assert_eq!(was.write(), r#"["P0002"]"#);
 
+    // The watch keeps every field of its warnings, the days of slack too, and gives them back as written.
+    let watch = Json::parse(r#"{"at":"2026-12-12T01:30:00Z","warnings":[{"level":"bad","part":"P0001","what":"Stock runs out before the order day","used_by":["board-a"],"flag":"revision","slack_days":-12},{"level":"info","part":"P0001","what":"One seller left","used_by":[]}]}"#).unwrap();
+    assert!(cat.doc("watch").is_none());
+    cat.put_doc("watch", &watch).unwrap();
+    assert_eq!(cat.doc("watch").unwrap().write(), watch.write());
+
     // A part taken out goes from the table; one with a lot stays; the id is not given again.
     let r = sc(&["remove", "P0001", "--org", "acme"]);
     assert!(r.code == 2 && r.err.contains("in use"), "{}{}", r.out, r.err);

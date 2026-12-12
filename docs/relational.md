@@ -69,7 +69,7 @@ the database cannot tell where the database is.
 ## Migrations
 
 The schema changes only by migrations: numbered SQL files in `engine/migrations/` (`0002_relational.sql`,
-`0003_json_api.sql`, `0004_move_json.sql`, `0005_fk_indexes.sql`), each run once, in order, in one transaction, and recorded in the database with its
+`0003_json_api.sql`, `0004_move_json.sql`, `0005_fk_indexes.sql`, `0006_warning_slack.sql`), each run once, in order, in one transaction, and recorded in the database with its
 checksum. A migration once run is never edited; a change is a new migration. An engine finds the migrations it
 knows of that the database has not had, and runs them on `db migrate`; it refuses to work on a database a newer
 engine has migrated past it. `0001` is the JSON store as it stands, so that a database made before migrations
