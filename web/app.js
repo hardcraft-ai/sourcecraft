@@ -451,6 +451,21 @@ function factCard(f) {
   </dl>`;
 }
 
+// Editing in the database with FormCraft (forms/README.md): where the site serves the forms under edit/, a part's page
+// links to its record there. Found once at start: edit/api/user answers JSON only from a FormCraft server.
+let canEdit = false;
+async function findEdit() {
+  try {
+    const r = await fetch('edit/api/user', { cache: 'no-store', redirect: 'manual' });
+    canEdit = r.ok && /json/.test(r.headers.get('content-type') || '');
+  } catch { canEdit = false; }
+}
+function editLink(form, key) {
+  if (!canEdit) return '';
+  const href = `edit/?form=${encodeURIComponent(form)}&key=${encodeURIComponent(JSON.stringify(key))}`;
+  return ` · <a href="${esc(href)}" title="edit this record in the database (FormCraft)">Edit</a>`;
+}
+
 function viewPart(id) {
   const p = arr(data.parts).find((x) => x.id === id);
   if (!p) return `<div class="empty">No part ${esc(id)}.</div>`;
@@ -467,7 +482,7 @@ function viewPart(id) {
       <td class="muted hide-s">${esc(String(s.seen || '').slice(0, 10))}</td></tr>`).join('');
   return `<div class="card"><div class="topgrid"><div>
     <h2><span class="mono">${esc(p.mpn)}</span>${p.rev ? ` <span class="tag info" title="the part's revision: raised when its footprint, 3D model or symbol changes">rev ${esc(p.rev)}</span>` : ''} ${p.preferred ? (arr(p.gaps).length ? `<span class="muted" title="preferred, but: ${esc(arr(p.gaps).join('; '))}">☆</span>` : '<span class="star" title="preferred">★</span>') : ''}</h2>
-    <div class="muted">${esc(p.id)} · ${esc(p.maker)}</div>
+    <div class="muted">${[p.id, p.maker].filter(Boolean).map(esc).join(' · ')}${editLink('part', { org: data.org, id: p.id })}</div>
     <p>${esc(p.description)}</p>
     <div>${problems(p, qty).map(tag).join('')}</div>
     <dl>
@@ -1315,6 +1330,8 @@ async function main() {
   $('#json').onclick = () => current && download(`${data.org}-${current.name}.json`, 'application/json', JSON.stringify(filtered(current), null, 2));
   window.onhashchange = route;
   route();
+  await findEdit();
+  if (canEdit) route();
 }
 
 main();
