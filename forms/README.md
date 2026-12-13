@@ -34,3 +34,6 @@ node node_modules/formcraft/server/http.mjs --dist dist --user-header X-Remote-U
 The server has no sign-in of its own: put it behind a gateway that signs people in and passes the user's name in the
 header (`--user-header`); it is believed only from the `--trust` addresses, and it is the writer the triggers record
 (`formcraft:<user>`). Everything the forms change is shown by the web view as before.
+
+A part's page in the web view links to its record here (**Edit**) when the site serves the forms under `edit/`
+(the page asks `edit/api/user` once; only a FormCraft server answers it with JSON).
