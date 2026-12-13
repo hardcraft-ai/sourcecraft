@@ -1,0 +1,346 @@
+{
+  "name": "offer",
+  "title": {
+    "en": "Offer",
+    "fi": "Tarjous"
+  },
+  "description": {
+    "en": "A seller's offer for a part: order code, stock, price breaks",
+    "fi": "Myyjän tarjous osasta: tilauskoodi, saldo, hintaportaat"
+  },
+  "source": {
+    "schema": "sourcecraft",
+    "table": "offer",
+    "key": [
+      "org",
+      "part",
+      "seller",
+      "code"
+    ],
+    "context": "org",
+    "system": [
+      "version",
+      "changed",
+      "who"
+    ]
+  },
+  "sections": [
+    {
+      "title": {
+        "en": "Key",
+        "fi": "Avain"
+      },
+      "fields": [
+        {
+          "name": "part",
+          "label": {
+            "en": "Part",
+            "fi": "Osa"
+          },
+          "type": "reference",
+          "width": 30,
+          "required": true,
+          "reference": {
+            "table": "part",
+            "key": [
+              "org",
+              "id"
+            ],
+            "map": {
+              "org": "org",
+              "part": "id"
+            },
+            "display": "{id}  {mpn}",
+            "detail": "{maker} · {description}",
+            "columns": [
+              {
+                "name": "id",
+                "label": {
+                  "en": "ID",
+                  "fi": "Tunnus"
+                }
+              },
+              {
+                "name": "mpn",
+                "label": "MPN"
+              },
+              {
+                "name": "maker",
+                "label": {
+                  "en": "Maker",
+                  "fi": "Valmistaja"
+                }
+              },
+              {
+                "name": "description",
+                "label": {
+                  "en": "Description",
+                  "fi": "Kuvaus"
+                },
+                "width": 40
+              }
+            ]
+          }
+        },
+        {
+          "name": "seller",
+          "label": {
+            "en": "Seller",
+            "fi": "Myyjä"
+          },
+          "type": "buttons",
+          "required": true,
+          "options": [
+            "digikey",
+            "farnell",
+            "jlcpcb",
+            "lcsc",
+            "mouser"
+          ]
+        },
+        {
+          "name": "code",
+          "label": {
+            "en": "Order code",
+            "fi": "Tilauskoodi"
+          },
+          "type": "text",
+          "required": true,
+          "width": 27
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Details",
+        "fi": "Tiedot"
+      },
+      "fields": [
+        {
+          "name": "rank",
+          "label": {
+            "en": "Rank",
+            "fi": "Järjestys"
+          },
+          "type": "number",
+          "integer": true,
+          "width": 8
+        },
+        {
+          "name": "url",
+          "label": {
+            "en": "Link",
+            "fi": "Linkki"
+          },
+          "type": "link",
+          "width": 48,
+          "newLine": true
+        },
+        {
+          "name": "currency",
+          "label": {
+            "en": "Currency",
+            "fi": "Valuutta"
+          },
+          "type": "text",
+          "pattern": "^[A-Z]{3}$",
+          "width": 8
+        },
+        {
+          "name": "moq",
+          "label": "MOQ",
+          "type": "number",
+          "integer": true,
+          "width": 8,
+          "min": 0
+        },
+        {
+          "name": "stock",
+          "label": {
+            "en": "Stock",
+            "fi": "Saldo"
+          },
+          "type": "number",
+          "integer": true,
+          "width": 8,
+          "min": 0
+        },
+        {
+          "name": "packaging",
+          "label": {
+            "en": "Packaging",
+            "fi": "Pakkaus"
+          },
+          "type": "text",
+          "width": 27
+        },
+        {
+          "name": "lead_days",
+          "label": {
+            "en": "Lead time (days)",
+            "fi": "Toimitusaika (vrk)"
+          },
+          "type": "number",
+          "integer": true,
+          "width": 8,
+          "min": 0
+        },
+        {
+          "name": "lifecycle",
+          "label": {
+            "en": "Lifecycle",
+            "fi": "Elinkaari"
+          },
+          "type": "select",
+          "options": [
+            "Active",
+            "Discontinued",
+            "End of Life",
+            "Last Time Buy",
+            "Not For New Designs",
+            "Not Recommended for New Designs",
+            "Obsolete",
+            "Restricted Availability"
+          ],
+          "width": 24
+        },
+        {
+          "name": "last_buy",
+          "label": {
+            "en": "Last order",
+            "fi": "Viimeinen tilaus"
+          },
+          "type": "date",
+          "width": 10
+        },
+        {
+          "name": "basic",
+          "label": {
+            "en": "Basic part",
+            "fi": "Perusosa"
+          },
+          "type": "toggle"
+        },
+        {
+          "name": "replacement",
+          "label": {
+            "en": "Replacement",
+            "fi": "Korvaava"
+          },
+          "type": "text",
+          "width": 21
+        },
+        {
+          "name": "not_normally_stocked",
+          "label": {
+            "en": "Not normally stocked",
+            "fi": "Ei normaalisti varastossa"
+          },
+          "type": "toggle"
+        },
+        {
+          "name": "rohs",
+          "label": "RoHS",
+          "type": "text",
+          "width": 29
+        },
+        {
+          "name": "reach",
+          "label": "REACH",
+          "type": "text",
+          "width": 18
+        },
+        {
+          "name": "msl",
+          "label": "MSL",
+          "type": "text",
+          "width": 15
+        },
+        {
+          "name": "eccn",
+          "label": "ECCN",
+          "type": "text",
+          "width": 9
+        },
+        {
+          "name": "hts",
+          "label": "HTS",
+          "type": "text",
+          "width": 14
+        },
+        {
+          "name": "origin",
+          "label": {
+            "en": "Country of origin",
+            "fi": "Alkuperämaa"
+          },
+          "type": "text",
+          "width": 13
+        },
+        {
+          "name": "seen",
+          "label": {
+            "en": "Seen",
+            "fi": "Nähty"
+          },
+          "type": "date",
+          "width": 10
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Price breaks",
+        "fi": "Hintaportaat"
+      },
+      "fields": [
+        {
+          "name": "offer_break",
+          "label": {
+            "en": "Price breaks",
+            "fi": "Offer break"
+          },
+          "type": "rows",
+          "columns": [
+            {
+              "name": "qty",
+              "label": {
+                "en": "Quantity",
+                "fi": "Määrä"
+              },
+              "type": "number",
+              "integer": true,
+              "width": 8,
+              "required": true,
+              "min": 1
+            },
+            {
+              "name": "price",
+              "label": {
+                "en": "Price",
+                "fi": "Hinta"
+              },
+              "type": "number",
+              "width": 10,
+              "required": true,
+              "min": 0
+            }
+          ],
+          "source": {
+            "table": "offer_break",
+            "key": [
+              "org",
+              "part",
+              "seller",
+              "code"
+            ],
+            "rowKey": [
+              "qty"
+            ]
+          },
+          "newLine": true
+        }
+      ]
+    }
+  ]
+}
