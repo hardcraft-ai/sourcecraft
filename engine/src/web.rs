@@ -19,6 +19,9 @@ pub const FILES: &[(&str, &str, &str)] = &[
     ("app.js", "text/javascript; charset=utf-8", include_str!("../../web/app.js")),
     ("style.css", "text/css; charset=utf-8", include_str!("../../web/style.css")),
     ("icon.svg", "image/svg+xml", include_str!("../../web/icon.svg")),
+    // FormCraft's table library, fetched and checked by build.rs (web/formcraft.pin).
+    ("formcraft-table.js", "text/javascript; charset=utf-8", include_str!(concat!(env!("OUT_DIR"), "/formcraft-table.js"))),
+    ("formcraft-table.css", "text/css; charset=utf-8", include_str!(concat!(env!("OUT_DIR"), "/formcraft-table.css"))),
 ];
 
 /// Everything the pages show, in one value. `demo` marks a made-up organisation.

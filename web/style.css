@@ -126,3 +126,8 @@ form.set { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; } fo
 
 button.choose, button.unalt { white-space: nowrap; }
 button.choose.chosen { border-color: var(--accent); }
+/* FormCraft's table for the lists (formcraft-table.css); its colours from this page's */
+.fc-list { height: min(var(--fit, 100vh), calc(100vh - 12rem)); min-height: 16rem; --fc-text: var(--fg); --fc-muted: var(--muted); --fc-panel: var(--card);
+  --fc-line: var(--line); --fc-accent: var(--accent); --fc-accent-text: var(--accent-fg); --fc-input-bg: var(--bg); }
+.fc-list .fc-dt-html .small { font-size: .78rem; }
+

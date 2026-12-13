@@ -1,0 +1,6 @@
+# FormCraft's table library for the web pages (github.com/hardcraft-ai/formcraft, Apache-2.0, Svelte inside: MIT).
+# engine/build.rs fetches these files of the release into web/vendor/ and checks each against its SHA-256.
+# To move on: release FormCraft, then put its version and the sums from the release's SHA256SUMS here.
+version v0.1.1
+formcraft-table.js d4646e07ddba113e67f434df3abdef1e6be12508ae440855264a3f552d6dcd3d
+formcraft-table.css a4e67a769b24654068d3e6a5c1d6518054a2a0dc6b5863eed231bf939fdb34aa
