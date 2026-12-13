@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { mountTable } from './formcraft-table.js';
 // The SourceCraft pages: one bundle (data/catalogue.json) shown as tables that can be filtered,
 // sorted and taken out as CSV or JSON. The problems come first: the Watch page lists the parts that
 // may be lost or cannot be had, with the projects that need them.
@@ -8,7 +9,6 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const arr = (v) => (Array.isArray(v) ? v : []);
 
 let data = null;
-let sort = { view: '', key: '', up: false };
 let current = null; // the table shown: { name, columns, rows }
 
 // ---------------------------------------------------------------- figures
@@ -241,7 +241,7 @@ function partColumns(qty) {
     { key: 'package', label: 'Package', get: (p) => p.facts?.package?.name || p.package, html: (p) => (p.facts ? `${esc(p.facts.package?.name)} <span class="tag ok" title="checked against the datasheet">✓</span>` : esc(p.package)) },
     { key: 'best', label: `Best for ${qty}`, get: (p) => { const b = best(p, qty); return b ? inHome(b.p, b.s.currency) : Infinity; }, html: (p) => { const b = best(p, qty); return b ? `${esc(money(b.p, b.s.currency))} <span class="muted">${esc(b.s.seller)}</span>` : '<span class="muted">none in stock</span>'; }, csv: (p) => { const b = best(p, qty); return b ? `${b.p} ${b.s.currency} ${b.s.seller} ${b.s.code}` : ''; }, cls: 'num' },
     { key: 'on_shelf', label: 'Shelf', get: (p) => p.on_shelf || 0, cls: 'num' },
-    { key: 'life', label: 'Life', get: (p) => ({ ended: 0, high: 1, medium: 2, low: 3 })[p.life?.risk] ?? 4, html: (p) => lifeTag(p), csv: (p) => p.life?.risk || '' },
+    { key: 'life', label: 'Life', width: 14, get: (p) => ({ ended: 0, high: 1, medium: 2, low: 3 })[p.life?.risk] ?? 4, html: (p) => lifeTag(p), csv: (p) => p.life?.risk || '' },
     { key: 'trend', label: 'Stock', get: (p) => goneOf(p)?.days ?? Infinity, html: (p) => `${spark(p)}${goneWords(p) ? `<div class="small">${goneWords(p)}</div>` : ''}`, csv: (p) => { const g = goneOf(p); return g ? `out ${g.on}` : ''; }, cls: 'hide-s' },
     { key: 'problems', label: 'Notes', get: (p) => problems(p, qty).length, html: (p) => problems(p, qty).map(tag).join(''), csv: (p) => problems(p, qty).map((x) => x[1]).join('; ') },
   ];
@@ -249,7 +249,7 @@ function partColumns(qty) {
 
 function viewParts() {
   const qty = qtyNow();
-  return { name: 'parts', columns: partColumns(qty), rows: arr(data.parts) };
+  return { name: 'parts', columns: partColumns(qty), rows: arr(data.parts), rowHeight: 48 };
 }
 
 function viewWatch() {
@@ -792,7 +792,7 @@ const SELLER_HOW = { key: 'asked with your own key', open: 'asked from its publi
 
 // Open the Sellers page with one seller's offers.
 function showSeller(id) {
-  setTimeout(() => { $('#q').value = sellerName(id); $('#q').oninput(); }, 0);
+  searchList('sellers', sellerName(id));
 }
 window.showSeller = showSeller;
 
@@ -958,7 +958,7 @@ function viewFab(id) {
   return `<div class="card"><h2>${esc(f.name)}</h2><div class="muted">${esc(f.kind || 'board fab')} · checked ${esc(f.checked)}</div>
     <p>${esc(f.service || '')}</p>${limitsTable(f)}
     ${marginsOf(f)}
-    <h3>Layer build-ups</h3><p>${Object.entries(counts).map(([l, n]) => `<a href="#fabs" onclick="setTimeout(()=>{document.querySelector('#q').value='${esc(l)} layers';document.querySelector('#q').oninput()},0)">${esc(l)} layers</a> ${esc(n)}`).join(' · ')}</p>
+    <h3>Layer build-ups</h3><p>${Object.entries(counts).map(([l, n]) => `<a href="#fabs" onclick="searchList('fabs', '${esc(l)} layers')">${esc(l)} layers</a> ${esc(n)}`).join(' · ')}</p>
     ${hdi}
     <h3>Notes</h3><ul>${arr(f.notes).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
     <h3>Read from</h3><p>${arr(f.sources).map((s) => `<a href="${esc(s)}">${esc(s)}</a>`).join('<br>')}</p></div>`;
@@ -1006,39 +1006,51 @@ function viewRun(arg) {
 
 // ---------------------------------------------------------------- tables
 
+// The lists are drawn by FormCraft's table (formcraft-table.js, fetched at build time, see web/README.md): search,
+// a filter per column, sort on several columns (Shift), columns to pick and widen, keys (arrows, Enter opens, / searches,
+// Alt+F filters, space selects, Cmd/Ctrl+C copies). Each list remembers its query and columns in this browser.
+let fcTable = null;
+// A link that opens a list already searched (a seller's offers, the build-ups of a layer count): taken by the next
+// drawing of that list, whichever comes first, the link's page change or this call.
+let nextSearch = null;
+function searchList(view, text) {
+  nextSearch = { view, text };
+  if (current?.name === view) drawTable(current);
+}
+window.searchList = searchList;
+
+/** The rows as the list shows them now (filtered and sorted): what CSV and JSON take. */
 function filtered(t) {
-  const q = $('#q').value.trim().toLowerCase();
-  let rows = t.rows;
-  if (q && t.search) rows = rows.filter((r) => q.split(/\s+/).every((w) => t.search(r).toLowerCase().includes(w)));
-  else if (q) rows = rows.filter((r) => t.columns.some((c) => String(c.get(r) ?? '').toLowerCase().includes(q)) || JSON.stringify(r).toLowerCase().includes(q));
-  if (sort.view === t.name && sort.key) {
-    const c = t.columns.find((x) => x.key === sort.key);
-    if (c) {
-      const k = (r) => c.get(r);
-      rows = [...rows].sort((a, b) => {
-        const x = k(a), y = k(b);
-        const d = typeof x === 'number' && typeof y === 'number' ? x - y : String(x ?? '').localeCompare(String(y ?? ''), undefined, { numeric: true });
-        return sort.up ? -d : d;
-      });
-    }
-  }
-  return rows;
+  return fcTable && current === t ? fcTable.result() : t.rows;
+}
+
+/** Enter or a double click on a row: the first page the row links to (its part, product, fab …). */
+function openRow(t, r) {
+  const html = t.columns.map((c) => (c.html ? c.html(r) : '')).join('');
+  const m = /href="(#[^"]+)"/.exec(html);
+  if (m) location.hash = m[1].replace(/&amp;/g, '&');
 }
 
 function drawTable(t) {
   current = t;
   charts = [];
-  const rows = filtered(t);
-  $('#count').textContent = `${rows.length} of ${t.rows.length}`;
-  const head = t.columns.map((c) => `<th data-k="${c.key}" class="${c.cls || ''} ${sort.view === t.name && sort.key === c.key ? `sorted${sort.up ? ' up' : ''}` : ''}">${esc(c.label)}</th>`).join('');
-  const shown = rows.slice(0, 2000);
-  const body = shown.map((r) => `<tr>${t.columns.map((c) => `<td class="${c.cls || ''}">${c.html ? c.html(r) : esc(c.get(r))}</td>`).join('')}</tr>`).join('');
-  $('#view').innerHTML = `${t.head || ''}${t.intro ? `<p class="muted">${esc(t.intro)}</p>` : ''}${rows.length ? `<div class="wide"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>` : '<div class="empty">Nothing here.</div>'}`;
-  for (const th of document.querySelectorAll('th[data-k]')) {
-    th.onclick = () => {
-      sort = { view: t.name, key: th.dataset.k, up: sort.view === t.name && sort.key === th.dataset.k ? !sort.up : false };
-      drawTable(t);
-    };
+  fcTable?.destroy();
+  fcTable = null;
+  $('#count').textContent = '';
+  $('#view').innerHTML = `${t.head || ''}${t.intro ? `<p class="muted">${esc(t.intro)}</p>` : ''}${t.rows.length ? '<div class="fc-list"></div>' : '<div class="empty">Nothing here.</div>'}`;
+  const el = $('#view .fc-list');
+  if (el) {
+    el.style.setProperty('--fit', `${t.rows.length * (t.rowHeight || 36) + 150}px`);
+    fcTable = mountTable(el, {
+      columns: t.columns.map((c) => ({ key: c.key, label: c.label, get: c.get, text: c.csv, html: c.html, cls: c.cls, width: c.width, type: c.type })),
+      rows: t.rows,
+      rowHeight: t.rowHeight || 36,
+      storageKey: `sourcecraft-${t.name}`,
+      ...(nextSearch?.view === t.name ? { search: nextSearch.text } : {}),
+      lang: 'en',
+      onOpen: (r) => openRow(t, r),
+    });
+    if (nextSearch?.view === t.name) nextSearch = null;
   }
   wireCharts();
 }
@@ -1324,7 +1336,6 @@ async function main() {
   $('#demo').hidden = !data.demo;
   $('#gen').textContent = `${arr(data.parts).length} parts, made ${String(data.generated || '').slice(0, 16).replace('T', ' ')} UTC${data.version ? `, SourceCraft ${data.version}` : ''}`;
   document.title = `SourceCraft · ${data.name || data.org}`;
-  $('#q').oninput = () => current && drawTable(current);
   $('#qty').oninput = () => route();
   $('#csv').onclick = () => current && download(`${data.org}-${current.name}.csv`, 'text/csv', csvOf(current));
   $('#json').onclick = () => current && download(`${data.org}-${current.name}.json`, 'application/json', JSON.stringify(filtered(current), null, 2));

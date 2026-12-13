@@ -57,3 +57,7 @@ files and keeps them with the run (`gh run download`), for trying before a relea
 - Ask before marking a part preferred, approving an alternate, or removing a part.
 - Everything the store keeps is shown in the web view (`web/app.js`, the bundle in `engine/src/web.rs`): a new field,
   a new kind of record or a command whose result is kept comes with its place on the pages in the same change.
+- Every list on the pages is FormCraft's table (`mountTable` in `web/app.js`); the library is fetched at build time from
+  the FormCraft release in `web/formcraft.pin` (sums checked by `engine/build.rs`, cached in `web/vendor/`). To try a
+  FormCraft change first: `FORMCRAFT_TABLE_DIR=…/formcraft/dist-lib sh rakenna.sh`. Moving to a new FormCraft release is
+  a change of the pin (version and the sums of its SHA256SUMS).

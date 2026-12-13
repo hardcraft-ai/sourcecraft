@@ -4,7 +4,10 @@ Copyright 2026 the SourceCraft contributors (hardcraft.ai)
 This repository contains original work only, under the licences named in README.md.
 
 Command line tool (engine/)
-  No third-party components: Rust standard library only.
+  No third-party crates: Rust standard library only.
+  The web pages it writes and serves include FormCraft's table library (formcraft-table.js and .css,
+  github.com/hardcraft-ai/formcraft, Apache-2.0, with the Svelte runtime inside, MIT). It is not kept here:
+  engine/build.rs fetches the release pinned in web/formcraft.pin and checks its SHA-256 at build time.
 
 Used on the user's machine, not distributed
   git                                   GPL-2.0; called as a separate program, each catalogue is a git repository.
