@@ -269,6 +269,14 @@ impl Catalog {
             .collect()
     }
 
+    /// A part with new lines for its price history. The part goes first: in the database a line of
+    /// history belongs to a part that is there, and a new part is not until it is saved.
+    pub fn save_with_history(&self, part: &Json, lines: &[Json]) -> Result<(), String> {
+        self.save(part)?;
+        let id = text(part, "id");
+        lines.iter().try_for_each(|l| self.note_history(&id, l))
+    }
+
     fn note_history(&self, id: &str, line: &Json) -> Result<(), String> {
         store::append(&self.dir.join("prices").join(format!("{id}.jsonl")), &line.write())
     }
@@ -871,7 +879,6 @@ pub fn add(cat: &Catalog, input: &str, mpn: Option<&str>, maker: Option<&str>, n
             Some(s) => *s = j,
             None => sources.push(j),
         }
-        cat.note_history(&id, &history_line(o))?;
     }
     // A seller recognised from the link whose offers cannot be read yet: kept with its code.
     if let (Some(seller), Some(code)) = (&link.seller, &link.code) {
@@ -881,7 +888,7 @@ pub fn add(cat: &Catalog, input: &str, mpn: Option<&str>, maker: Option<&str>, n
     }
     part.set("compliance", compliance_of(&sources));
     part.set("sources", Json::Arr(sources));
-    cat.save(&part)?;
+    cat.save_with_history(&part, &offers.iter().map(history_line).collect::<Vec<_>>())?;
     cat.commit(&format!("{} {}: {}", if existing.is_some() { "Sources for" } else { "Add" }, id, mpn))?;
     Ok(Added { part, existing: existing.is_some(), said })
 }

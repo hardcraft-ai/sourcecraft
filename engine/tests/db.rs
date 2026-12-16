@@ -192,6 +192,16 @@ fn a_home_of_files_goes_into_the_database_is_used_there_and_comes_back() {
     cat.put_doc("watch", &watch).unwrap();
     assert_eq!(cat.doc("watch").unwrap().write(), watch.write());
 
+    // A part not in the catalogue yet is kept together with the first line of its price history,
+    // as `add` does with what the sellers answered.
+    let mut fresh = part.clone();
+    fresh.set("id", "P0003".into());
+    fresh.set("mpn", "REG18".into());
+    let line = Json::parse(r#"{"at":"2026-12-16T06:00:00Z","seller":"digikey","code":"ACME-REG18-ND","stock":7,"currency":"USD","breaks":[[1,0.5]]}"#).unwrap();
+    cat.save_with_history(&fresh, &[line]).unwrap();
+    assert_eq!(cat.get("P0003").and_then(|p| p.get("mpn").map(|m| m.write())).as_deref(), Some("\"REG18\""));
+    assert_eq!(cat.history("P0003").len(), 1);
+
     // A part taken out goes from the table; one with a lot stays; the id is not given again.
     let r = sc(&["remove", "P0001", "--org", "acme"]);
     assert!(r.code == 2 && r.err.contains("in use"), "{}{}", r.out, r.err);
