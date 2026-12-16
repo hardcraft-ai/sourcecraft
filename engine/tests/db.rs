@@ -154,12 +154,18 @@ fn a_home_of_files_goes_into_the_database_is_used_there_and_comes_back() {
     write(&good, &FACT.replace("REG33", "REG50").replace("reg33", "reg50"));
     assert!(ok(&["facts", "put", &good.to_string_lossy()]).contains("REG50 (Acme) kept"));
     assert!(ok(&["facts", "put", &good.to_string_lossy()]).contains("brought up to date"));
+    // A number with signs no file name takes is kept, found and given back as the maker writes it.
+    let odd = base.join("odd.json");
+    write(&odd, &FACT.replace("REG33", "REG-107:P/T R"));
+    assert!(ok(&["facts", "put", &odd.to_string_lossy()]).contains("REG-107:P/T R (Acme) kept"));
+    assert!(ok(&["facts", "show", "REG-107:P/T R", "--json"]).contains("\"REG-107:P/T R\""));
+    assert!(sc(&["lookup", "REG-107:P/T R"]).out.contains("Low-dropout regulator"));
     let d = base.join("d.md");
     write(&d, &DIGEST.replace("REG33", "REG50").replace("reg33", "reg50"));
     assert!(ok(&["digest", "put", &d.to_string_lossy()]).contains("REG50 (Acme), 9 lines, kept"));
-    assert!(ok(&["facts", "check"]).contains("2 parts") && ok(&["digest", "check"]).contains("2 parts"));
+    assert!(ok(&["facts", "check"]).contains("3 parts") && ok(&["digest", "check"]).contains("2 parts"));
     let dumped = base.join("dump");
-    assert!(ok(&["facts", "dump", &dumped.to_string_lossy()]).contains("2 parts written"));
+    assert!(ok(&["facts", "dump", &dumped.to_string_lossy()]).contains("3 parts written"));
     assert!(dumped.join("Acme/REG50.json").is_file() && ok(&["facts", "dump", &dumped.to_string_lossy()]).contains("0 new or changed"));
 
     // Two sessions cannot write over each other unseen: this one reads the shelf, another changes
