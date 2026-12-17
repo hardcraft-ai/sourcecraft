@@ -107,6 +107,15 @@
           "type": "text",
           "required": true,
           "width": 27
+        },
+        {
+          "name": "maker",
+          "label": {
+            "en": "Maker",
+            "fi": "Valmistaja"
+          },
+          "type": "text",
+          "width": 30
         }
       ]
     },

@@ -31,7 +31,7 @@ function inHome(v, cur) {
 }
 
 function best(part, qty) {
-  const ok = arr(part.sources).filter((s) => (s.stock || 0) >= qty).map((s) => ({ s, p: unitPrice(s, qty) })).filter((x) => x.p != null);
+  const ok = arr(part.sources).filter((s) => !s.other_maker && (s.stock || 0) >= qty).map((s) => ({ s, p: unitPrice(s, qty) })).filter((x) => x.p != null);
   ok.sort((a, b) => inHome(a.p, a.s.currency) - inHome(b.p, b.s.currency));
   return ok[0] || null;
 }
@@ -264,7 +264,7 @@ function viewWatch() {
       { key: 'level', label: 'Level', get: (w) => rank[w.level] ?? 3, html: (w) => tag([w.level, w.level]), csv: (w) => w.level },
       { key: 'part', label: 'Part', get: (w) => w.part, html: (w) => (w.part ? `<a href="#part/${esc(w.part)}" class="mono">${esc(w.part)}</a>` : '') },
       { key: 'mpn', label: 'Number', get: (w) => parts.get(w.part)?.mpn || '', html: (w) => `<span class="mono">${esc(parts.get(w.part)?.mpn || '')}</span>` },
-      { key: 'what', label: 'What', get: (w) => w.what, html: (w) => `${w.flag === 'revision' ? '<span class="tag bad" title="the part is gone and what could take its place does not fit the board">new revision needed</span> ' : ''}${w.flag === 'rohs-exemption' ? '<span class="tag warn" title="the part is RoHS compliant only by an exemption, which ends">RoHS exemption</span> ' : ''}${w.flag === 'library' ? '<span class="tag info" title="its footprint, model or symbol changed after the board took it">library changed</span> ' : ''}${w.flag === 'board' ? '<span class="tag warn" title="the board\'s own drawing and the product\'s bill name different parts">board ≠ bill</span> ' : ''}${w.flag === 'candidates' ? '<span class="tag info" title="at risk before any seller is out: candidates to take its place, found with DigiKey">candidates</span> ' : ''}${w.flag === 'find-alternate' ? '<span class="tag bad" title="the part is going out of production and nothing that fits is recorded in its place: find an alternate now">find alternate</span> ' : ''}${esc(w.what)}` },
+      { key: 'what', label: 'What', get: (w) => w.what, html: (w) => `${w.flag === 'revision' ? '<span class="tag bad" title="the part is gone and what could take its place does not fit the board">new revision needed</span> ' : ''}${w.flag === 'rohs-exemption' ? '<span class="tag warn" title="the part is RoHS compliant only by an exemption, which ends">RoHS exemption</span> ' : ''}${w.flag === 'library' ? '<span class="tag info" title="its footprint, model or symbol changed after the board took it">library changed</span> ' : ''}${w.flag === 'board' ? '<span class="tag warn" title="the board\'s own drawing and the product\'s bill name different parts">board ≠ bill</span> ' : ''}${w.flag === 'candidates' ? '<span class="tag info" title="at risk before any seller is out: candidates to take its place, found with DigiKey">candidates</span> ' : ''}${w.flag === 'maker' ? '<span class="tag warn" title="the code is another maker\'s part of the same number">other maker</span> ' : ''}${w.flag === 'find-alternate' ? '<span class="tag bad" title="the part is going out of production and nothing that fits is recorded in its place: find an alternate now">find alternate</span> ' : ''}${esc(w.what)}` },
       { key: 'trend', label: 'Stock', get: (w) => goneOf(parts.get(w.part) || {})?.days ?? Infinity, html: (w) => { const p = parts.get(w.part); return p ? `${spark(p)}${goneWords(p) ? `<div class="small">${goneWords(p)}</div>` : ''}` : ''; }, csv: (w) => { const g = goneOf(parts.get(w.part) || {}); return g ? `out ${g.on}` : ''; } },
       { key: 'used_by', label: 'Used by', get: (w) => arr(w.used_by).join(', '), html: (w) => arr(w.used_by).map((u) => { const m = /^(.*) \((\w+)\)$/.exec(u); return m ? `<a href="#product/${esc(m[1])}">${esc(m[1])}</a> <span class="tag ${m[2] === 'prod' ? 'ok' : 'info'}">${esc(m[2])}</span>` : esc(u); }).join(' ') },
     ],
@@ -475,6 +475,7 @@ function viewPart(id) {
   const src = arr(p.sources).map((s) => `<tr>
       <td><a href="#sellers" onclick="showSeller('${esc(s.seller)}')">${esc(sellerName(s.seller))}</a>${sellerSays(s, p)}</td>
       <td class="mono">${offerLink(s)}</td>
+      <td>${s.other_maker ? `<span class="tag warn" title="another maker's part of the same number">${esc(s.maker)}</span>` : esc(s.maker || '')}</td>
       <td class="num">${esc(s.stock ?? '')}</td><td class="num">${esc(s.moq ?? '')}</td>
       <td class="num">${s.lead_days ? esc(s.lead_days) : ''}</td>
       <td class="num">${esc(money(unitPrice(s, qty), s.currency))}</td>
@@ -500,8 +501,8 @@ function viewPart(id) {
   ${libraryCard(p)}
   ${alternatesOf(p, qty)}
   ${candidatesOf(p)}
-  <div class="wide"><table><thead><tr><th>Seller</th><th>Code</th><th>Stock</th><th>Min</th><th title="days the maker takes to deliver when the seller has none">Lead, days</th><th>Each for ${qty}</th><th class="hide-s">Price breaks</th><th class="hide-s">Seen</th></tr></thead>
-  <tbody>${src || '<tr><td colspan="8" class="muted">No seller known.</td></tr>'}</tbody></table></div>
+  <div class="wide"><table><thead><tr><th>Seller</th><th>Code</th><th title="whose part the seller sells under the code">Maker</th><th>Stock</th><th>Min</th><th title="days the maker takes to deliver when the seller has none">Lead, days</th><th>Each for ${qty}</th><th class="hide-s">Price breaks</th><th class="hide-s">Seen</th></tr></thead>
+  <tbody>${src || '<tr><td colspan="9" class="muted">No seller known.</td></tr>'}</tbody></table></div>
   ${overTime(p, qty)}`;
 }
 
@@ -826,6 +827,7 @@ function viewSellers() {
       { key: 'mpn', label: 'Number', get: (r) => r.p.mpn, html: (r) => `<span class="mono">${esc(r.p.mpn)}</span>` },
       { key: 'maker', label: 'Maker', get: (r) => r.p.maker, cls: 'hide-s' },
       { key: 'code', label: 'Code', get: (r) => r.s.code, html: (r) => `<span class="mono">${offerLink(r.s)}</span>` },
+      { key: 'offer_maker', label: 'Sold as', get: (r) => r.s.maker || '', html: (r) => (r.s.other_maker ? `<span class="tag warn" title="another maker's part of the same number">${esc(r.s.maker)}</span>` : esc(r.s.maker || '')), cls: 'hide-s' },
       { key: 'stock', label: 'Stock', get: (r) => r.s.stock ?? -1, html: (r) => esc(r.s.stock ?? ''), csv: (r) => r.s.stock ?? '', cls: 'num' },
       { key: 'moq', label: 'Min', get: (r) => r.s.moq ?? 0, html: (r) => esc(r.s.moq ?? ''), cls: 'num hide-s' },
       { key: 'lead', label: 'Lead, days', get: (r) => r.s.lead_days || 0, html: (r) => (r.s.lead_days ? esc(r.s.lead_days) : ''), csv: (r) => r.s.lead_days || '', cls: 'num' },

@@ -30,6 +30,7 @@ pub const MIGRATIONS: &[(u32, &str, &str)] = &[
     (5, "0005_fk_indexes", include_str!("../migrations/0005_fk_indexes.sql")),
     (6, "0006_warning_slack", include_str!("../migrations/0006_warning_slack.sql")),
     (7, "0007_fact_number", include_str!("../migrations/0007_fact_number.sql")),
+    (8, "0008_offer_maker", include_str!("../migrations/0008_offer_maker.sql")),
 ];
 
 /// The last migration this engine knows: the schema it works with.

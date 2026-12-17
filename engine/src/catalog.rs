@@ -15,6 +15,7 @@
 //! is the work of the person's own assistant (`skill/sourcecraft`); it records its findings here.
 
 use crate::json::Json;
+use crate::makers;
 use crate::sellers;
 use crate::store;
 use crate::time::now_iso;
@@ -225,12 +226,31 @@ impl Catalog {
 
     /// The part a word stands for: its id, its maker's number, or a seller's code for it.
     pub fn find(&self, word: &str) -> Option<Json> {
+        self.all_of(word).into_iter().next()
+    }
+
+    /// Every part a word stands for: one by its id, else each whose number or code it is. Two
+    /// makers' parts of one number are two parts.
+    pub fn all_of(&self, word: &str) -> Vec<Json> {
         let w = word.trim().to_lowercase();
         if w.is_empty() {
-            return None;
+            return Vec::new();
         }
         let parts = self.parts();
-        parts.iter().find(|p| text(p, "id").to_lowercase() == w).or_else(|| parts.iter().find(|p| numbers(p).iter().any(|n| n.to_lowercase() == w))).cloned()
+        if let Some(p) = parts.iter().find(|p| text(p, "id").to_lowercase() == w) {
+            return vec![p.clone()];
+        }
+        parts.into_iter().filter(|p| numbers(p).iter().any(|n| n.to_lowercase() == w)).collect()
+    }
+
+    /// The part a word stands for, when it stands for one: a number two makers have is asked back.
+    pub fn one(&self, word: &str) -> Result<Json, String> {
+        let mut all = self.all_of(word);
+        match all.len() {
+            0 => Err(format!("no part {word} in {}", self.org)),
+            1 => Ok(all.remove(0)),
+            _ => Err(format!("{word} is {} parts in {}: {}. Say which by its id", all.len(), self.org, all.iter().map(|p| format!("{} ({})", text(p, "id"), Some(text(p, "maker")).filter(|m| !m.is_empty()).unwrap_or_else(|| "no maker".into()))).collect::<Vec<_>>().join(", "))),
+        }
     }
 
     /// One of the catalogue's whole documents (`stock`, `needs`, `products`, `watch`, and
@@ -446,6 +466,10 @@ impl Offer {
             ("breaks", Json::Arr(self.breaks.iter().map(|b| Json::Arr(vec![b.0.into(), b.1.into()])).collect())),
             ("seen", now_iso().into()),
         ]);
+        // Whose part the seller sells under the code: the number alone may be several makers'.
+        if !self.maker.is_empty() {
+            j.set("maker", self.maker.as_str().into());
+        }
         if self.basic {
             j.set("basic", true.into());
         }
@@ -485,9 +509,16 @@ fn jlcpcb(key: &str, want_code: bool, maker: Option<&str>, fresh: bool) -> Resul
     let list = j.path(&["data", "componentPageInfo", "list"]).map(|l| l.as_arr()).unwrap_or(&[]);
     let k = key.to_lowercase();
     let hits: Vec<&Json> = list.iter().filter(|c| if want_code { text(c, "componentCode").eq_ignore_ascii_case(key) } else { text(c, "componentModelEn").to_lowercase() == k }).collect();
-    // The same number from several makers: the maker's own when it is among them, else the first.
-    let first_word = |name: &str| maker_words(name).into_iter().next();
-    let own = maker.and_then(first_word).and_then(|w| hits.iter().find(|c| first_word(&text(c, "componentBrandEn")).as_ref() == Some(&w)));
+    // The same number from several makers: the maker's own when it is among them, never a guess.
+    let brand = |c: &Json| text(c, "componentBrandEn");
+    let own = maker.and_then(|m| hits.iter().find(|c| makers::same(&brand(c), m)));
+    if let (None, Some(h)) = (own, hits.first()) {
+        if hits.iter().any(|c| makers::differ(&brand(c), &brand(h))) {
+            let mut names: Vec<String> = hits.iter().map(|c| brand(c)).collect();
+            names.dedup();
+            return Err(format!("{SEVERAL} ({}): say which with --maker", names.join(", ")));
+        }
+    }
     let Some(c) = own.or(hits.first()).copied() else { return Ok(None) };
     let mut breaks: Vec<(f64, f64)> = c.get("componentPrices").map(|p| p.as_arr()).unwrap_or(&[]).iter().filter_map(|p| Some((p.get("startNumber")?.as_f64()?, p.get("productPrice")?.as_f64()?))).collect();
     breaks.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -527,7 +558,7 @@ fn maker_words(name: &str) -> Vec<String> {
 }
 
 /// The one of several makers' products of the same number that is `maker`'s: the name the same
-/// word for word, else the only one whose name begins with the same word.
+/// word for word, else the only one whose name is the same maker's.
 fn of_maker<'a>(products: &'a [Json], maker: &str) -> Option<&'a Json> {
     let all: Vec<&Json> = products.iter().collect();
     pick_maker(&all, maker, |p| p.path(&["Manufacturer", "Name"]).and_then(|n| n.as_str()).unwrap_or("").to_string())
@@ -540,7 +571,7 @@ fn pick_maker<'a>(products: &[&'a Json], maker: &str, name: impl Fn(&Json) -> St
         return None;
     }
     let same: Vec<&Json> = products.iter().copied().filter(|p| maker_words(&name(p)) == want).collect();
-    let alike: Vec<&Json> = products.iter().copied().filter(|p| maker_words(&name(p)).first() == want.first()).collect();
+    let alike: Vec<&Json> = products.iter().copied().filter(|p| makers::same(&name(p), maker)).collect();
     match (same.len(), alike.len()) {
         (1, _) => Some(same[0]),
         (0, 1) => Some(alike[0]),
@@ -723,7 +754,24 @@ fn mouser_offer(answer: &Json, key: &str, maker: Option<&str>) -> Result<Option<
 
 /// Ask a seller what they offer, by their own code or the maker's number. `maker` tells the
 /// part from another maker's of the same number, where a seller has several.
+///
+/// Asked by the number, an offer for another maker's part of that number is not the part's: an
+/// error that names the maker. Asked by the seller's code, the offer says whose part it is and the
+/// caller judges.
 pub fn offer(seller: &str, code: Option<&str>, mpn: Option<&str>, maker: Option<&str>, fresh: bool) -> Result<Option<Offer>, String> {
+    let got = ask(seller, code, mpn, maker, fresh)?;
+    match (&got, maker) {
+        (Some(o), Some(m)) if code.is_none() && makers::differ(&o.maker, m) => Err(others(o, m)),
+        _ => Ok(got),
+    }
+}
+
+/// What is said of an offer that is another maker's part of the number.
+fn others(o: &Offer, maker: &str) -> String {
+    format!("{} is {}'s {}, not {maker}'s", o.code, o.maker, o.mpn)
+}
+
+fn ask(seller: &str, code: Option<&str>, mpn: Option<&str>, maker: Option<&str>, fresh: bool) -> Result<Option<Offer>, String> {
     match seller {
         "jlcpcb" | "lcsc" => match (code, mpn) {
             (Some(c), _) => jlcpcb(c, true, None, fresh),
@@ -752,6 +800,18 @@ pub struct Added {
     pub said: Vec<(String, String)>,
 }
 
+/// The part of the catalogue a number (or a seller's code for it) is when it is `maker`'s, and the
+/// parts of the same number that are other makers': those are parts of their own.
+pub fn known_as(cat: &Catalog, mpn: &str, maker: Option<&str>, codes: &[String]) -> Result<(Option<Json>, Vec<Json>), String> {
+    let ours = |p: &Json| !makers::differ(&text(p, "maker"), maker.unwrap_or(""));
+    let (mine, others): (Vec<Json>, Vec<Json>) = cat.all_of(mpn).into_iter().partition(|p| ours(p));
+    if maker.is_none() && mine.len() > 1 {
+        cat.one(mpn)?;
+    }
+    let found = mine.iter().find(|p| !text(p, "maker").is_empty()).or(mine.first()).cloned();
+    Ok((found.or_else(|| codes.iter().find_map(|c| cat.all_of(c).into_iter().find(|p| ours(p)))), others))
+}
+
 /// Add a part from a link or a number: the sellers that can be asked are asked by the maker's
 /// number, and the part is recorded with every offer found. A part already in the catalogue gets
 /// the new link and offers instead.
@@ -762,7 +822,7 @@ pub fn add(cat: &Catalog, input: &str, mpn: Option<&str>, maker: Option<&str>, n
     let mut mpn: Option<String> = mpn.map(String::from).or(link.mpn.clone());
     // The maker, where a seller has the number from several: as given, else as the catalogue
     // has it, else as another seller's offer names it.
-    let known = |mpn: &Option<String>| maker.map(String::from).or_else(|| mpn.as_ref().and_then(|m| cat.find(m)).map(|p| text(&p, "maker"))).filter(|m| !m.is_empty());
+    let known = |mpn: &Option<String>| maker.map(String::from).or_else(|| mpn.as_ref().and_then(|m| cat.one(m).ok()).map(|p| text(&p, "maker"))).filter(|m| !m.is_empty());
     // The seller the link is for, first: it may tell the maker's number.
     if let Some(seller) = &link.seller {
         match offer(seller, link.code.as_deref(), mpn.as_deref(), known(&mpn).as_deref(), false) {
@@ -770,6 +830,10 @@ pub fn add(cat: &Catalog, input: &str, mpn: Option<&str>, maker: Option<&str>, n
                 // A code and a maker's number given together must be of the same part.
                 if let Some(m) = mpn.as_ref().filter(|m| link.code.is_some() && !o.mpn.is_empty() && plain(m) != plain(&o.mpn)) {
                     return Err(format!("{} is {} at {seller}, not {m}: nothing added", o.code, o.mpn));
+                }
+                // Nor may the code be another maker's part than the one said.
+                if let Some(m) = maker.filter(|m| makers::differ(m, &o.maker)) {
+                    return Err(format!("{}: nothing added", others(&o, m)));
                 }
                 said.push((seller.clone(), format!("{} {} in stock", o.code, o.stock)));
                 if mpn.is_none() && !o.mpn.is_empty() {
@@ -784,7 +848,8 @@ pub fn add(cat: &Catalog, input: &str, mpn: Option<&str>, maker: Option<&str>, n
     let Some(mut mpn) = mpn.filter(|m| !m.trim().is_empty()) else {
         return Err(format!("the maker's number is not in the link: give it with --mpn{}", if said.is_empty() { String::new() } else { format!(" ({})", said.iter().map(|(s, w)| format!("{s}: {w}")).collect::<Vec<_>>().join("; ")) }));
     };
-    let mut maker_of = known(&Some(mpn.clone()));
+    // As said, else as the link's seller names it, else as the catalogue has it.
+    let mut maker_of = maker.map(String::from).or_else(|| offers.first().map(|o| o.maker.clone()).filter(|m| !m.is_empty())).or_else(|| known(&Some(mpn.clone())));
     let mut again: Vec<&str> = Vec::new();
     for seller in SELLERS {
         if offers.iter().any(|o| o.seller == *seller) || link.seller.as_deref() == Some(*seller) {
@@ -808,6 +873,9 @@ pub fn add(cat: &Catalog, input: &str, mpn: Option<&str>, maker: Option<&str>, n
     if maker_of.is_none() {
         maker_of = offers.iter().map(|o| o.maker.clone()).find(|m| !m.is_empty());
     }
+    if let (false, Some(m)) = (again.is_empty(), &maker_of) {
+        said.push(("note".into(), format!("several makers have a part of this number: taken as {m}'s, --maker says another")));
+    }
     for seller in again {
         match offer(seller, None, Some(&mpn), maker_of.as_deref(), false) {
             Ok(Some(o)) => {
@@ -818,7 +886,14 @@ pub fn add(cat: &Catalog, input: &str, mpn: Option<&str>, maker: Option<&str>, n
             Err(e) => said.push((seller.to_string(), e)),
         }
     }
-    let existing = cat.find(&mpn).or_else(|| offers.iter().find_map(|o| cat.find(&o.code)));
+    if offers.is_empty() && maker_of.is_none() && said.iter().any(|(_, w)| w.starts_with(SEVERAL)) {
+        return Err(format!("{mpn}: nothing added. {}", said.iter().map(|(s, w)| format!("{s}: {w}")).collect::<Vec<_>>().join("; ")));
+    }
+    let codes: Vec<String> = offers.iter().map(|o| o.code.clone()).collect();
+    let (existing, copies) = known_as(cat, &mpn, maker_of.as_deref(), &codes)?;
+    for p in copies.iter().filter(|_| existing.is_none()) {
+        said.push(("catalogue".into(), format!("{} is {}'s part of the same number: this is another part", text(p, "id"), text(p, "maker"))));
+    }
     let mut part = existing.clone().unwrap_or_else(|| {
         Json::obj(vec![
             ("id", cat.next_id().into()),
@@ -843,7 +918,8 @@ pub fn add(cat: &Catalog, input: &str, mpn: Option<&str>, maker: Option<&str>, n
             part.set(key, val.into());
         }
     };
-    if let Some(m) = maker {
+    // A part known by another spelling of the same maker keeps it.
+    if let Some(m) = maker.filter(|_| text(&part, "maker").is_empty()) {
         part.set("maker", m.into());
     }
     let mut by_detail: Vec<&Offer> = offers.iter().collect();
@@ -897,7 +973,7 @@ pub fn add(cat: &Catalog, input: &str, mpn: Option<&str>, maker: Option<&str>, n
 /// board, a slip of the hand). The link that led to it goes with it; the lines of the part's
 /// history stay as they were written. The part as it is after.
 pub fn remove_offer(cat: &Catalog, word: &str, seller: &str, code: &str) -> Result<Json, String> {
-    let mut p = cat.find(word).ok_or_else(|| format!("no part {word} in {}", cat.org))?;
+    let mut p = cat.one(word)?;
     let sources: Vec<Json> = p.get("sources").map(|l| l.as_arr().to_vec()).unwrap_or_default();
     let is = |s: &Json| text(s, "seller").eq_ignore_ascii_case(seller) && text(s, "code").eq_ignore_ascii_case(code);
     let gone: Vec<&Json> = sources.iter().filter(|s| is(s)).collect();
@@ -924,7 +1000,7 @@ fn id_number(id: &str) -> Option<u32> {
 /// to another part again, and the catalogue's settings keep what it was and why it went; the
 /// lines of its price history stay where they were written. The part as it was.
 pub fn remove_part(cat: &Catalog, word: &str, why: Option<&str>) -> Result<Json, String> {
-    let p = cat.find(word).ok_or_else(|| format!("no part {word} in {}", cat.org))?;
+    let p = cat.one(word)?;
     let id = text(&p, "id");
     let mut uses = Vec::new();
     let lots: Vec<String> = cat.stock().iter().filter(|l| text(l, "part") == id).map(|l| text(l, "id")).collect();
@@ -1064,7 +1140,7 @@ pub fn note_notice(part: &mut Json, seller: &str, kind: &str, what: &str, link: 
 /// Keep what the user read in the maker's papers: the year the part came out, the RoHS exemptions it
 /// is made under, whether it contains PFAS, and where it was read. What is not given stays.
 pub fn declare(cat: &Catalog, word: &str, introduced: Option<f64>, exemptions: Option<&[String]>, pfas: Option<&str>, declaration: Option<&str>) -> Result<Json, String> {
-    let mut p = cat.find(word).ok_or_else(|| format!("no part {word} in {}", cat.org))?;
+    let mut p = cat.one(word)?;
     let mut d = p.get("declared").cloned().unwrap_or_else(|| Json::obj(vec![]));
     if let Some(y) = introduced {
         if !(1950.0..=2100.0).contains(&y) {
@@ -1157,7 +1233,7 @@ pub fn refresh(cat: &Catalog, only: &[String], all_sellers: bool, mut say: impl 
     };
     for part in cat.parts() {
         let id = text(&part, "id");
-        if !only.is_empty() && !only.iter().any(|w| cat.find(w).is_some_and(|p| text(&p, "id") == id)) {
+        if !only.is_empty() && !only.iter().any(|w| cat.all_of(w).iter().any(|p| text(p, "id") == id)) {
             continue;
         }
         // Asking every seller takes long: the part is read again when its turn comes, so that what
@@ -1189,6 +1265,9 @@ pub fn refresh(cat: &Catalog, only: &[String], all_sellers: bool, mut say: impl 
                     continue;
                 }
             };
+            if makers::differ(&o.maker, &maker) {
+                say(&format!("{id} {seller}: {}; sourcecraft offer {id} {seller} {} --remove takes it away", others(&o, &maker), o.code));
+            }
             let old_stock = num(s, "stock");
             let old_breaks = s.get("breaks").cloned().unwrap_or(Json::Arr(vec![]));
             let new = o.to_json();
@@ -1423,6 +1502,8 @@ pub fn best(part: &Json, qty: f64) -> Option<(String, String, f64, String)> {
         .unwrap_or(&[])
         .iter()
         .filter(|s| num(s, "stock") >= qty)
+        // Another maker's part of the number is not this part at any price.
+        .filter(|s| !makers::differ(&text(s, "maker"), &text(part, "maker")))
         .filter_map(|s| {
             let mut breaks: Vec<(f64, f64)> = s.get("breaks").map(|b| b.as_arr()).unwrap_or(&[]).iter().filter_map(|b| Some((b.as_arr().first()?.as_f64()?, b.as_arr().get(1)?.as_f64()?))).collect();
             breaks.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -1438,9 +1519,13 @@ pub fn best(part: &Json, qty: f64) -> Option<(String, String, f64, String)> {
 /// part has none newer. Indices of parts to save go to `changed`.
 pub fn part_for(parts: &mut Vec<Json>, l: &Json, changed: &mut Vec<usize>, made: &mut usize, retired: u32) -> usize {
     let (mpn, code, seller) = (text(l, "mpn"), text(l, "code"), text(l, "seller"));
+    // A number may be several makers' part: the one with the record's code first, and never one of
+    // another maker than the record names.
+    let maker = text(l, "maker");
+    let has = |p: &Json, w: &str| !w.is_empty() && numbers(p).iter().any(|n| n.eq_ignore_ascii_case(w));
     let find = |parts: &[Json], w: &str| {
-        let w = w.to_lowercase();
-        parts.iter().position(|p| !w.is_empty() && numbers(p).iter().any(|n| n.to_lowercase() == w))
+        let ours = |p: &Json| has(p, w) && !makers::differ(&text(p, "maker"), &maker);
+        parts.iter().position(|p| ours(p) && has(p, &code)).or_else(|| parts.iter().position(ours))
     };
     let i = match find(parts, &mpn).or_else(|| find(parts, &code)) {
         Some(i) => {
@@ -1676,6 +1761,18 @@ mod pcn_tests {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_record_goes_to_the_part_of_its_code_or_maker_where_two_makers_have_the_number() {
+        let part = |id: &str, maker: &str, code: &str| Json::parse(&format!(r#"{{"id":"{id}","mpn":"REG33","maker":"{maker}","sources":[{{"seller":"jlcpcb","code":"{code}"}}]}}"#)).unwrap();
+        let mut parts = vec![part("P0001", "Acme", "C1"), part("P0002", "Copycat", "C2")];
+        let (mut changed, mut made) = (Vec::new(), 0);
+        let mut at = |l: &str, parts: &mut Vec<Json>| { let i = part_for(parts, &Json::parse(l).unwrap(), &mut changed, &mut made, 0); text(&parts[i], "id") };
+        assert_eq!(at(r#"{"mpn":"REG33","seller":"jlcpcb","code":"C2"}"#, &mut parts), "P0002");
+        assert_eq!(at(r#"{"mpn":"REG33","maker":"Copycat Ltd"}"#, &mut parts), "P0002");
+        assert_eq!(at(r#"{"mpn":"REG33"}"#, &mut parts), "P0001");
+        assert_eq!(at(r#"{"mpn":"REG33","maker":"Third"}"#, &mut parts), "P0003");
+    }
+
     #[test]
     fn a_change_in_what_a_seller_says_of_compliance_and_life_is_a_notice() {
         let old = Json::parse(r#"{"seller":"digikey","compliance":{"rohs":"ROHS3 Compliant","reach":"REACH Unaffected"}}"#).unwrap();
