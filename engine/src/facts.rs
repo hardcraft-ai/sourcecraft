@@ -73,9 +73,23 @@ pub fn load(dir: &Path) -> Vec<(PathBuf, Result<Json, String>)> {
     out
 }
 
-/// The facts of one part by its number (case ignored), from any maker.
-pub fn find(dir: &Path, mpn: &str) -> Option<Json> {
-    load(dir).into_iter().filter_map(|(_, j)| j.ok()).find(|j| j.get("mpn").and_then(|v| v.as_str()).is_some_and(|m| m.eq_ignore_ascii_case(mpn)))
+fn of_number(dir: &Path, mpn: &str) -> Vec<Json> {
+    load(dir).into_iter().filter_map(|(_, j)| j.ok()).filter(|j| word(j, "mpn").eq_ignore_ascii_case(mpn)).collect()
+}
+
+fn word(j: &Json, k: &str) -> String {
+    j.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string()
+}
+
+/// The facts of one part by its number (case ignored): the maker's when it is named, as a number
+/// may be several makers' part, else the first there are.
+pub fn find(dir: &Path, mpn: &str, maker: Option<&str>) -> Option<Json> {
+    of_number(dir, mpn).into_iter().find(|j| !crate::makers::differ(&word(j, "maker"), maker.unwrap_or("")))
+}
+
+/// The makers with facts of a number.
+pub fn makers(dir: &Path, mpn: &str) -> Vec<String> {
+    of_number(dir, mpn).iter().map(|j| word(j, "maker")).collect()
 }
 
 /// What is wrong with a fact file; empty when nothing.

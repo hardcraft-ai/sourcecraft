@@ -130,7 +130,7 @@ makers of parts: one company may be a seller and a fab, and is then in both)
 
 Public facts (package, marking, footprints, symbols, what a designer must know, each with where it was read)
   sourcecraft facts [check] [--facts DIR]      check every fact file
-  sourcecraft facts show NUMBER [--json]       the facts of one part
+  sourcecraft facts show NUMBER [--maker M] [--json]  the facts of one part
   sourcecraft facts put FILE.json              take a part's facts in: checked, then kept where the facts are
                                                (facts/<Maker>/<NUMBER>.json, or the database)
   sourcecraft facts dump DIR                   write every fact as a file into DIR (the public repository's
@@ -370,7 +370,7 @@ fn preferred_cmd(cmd: &str, argv: &[String]) -> Result<bool, String> {
                 if !preferred::KINDS.contains(&k) {
                     return Err(format!("--kind {k}: one of {}", preferred::KINDS.join(", ")));
                 }
-                let p = cat.find(w).ok_or_else(|| format!("no part {w} in {}", cat.org))?;
+                let p = cat.one(w)?;
                 // Asked before anything is added: a pin-compatible part must say what differs.
                 let said_before = preferred::alternates(&p).iter().any(|x| x.mpn.eq_ignore_ascii_case(mpn) && !x.differs.is_empty());
                 if k == "pin-compatible" && a.get("differs").is_none_or(|d| d.trim().is_empty()) && !said_before {
@@ -1003,7 +1003,11 @@ fn facts_cmd(argv: &[String]) -> Result<bool, String> {
         }
         "show" => {
             let mpn = a.pos.get(1).ok_or("sourcecraft facts show NUMBER")?;
-            let j = facts::find(&dir, mpn).ok_or_else(|| format!("no facts for {mpn} in {}", sourcecraft::store::where_is(&dir)))?;
+            let whose = facts::makers(&dir, mpn);
+            if a.get("maker").is_none() && whose.len() > 1 {
+                return Err(format!("{} makers' facts of {mpn} ({}): say which with --maker", whose.len(), whose.join(", ")));
+            }
+            let j = facts::find(&dir, mpn, a.get("maker")).ok_or_else(|| format!("no facts for {mpn} in {}", sourcecraft::store::where_is(&dir)))?;
             if a.has("json") {
                 println!("{}", j.pretty());
                 return Ok(true);
@@ -1093,7 +1097,7 @@ fn lookup_cmd(argv: &[String]) -> Result<bool, String> {
         Err(e) if a.get("org").is_some() => return Err(e),
         Err(e) => (None, e),
     };
-    let j = sourcecraft::lookup::lookup(cat.as_ref(), &dir, &sourcecraft::digest::dir(), word);
+    let j = sourcecraft::lookup::lookup(cat.as_ref(), &dir, &sourcecraft::digest::dir(), word, a.get("maker"));
     let complete = j.get("missing").map(|m| m.as_arr().is_empty()).unwrap_or(false);
     if a.has("json") {
         println!("{}", j.pretty());
@@ -1105,6 +1109,9 @@ fn lookup_cmd(argv: &[String]) -> Result<bool, String> {
     let what = fact.map(|f| text(f, "description")).filter(|d| !d.is_empty()).or_else(|| k.map(|k| text(k, "description"))).unwrap_or_default();
     if !what.is_empty() {
         println!("  {what}");
+    }
+    for o in j.get("others").map(|o| o.as_arr()).unwrap_or(&[]) {
+        println!("  other      {}: another maker's part of the same number", format!("{} {}", text(o, "maker"), text(o, "id")).trim());
     }
     match k {
         Some(k) => {
@@ -1208,7 +1215,11 @@ fn digest_cmd(argv: &[String]) -> Result<bool, String> {
         println!("digests    {} parts in {}, {}", all.len(), sourcecraft::store::where_is(&dir), if bad == 0 { "all good".to_string() } else { format!("{bad} with faults") });
         return Ok(bad == 0);
     }
-    let found = digest::find(&dir, word);
+    let whose = digest::makers(&dir, word);
+    if a.get("maker").is_none() && whose.len() > 1 {
+        return Err(format!("{} makers' digests of {word} ({}): say which with --maker", whose.len(), whose.join(", ")));
+    }
+    let found = digest::find(&dir, word, a.get("maker"));
     if a.has("path") {
         if sourcecraft::store::in_db(&dir) {
             return Err("the digests are kept in the database, not in files: write the digest to a file of your own and sourcecraft digest put FILE.md".into());
@@ -1217,7 +1228,7 @@ fn digest_cmd(argv: &[String]) -> Result<bool, String> {
         let f = match found {
             Some(f) => f,
             None => {
-                let known = facts::find(&facts::dir(), word).map(|f| (text(&f, "maker"), text(&f, "mpn"))).or_else(|| Catalog::open(a.get("org")).ok().and_then(|c| c.find(word)).map(|p| (text(&p, "maker"), text(&p, "mpn"))));
+                let known = facts::find(&facts::dir(), word, a.get("maker")).map(|f| (text(&f, "maker"), text(&f, "mpn"))).or_else(|| Catalog::open(a.get("org")).ok().and_then(|c| c.find(word)).map(|p| (text(&p, "maker"), text(&p, "mpn"))));
                 let maker = a.get("maker").map(String::from).or_else(|| known.as_ref().map(|k| k.0.clone())).filter(|m| !m.is_empty()).ok_or_else(|| format!("whose part is {word}? --maker NAME (neither the facts nor the catalogue say)"))?;
                 let f = digest::path(&dir, &maker, &known.map(|k| k.1).filter(|m| !m.is_empty()).unwrap_or_else(|| word.to_string()));
                 std::fs::create_dir_all(f.parent().unwrap_or(&dir)).map_err(|e| format!("{}: {e}", f.display()))?;
@@ -1341,7 +1352,7 @@ fn cad_cmd(argv: &[String]) -> Result<bool, String> {
             return Ok(cat.parts().into_iter().filter(|p| ids.contains(&text(p, "id"))).collect());
         }
         if !words.is_empty() {
-            return words.iter().map(|w| cat.find(w).ok_or_else(|| format!("no part {w} in {}", cat.org))).collect();
+            return words.iter().map(|w| cat.one(w)).collect();
         }
         let active = sourcecraft::products::active_parts(&cat).unwrap_or_default();
         Ok(cat.parts().into_iter().filter(|p| active.contains(&text(p, "id"))).collect())
@@ -1435,7 +1446,7 @@ fn cad_cmd(argv: &[String]) -> Result<bool, String> {
     }
     let word = a.pos.first().ok_or("sourcecraft cad PART [--symbol LIB:NAME] [--footprint LIB:NAME] [--model NAME]")?;
     let values: Vec<(&str, &str)> = sourcecraft::lookup::CAD.iter().filter_map(|k| a.get(k).map(|v| (*k, v))).collect();
-    let p = if values.is_empty() { cat.find(word).ok_or_else(|| format!("no part {word} in {}", cat.org))? } else { sourcecraft::lookup::set_cad(&cat, word, &values)? };
+    let p = if values.is_empty() { cat.one(word)? } else { sourcecraft::lookup::set_cad(&cat, word, &values)? };
     let cad = p.get("cad").cloned().unwrap_or_else(|| Json::obj(vec![]));
     if a.has("json") {
         println!("{}", cad.pretty());
@@ -1484,7 +1495,7 @@ fn candidates_cmd(argv: &[String]) -> Result<bool, String> {
         words
             .iter()
             .map(|w| {
-                let p = cat.find(w).ok_or_else(|| format!("no part {w} in {}", cat.org))?;
+                let p = cat.one(w)?;
                 let why = risky.iter().find(|(r, _)| text(r, "id") == text(&p, "id")).map(|(_, w)| w.clone()).unwrap_or_default();
                 Ok((p, why))
             })
@@ -1715,7 +1726,7 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
         "substitutes" => {
             let cat = Catalog::open(a.get("org"))?;
             let w = words.first().ok_or("sourcecraft substitutes PART [--json]")?;
-            let p = cat.find(w).ok_or_else(|| format!("no part {w} in {}", cat.org))?;
+            let p = cat.one(w)?;
             let sources = p.get("sources").map(|l| l.as_arr().to_vec()).unwrap_or_default();
             let mut out: Vec<Json> = Vec::new();
             for s in sources.iter().filter(|s| !text(s, "replacement").is_empty()) {
@@ -1810,7 +1821,7 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
         "show" => {
             let cat = Catalog::open(a.get("org"))?;
             let w = words.first().ok_or("sourcecraft show PART")?;
-            let p = cat.find(w).ok_or_else(|| format!("no part {w} in {}", cat.org))?;
+            let p = cat.one(w)?;
             let id = text(&p, "id");
             let lots: Vec<Json> = cat.stock().into_iter().filter(|l| text(l, "part") == id).collect();
             if json {
@@ -1883,7 +1894,7 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
             }
             for s in p.get("sources").map(|l| l.as_arr()).unwrap_or(&[]) {
                 let breaks: Vec<String> = s.get("breaks").map(|b| b.as_arr()).unwrap_or(&[]).iter().filter_map(|b| Some(format!("{}: {}", b.as_arr().first()?.as_f64()?, b.as_arr().get(1)?.as_f64()?))).collect();
-                println!("  {:<9} {:<22} stock {:<9} {} {}  {}{}", text(s, "seller"), text(s, "code"), num(s, "stock"), text(s, "currency"), breaks.join("  "), text(s, "seen").get(..10).unwrap_or(""), [if text(s, "last_buy").is_empty() { String::new() } else { format!("  last-time buy {}", text(s, "last_buy")) }, if num(s, "lead_days") > 0.0 { format!("  lead {} days", num(s, "lead_days")) } else { String::new() }, if text(s, "lifecycle").is_empty() || text(s, "lifecycle") == text(&p, "lifecycle") { String::new() } else { format!("  {} says {}", text(s, "seller"), text(s, "lifecycle")) }].concat());
+                println!("  {:<9} {:<22} stock {:<9} {} {}  {}{}", text(s, "seller"), text(s, "code"), num(s, "stock"), text(s, "currency"), breaks.join("  "), text(s, "seen").get(..10).unwrap_or(""), [if sourcecraft::makers::differ(&text(s, "maker"), &text(&p, "maker")) { format!("  {}'s part, not {}'s", text(s, "maker"), text(&p, "maker")) } else { String::new() }, if text(s, "last_buy").is_empty() { String::new() } else { format!("  last-time buy {}", text(s, "last_buy")) }, if num(s, "lead_days") > 0.0 { format!("  lead {} days", num(s, "lead_days")) } else { String::new() }, if text(s, "lifecycle").is_empty() || text(s, "lifecycle") == text(&p, "lifecycle") { String::new() } else { format!("  {} says {}", text(s, "seller"), text(s, "lifecycle")) }].concat());
             }
             for l in &lots {
                 println!("  lot {}  {} of {} left  {}  {}", text(l, "id"), num(l, "left"), num(l, "qty"), if text(l, "place").is_empty() { "place unknown".to_string() } else { text(l, "place") }, text(l, "date"));
@@ -1980,7 +1991,7 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
             let mut lots = cat.stock();
             let w = words.first().cloned().unwrap_or_default();
             if let Some(n) = a.num("add")? {
-                let p = cat.find(&w).ok_or_else(|| format!("no part {w} in {}: sourcecraft add first", cat.org))?;
+                let p = cat.one(&w).map_err(|e| if e.starts_with("no part") { format!("{e}: sourcecraft add first") } else { e })?;
                 let mut from = Json::obj(vec![]);
                 for k in ["place", "seller", "order", "note", "currency"] {
                     if let Some(v) = a.get(k) {
@@ -1998,7 +2009,7 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
                 return Ok(true);
             }
             if let Some(n) = a.num("take")? {
-                let p = cat.find(&w).ok_or_else(|| format!("no part {w} in {}", cat.org))?;
+                let p = cat.one(&w)?;
                 let got = catalog::take(&mut lots, &text(&p, "id"), n);
                 cat.write_stock(&lots)?;
                 cat.commit(&format!("Taken {got} of {}", text(&p, "id")))?;

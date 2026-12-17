@@ -14,6 +14,7 @@ pub mod facts;
 pub mod json;
 pub mod life;
 pub mod lookup;
+pub mod makers;
 pub mod money;
 pub mod preferred;
 pub mod products;

@@ -39,10 +39,21 @@ pub fn all(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// The digest of a part by its number (case ignored), from any maker.
-pub fn find(dir: &Path, mpn: &str) -> Option<PathBuf> {
+fn of_number(dir: &Path, mpn: &str) -> Vec<(String, PathBuf)> {
     let want = slug(mpn).to_lowercase();
-    all(dir).into_iter().find(|f| f.file_stem().is_some_and(|s| s.to_string_lossy().to_lowercase() == want))
+    let maker = |f: &Path| f.parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    all(dir).into_iter().filter(|f| f.file_stem().is_some_and(|s| s.to_string_lossy().to_lowercase() == want)).map(|f| (maker(&f), f)).collect()
+}
+
+/// The digest of a part by its number (case ignored): the maker's when it is named, as a number
+/// may be several makers' part, else the first there is.
+pub fn find(dir: &Path, mpn: &str, maker: Option<&str>) -> Option<PathBuf> {
+    of_number(dir, mpn).into_iter().find(|(m, _)| !crate::makers::differ(m, maker.unwrap_or(""))).map(|(_, f)| f)
+}
+
+/// The makers with a digest of a number, as their folders are named.
+pub fn makers(dir: &Path, mpn: &str) -> Vec<String> {
+    of_number(dir, mpn).into_iter().map(|(m, _)| m).collect()
 }
 
 /// The line `Key: value` among the first lines of a digest.
@@ -87,7 +98,7 @@ mod tests {
         std::fs::create_dir_all(f.parent().unwrap()).unwrap();
         let good = "# TPS62840DLCR (Texas Instruments)\nDatasheet: https://example.com/d.pdf\nRead: 2026-12-07 (rev. C, as printed)\n\n## What it is\nA buck.\n\n## Using it\nAn inductor.\n";
         std::fs::write(&f, good).unwrap();
-        assert_eq!(find(&d, "tps62840dlcr"), Some(f.clone()));
+        assert_eq!(find(&d, "tps62840dlcr", None), Some(f.clone()));
         assert!(check(&f, good).is_empty());
         assert!(head(good, "Read").starts_with("2026-12-07"));
         let why = check(&f, "# Notes\nsome text\n").join("; ");

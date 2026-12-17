@@ -919,6 +919,13 @@ pub fn watch(cat: &Catalog, facts: &[Json]) -> Vec<Warning> {
     for p in &parts {
         let id = text(p, "id");
         let preferred = p.get("preferred").and_then(|v| v.as_bool()).unwrap_or(false);
+        // An offer for another maker's part of the same number: bought by its code, the board gets that one.
+        let maker = text(p, "maker");
+        for s in p.get("sources").map(|s| s.as_arr()).unwrap_or(&[]).iter().filter(|s| crate::makers::differ(&text(s, "maker"), &maker)) {
+            let by = uses.get(&id).map(|u| u.live.iter().chain(&u.dev).chain(&u.projects).cloned().collect()).unwrap_or_default();
+            let level = if preferred || uses.contains_key(&id) { "warn" } else { "info" };
+            out.push(Warning { level, part: id.clone(), what: format!("{} {} is {}'s part of this number, not {maker}'s", text(s, "seller"), text(s, "code"), text(s, "maker")), used_by: by, flag: "maker", slack: None });
+        }
         let Some(u) = uses.get(&id) else {
             if !preferred {
                 continue;

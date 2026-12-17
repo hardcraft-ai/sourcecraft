@@ -32,7 +32,7 @@ A maker's own page (or any other page) carries no number the tool can read. Open
 number (with its package and packing suffix, not the family name), confirm it with the user when the page lists
 several, and add it with the link: `sourcecraft add URL --mpn NUMBER --maker NAME`.
 
-The same part added again gets the new link and offers; it does not become a second part, and it stays
+The same maker's part added again gets the new link and offers; it does not become a second part, and it stays
 preferred or not as it was.
 
 A seller's code is kept on a part only when the seller has that part's maker's number under it: `add CODE --mpn
@@ -47,7 +47,11 @@ user has said yes to that very part: tell them its id, number and maker first. I
 need or a product's parts name it; a part that is only not wished any more is `prefer PART --no`, not
 removed. Its id is never given to another part.
 
-Some numbers are used by several makers (the original and copies of it). A seller that has more than one then
+Some numbers are used by several makers (the original and copies of it), and each maker's is a part of its own:
+its offers, facts and digest are never another's. A command given such a number asks for the part's id; `lookup`,
+`facts show` and `digest` take `--maker "NAME"`. `refresh --all-sellers` leaves out another maker's offer and says
+so, and an offer that is another maker's all the same is in the watch as `other maker`: tell the user, and take it
+away with `sourcecraft offer PART SELLER CODE --remove` once they agree. A seller that has more than one then
 answers `several makers have a part of this number (…)`: add it again with the maker named as the seller writes
 it, `sourcecraft add NUMBER --maker "NAME"`. Which maker's part is meant is the user's word when it is not plain
 from the schematic or the link.

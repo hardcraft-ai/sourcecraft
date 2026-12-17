@@ -29,8 +29,7 @@ pub fn bundle(cat: &Catalog, facts_dir: &Path, demo: bool) -> Json {
     let all_facts: Vec<Json> = facts::load(facts_dir).into_iter().filter_map(|(_, j)| j.ok()).collect();
     let watch = crate::products::watch(cat, &all_facts);
     let fact_of = |p: &Json| -> Json {
-        let nums = catalog::numbers(p);
-        all_facts.iter().find(|f| nums.iter().any(|n| n.eq_ignore_ascii_case(&text(f, "mpn")))).cloned().unwrap_or(Json::Null)
+        crate::preferred::fact_of(p, &all_facts).cloned().unwrap_or(Json::Null)
     };
     // The history of each part as the pages draw it, and where each seller's stock and price are going.
     let histories = cat.histories();
@@ -41,6 +40,14 @@ pub fn bundle(cat: &Catalog, facts_dir: &Path, demo: bool) -> Json {
         .into_iter()
         .map(|p| {
             let mut j = p.clone();
+            // An offer for another maker's part of the number is marked.
+            let maker = text(&p, "maker");
+            if let Some(mut l) = p.get("sources").map(|l| l.as_arr().to_vec()) {
+                for s in l.iter_mut().filter(|s| crate::makers::differ(&text(s, "maker"), &maker)) {
+                    s.set("other_maker", true.into());
+                }
+                j.set("sources", Json::Arr(l));
+            }
             if let Some(h) = histories.get(&text(&p, "id")) {
                 j.set("history", Json::Arr(crate::trend::thinned(h, today, 180.0)));
                 let t = crate::trend::trends(h, today);

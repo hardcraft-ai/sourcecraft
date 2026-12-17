@@ -467,7 +467,7 @@ fn doc_rev(cat: &Catalog, name: &str) -> u32 {
 /// What a part is drawn with: the organisation's choice, the bill of a product, the facts.
 pub fn names_of(cat: &Catalog, p: &Json, facts_dir: &Path) -> (Option<String>, Option<String>) {
     let cad = |k: &str| p.get("cad").map(|c| text(c, k)).filter(|s| !s.is_empty());
-    let fact = crate::facts::find(facts_dir, &text(p, "mpn"));
+    let fact = crate::facts::find(facts_dir, &text(p, "mpn"), Some(&text(p, "maker")));
     let first = |k: &str| fact.as_ref().and_then(|f| f.get(k)).and_then(|l| l.as_arr().first()).and_then(|x| x.as_str()).map(String::from);
     let id = text(p, "id");
     let from_bill = || {
@@ -819,7 +819,7 @@ pub fn check(cat: &Catalog, p: &Json, facts_dir: &Path) -> Vec<(&'static str, St
         }
     }
     // The maker's package, as the facts read it from the datasheet.
-    if let (Some(f), false) = (crate::facts::find(facts_dir, &text(p, "mpn")), pads.is_empty()) {
+    if let (Some(f), false) = (crate::facts::find(facts_dir, &text(p, "mpn"), Some(&text(p, "maker"))), pads.is_empty()) {
         let want = f.path(&["package", "pins"]).and_then(|x| x.as_f64()).unwrap_or(0.0) as usize;
         if want > 0 {
             if pads.len() == want {

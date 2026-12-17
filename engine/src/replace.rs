@@ -306,7 +306,7 @@ pub fn keep(cat: &Catalog, p: &Json, list: &[Json], why: &[String]) -> Result<()
 /// kind it was judged, what differs written with it, so that its stock is followed like the part's.
 /// Returns what was done, in words.
 pub fn choose(cat: &Catalog, word: &str, mpn: &str, on: bool) -> Result<String, String> {
-    let p = cat.find(word).ok_or_else(|| format!("no part {word} in {}", cat.org))?;
+    let p = cat.one(word)?;
     let id = text(&p, "id");
     let mut c = p.get("candidates").cloned().ok_or_else(|| format!("no candidates kept for {id}: sourcecraft candidates find {id}"))?;
     let mut list = c.get("list").map(|l| l.as_arr().to_vec()).unwrap_or_default();

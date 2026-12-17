@@ -128,7 +128,7 @@ pub fn wished(p: &Json) -> bool {
 /// The public facts of the part, by any of its numbers.
 pub fn fact_of<'a>(p: &Json, facts: &'a [Json]) -> Option<&'a Json> {
     let nums = numbers(p);
-    facts.iter().find(|f| nums.iter().any(|n| n.eq_ignore_ascii_case(&text(f, "mpn"))))
+    facts.iter().find(|f| nums.iter().any(|n| n.eq_ignore_ascii_case(&text(f, "mpn"))) && !crate::makers::differ(&text(f, "maker"), &text(p, "maker")))
 }
 
 /// How bad a lifecycle word is: `bad` for gone, `warn` for going, none for active or unknown.
@@ -233,7 +233,7 @@ pub fn mark(p: &Json, facts: &[Json]) -> char {
 
 /// Set or clear the wish. Returns the part as saved.
 pub fn set_wish(cat: &Catalog, word: &str, on: bool) -> Result<Json, String> {
-    let mut p = cat.find(word).ok_or_else(|| format!("no part {word} in {}", cat.org))?;
+    let mut p = cat.one(word)?;
     p.set("preferred", on.into());
     cat.save(&p)?;
     Ok(p)
@@ -257,7 +257,7 @@ pub fn set_alternate(cat: &Catalog, word: &str, alt: &str, kind: Option<&str>, s
             return Err(format!("--kind {k}: one of {}", KINDS.join(", ")));
         }
     }
-    let mut p = cat.find(word).ok_or_else(|| format!("no part {word} in {}", cat.org))?;
+    let mut p = cat.one(word)?;
     let other = cat.find(alt);
     if other.as_ref().is_some_and(|o| text(o, "id") == text(&p, "id")) {
         return Err(format!("{alt} is the part itself"));

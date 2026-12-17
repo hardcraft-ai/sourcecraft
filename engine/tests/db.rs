@@ -208,6 +208,34 @@ fn a_home_of_files_goes_into_the_database_is_used_there_and_comes_back() {
     assert_eq!(cat.get("P0003").and_then(|p| p.get("mpn").map(|m| m.write())).as_deref(), Some("\"REG18\""));
     assert_eq!(cat.history("P0003").len(), 1);
 
+    // The same number from two makers is two parts: each found by its maker, asked back by the number
+    // alone, and an offer for the other's part told by the watch.
+    let mut copy = part.clone();
+    copy.set("id", "P0004".into());
+    copy.set("maker", "Copycat Ltd".into());
+    copy.set("preferred", true.into());
+    cat.save(&copy).unwrap();
+    let by = |m: Option<&str>| sourcecraft::catalog::known_as(&cat, "REG33", m, &[]);
+    let id = |p: &Option<Json>| p.as_ref().and_then(|p| p.get("id").and_then(|i| i.as_str()).map(String::from));
+    assert_eq!(id(&by(Some("Acme Inc.")).unwrap().0).as_deref(), Some("P0001"));
+    assert_eq!(id(&by(Some("Copycat")).unwrap().0).as_deref(), Some("P0004"));
+    let (none, others) = by(Some("Third Semiconductor")).unwrap();
+    assert!(none.is_none() && others.len() == 2);
+    assert!(by(None).unwrap_err().contains("P0001 (Acme), P0004 (Copycat Ltd)"));
+    let r = sc(&["prefer", "REG33", "--org", "acme"]);
+    assert!(r.code != 0 && r.err.contains("Say which by its id"), "{}{}", r.out, r.err);
+    let copied = sc(&["lookup", "P0004", "--org", "acme"]).out;
+    assert!(copied.contains("no public facts") && copied.contains("Acme P0001: another maker's part"), "{copied}");
+    assert!(sc(&["lookup", "REG33", "--maker", "Acme", "--org", "acme"]).out.contains("Low-dropout regulator"));
+    let mut offers = copy.get("sources").unwrap().as_arr().to_vec();
+    offers[0].set("maker", "Acme".into());
+    copy.set("sources", Json::Arr(offers));
+    cat.save(&copy).unwrap();
+    assert_eq!(cat.get("P0004").unwrap().get("sources").unwrap().as_arr()[0].get("maker").and_then(|m| m.as_str()), Some("Acme"));
+    assert!(sourcecraft::catalog::best(&copy, 1.0).is_none() && sourcecraft::catalog::best(&part, 1.0).is_some());
+    let told = sourcecraft::products::watch(&cat, &[]);
+    assert!(told.iter().any(|w| w.part == "P0004" && w.flag == "maker" && w.what == "digikey ACME-REG33-ND is Acme's part of this number, not Copycat Ltd's"));
+
     // A part taken out goes from the table; one with a lot stays; the id is not given again.
     let r = sc(&["remove", "P0001", "--org", "acme"]);
     assert!(r.code == 2 && r.err.contains("in use"), "{}{}", r.out, r.err);
