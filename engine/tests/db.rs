@@ -141,6 +141,12 @@ fn a_home_of_files_goes_into_the_database_is_used_there_and_comes_back() {
     ok(&["product", "add", "box", "--state", "poc", "--org", "acme"]);
     ok(&["product", "state", "box", "dev", "--org", "acme"]);
     ok(&["product", "state", "box", "poc", "--org", "acme"]);
+    // A quote as pcbcraft quote --json prints it: the parts priced at a board fab, "fab" (written before as "maker").
+    for (k, key) in ["fab", "maker"].iter().enumerate() {
+        let q = base.join(format!("quote{k}.json"));
+        write(&q, &format!(r#"{{"board":"box.kicad_pcb","boards":5,"figures":{{"width":40,"height":30,"layers":2,"smd_joints":20,"kinds":5}},"parts":{{"{key}":"jlcpcb","basic_kinds":3,"extended_kinds":2,"unknown":0,"without_makers_number":0,"cost_a_board":1.25,"currency":"USD"}}}}"#));
+        ok(&["product", "quote", "box", &q.to_string_lossy(), "--maker", "jlcpcb", "--total", "100", "--org", "acme"]);
+    }
     let shown = Json::parse(&ok(&["product", "show", "box", "--json", "--org", "acme"])).unwrap();
     let states: Vec<String> = shown.get("states").map(|s| s.as_arr().iter().map(|x| x.get("state").and_then(|v| v.as_str()).unwrap_or("").to_string()).collect()).unwrap_or_default();
     assert_eq!(states, ["poc", "dev", "poc"], "{}", shown.write());
