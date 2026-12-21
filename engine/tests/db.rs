@@ -242,6 +242,28 @@ fn a_home_of_files_goes_into_the_database_is_used_there_and_comes_back() {
     let told = sourcecraft::products::watch(&cat, &[]);
     assert!(told.iter().any(|w| w.part == "P0004" && w.flag == "maker" && w.what == "digikey ACME-REG33-ND is Acme's part of this number, not Copycat Ltd's"));
 
+    // Where KiCad is: a part's footprint is taken and checked in one write. The table keeps what a
+    // part is drawn with only together with the day it was checked and its fingerprint.
+    if sourcecraft::cadlib::kicad_cli().is_some() && sourcecraft::cadlib::kicad_share().is_some() {
+        let took = ok(&["cad", "take", "P0001", "--org", "acme"]);
+        assert!(took.contains("footprint Package_TO_SOT_SMD:SOT-23-5") && took.contains("no symbol kept"), "{took}");
+        let kept = cat.get("P0001").unwrap();
+        let view = kept.get("view").expect("the part's view is kept");
+        assert_eq!(view.get("footprint").and_then(|f| f.as_str()), Some("Package_TO_SOT_SMD:SOT-23-5"));
+        assert!(view.get("checked").and_then(|c| c.as_str()).is_some_and(|c| c.len() == 10), "{}", view.write());
+        assert!(view.get("fingerprint").and_then(|c| c.as_str()).is_some_and(|c| c.len() == 16), "{}", view.write());
+        assert_eq!(kept.get("rev").and_then(|r| r.as_f64()), Some(1.0));
+        // Taken again, nothing has changed and nothing is written: the revision stays.
+        ok(&["cad", "take", "P0001", "--org", "acme"]);
+        assert_eq!(cat.get("P0001").unwrap().write(), kept.write());
+        // A part with nothing to take is checked all the same, and says what it misses.
+        let none = ok(&["cad", "take", "P0003", "--org", "acme"]);
+        assert!(none.contains("no footprint kept") && none.contains("no symbol kept"), "{none}");
+        assert!(cat.get("P0003").unwrap().path(&["view", "checked"]).is_some());
+    } else {
+        eprintln!("skipped: cad take, KiCad is not on this machine");
+    }
+
     // A part taken out goes from the table; one with a lot stays; the id is not given again.
     let r = sc(&["remove", "P0001", "--org", "acme"]);
     assert!(r.code == 2 && r.err.contains("in use"), "{}{}", r.out, r.err);

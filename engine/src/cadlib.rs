@@ -595,12 +595,17 @@ pub fn take(cat: &Catalog, p: &Json, facts_dir: &Path, again: bool, board: Optio
             }
         }
     }
-    let mut q = p.clone();
+    // Named and checked, the part is written once: what a part is drawn with is kept only together
+    // with the day it was checked and its fingerprint (a database refuses the names alone).
+    let mut named = p.clone();
     if p.get("view") != Some(&view) {
-        q.set("view", view);
+        named.set("view", view);
+    }
+    let (found, q) = checked(cat, &named, facts_dir);
+    if q != *p {
         cat.save(&q)?;
     }
-    for (level, what) in check_and_keep(cat, &q, facts_dir)? {
+    for (level, what) in found {
         if level != "ok" {
             said.push(format!("{level}: {what}"));
         }
@@ -880,12 +885,23 @@ pub fn fingerprint(cat: &Catalog, p: &Json) -> String {
 /// Check and keep the result with the part (`view.checks`), for the pages and the watch. A change
 /// in what the part is drawn or modelled with raises its revision (`rev`, the changes in `revs`).
 pub fn check_and_keep(cat: &Catalog, p: &Json, facts_dir: &Path) -> Result<Vec<(&'static str, String)>, String> {
+    let (found, q) = checked(cat, p, facts_dir);
+    if q != *p {
+        cat.save(&q)?;
+    }
+    Ok(found)
+}
+
+/// What a check finds, and the part as it is kept after it: the checks with their day, the
+/// fingerprint, and a revision more when what the part is drawn or modelled with has changed.
+/// Nothing is written here.
+fn checked(cat: &Catalog, p: &Json, facts_dir: &Path) -> (Vec<(&'static str, String)>, Json) {
     let found = check(cat, p, facts_dir);
     let mut q = p.clone();
     let mut v = p.get("view").cloned().unwrap_or_else(|| Json::obj(vec![]));
     let list = Json::Arr(found.iter().map(|(l, w)| Json::obj(vec![("level", (*l).into()), ("what", w.as_str().into())])).collect());
     let mut changed = false;
-    if v.get("checks") != Some(&list) {
+    if v.get("checks") != Some(&list) || text(&v, "checked").is_empty() {
         v.set("checks", list);
         v.set("checked", crate::time::now_iso().get(..10).unwrap_or("").into());
         changed = true;
@@ -923,9 +939,8 @@ pub fn check_and_keep(cat: &Catalog, p: &Json, facts_dir: &Path) -> Result<Vec<(
     }
     if changed {
         q.set("view", v);
-        cat.save(&q)?;
     }
-    Ok(found)
+    (found, q)
 }
 
 #[cfg(test)]
