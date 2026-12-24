@@ -5,7 +5,7 @@ pieces on your own shelf, and a warning before a part in a product in production
 last-time-buy date, one seller left, too little stock anywhere for a year of building). Open, and yours to run: your
 catalogue is a folder of JSON files in your own git repository.
 
-Part of [Hardcraft](https://hardcraft.ai): open bench tools for embedded developers, designed with AI.
+[SourceCraft](https://hardcraft.ai/sourcecraft/) is part of [Hardcraft](https://hardcraft.ai): open bench tools for embedded developers, designed with AI.
 
 > **Demo:** [sourcecraft.hardcraft.ai](https://sourcecraft.hardcraft.ai), a made-up organisation.
 >
