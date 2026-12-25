@@ -1345,8 +1345,9 @@ async function main() {
   }
   $('#org').textContent = data.name || data.org || '';
   $('#demo').hidden = !data.demo;
+  $('#about').hidden = !data.demo;
   $('#gen').textContent = `${arr(data.parts).length} parts, made ${String(data.generated || '').slice(0, 16).replace('T', ' ')} UTC${data.version ? `, SourceCraft ${data.version}` : ''}`;
-  document.title = `SourceCraft · ${data.name || data.org}`;
+  if (!data.demo) document.title = `SourceCraft · ${data.name || data.org}`;
   $('#qty').oninput = () => route();
   $('#csv').onclick = () => current && download(`${data.org}-${current.name}.csv`, 'text/csv', csvOf(current));
   $('#json').onclick = () => current && download(`${data.org}-${current.name}.json`, 'application/json', JSON.stringify(filtered(current), null, 2));

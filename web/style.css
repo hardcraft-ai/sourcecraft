@@ -25,6 +25,8 @@ nav a.on { background: var(--accent); color: var(--accent-fg); }
 nav a .n { font-size: .8em; margin-left: .3em; padding: 0 .4em; border-radius: 8px; background: var(--bad); color: #fff; }
 .demo { background: var(--warn-bg); color: var(--warn); padding: .5rem 1.2rem; border-bottom: 1px solid var(--line); }
 .demo a { color: inherit; }
+.about { max-width: 75ch; margin: 2rem 0 0; padding: 0 1.2rem; }
+.about h2 { font-size: 1.1rem; }
 main { padding: 1rem 1.2rem 2rem; max-width: 1500px; margin: 0 auto; }
 .bar { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-bottom: .8rem; }
 .bar input[type=search] { flex: 1 1 18rem; max-width: 30rem; }
