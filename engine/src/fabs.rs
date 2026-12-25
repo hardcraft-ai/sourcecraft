@@ -13,7 +13,10 @@
 use crate::json::Json;
 
 /// Per fab: its profile and its catalogue of layer build-ups.
-const FABS: [(&str, &str, &str); 1] = [("jlcpcb", include_str!("../../fabs/jlcpcb.json"), include_str!("../../fabs/jlcpcb-stackups.json"))];
+const FABS: [(&str, &str, &str); 2] = [
+    ("jlcpcb", include_str!("../../fabs/jlcpcb.json"), include_str!("../../fabs/jlcpcb-stackups.json")),
+    ("pcbway", include_str!("../../fabs/pcbway.json"), include_str!("../../fabs/pcbway-stackups.json")),
+];
 
 pub fn names() -> Vec<&'static str> {
     FABS.iter().map(|f| f.0).collect()
@@ -246,11 +249,29 @@ mod tests {
                 let total: f64 = plies.iter().map(|p| f(p, "thickness")).sum();
                 assert!((total - f(st, "thickness")).abs() < 0.25 * f(st, "thickness"), "{}: {total} mm of plies", line(st));
             }
-            // One default for every layer count.
-            for l in fab.layer_counts() {
-                assert!(fab.stackup(&Want { layers: Some(l), thickness: Some(1.6), outer_oz: Some(1.0), inner_oz: if l > 2 { Some(0.5) } else { None }, ..Default::default() }).is_ok(), "{n} {l} layers");
+            // The usual board of every fab has a default.
+            for l in [2, 4, 6, 8, 10, 12] {
+                assert!(fab.stackups(&Want { layers: Some(l), thickness: Some(1.6), outer_oz: Some(1.0), ..Default::default() }).iter().any(|st| st.get("default").and_then(|d| d.as_bool()) == Some(true)), "{n} {l} layers");
             }
         }
+    }
+
+    #[test]
+    fn a_second_fab_has_its_own_limits_build_ups_and_metal_boards() {
+        let fab = load("pcbway").unwrap();
+        assert_eq!((fab.stackups.len(), fab.layer_counts()), (306, vec![2, 4, 6, 8, 10, 12, 14, 16, 18]));
+        assert_eq!((fab.limits(2).map(|l| f(l, "via_drill")), fab.limits(12).map(|l| f(l, "hole_to_inner_copper"))), (Some(0.2), Some(0.25)));
+        // As the fab's page has it: 7628 pressed to 0.1855 mm over a core of 1.03 mm when 70 % of the inner copper is left.
+        let st = fab.stackup(&Want { layers: Some(4), thickness: Some(1.6), outer_oz: Some(1.0), inner_oz: Some(1.0), ..Default::default() }).unwrap();
+        // One default for each thickness and copper there is.
+        for st in &fab.stackups {
+            let w = Want { layers: Some(f(st, "layers") as usize), thickness: Some(f(st, "thickness")), outer_oz: Some(f(st, "outer_oz")), inner_oz: Some(f(st, "inner_oz")), ..Default::default() };
+            assert!(fab.stackup(&w).is_ok(), "{}", line(st));
+        }
+        let ply = |i: usize| st.get("stack").map(|s| s.as_arr()[i].clone()).unwrap();
+        assert_eq!((f(&st, "inner_copper_pct"), f(&ply(1), "thickness"), f(&ply(1), "epsilon_r"), f(&ply(3), "thickness")), (70.0, 0.1855, 4.74, 1.03));
+        assert_eq!(fab.profile.path(&["metal_core", "structures"]).map(|s| s.as_arr().len()), Some(2));
+        assert_eq!(fab.past_economic(1, 2, 1.6), None);
     }
 
     #[test]
@@ -269,7 +290,7 @@ mod tests {
         assert!(fab.stackup(&Want { layers: Some(3), ..Default::default() }).unwrap_err().contains("no build-up"));
         assert_eq!(fab.limits(6).map(|l| f(l, "track")), Some(0.09));
         assert_eq!(fab.limits(2).map(|l| f(l, "track")), Some(0.1));
-        assert!(load("pcbway").is_err());
+        assert!(load("nofab").is_err());
         assert_eq!(copper("1/0.5").unwrap(), (Some(1.0), Some(0.5)));
         assert!(copper("x").is_err());
     }

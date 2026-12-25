@@ -1,0 +1,217 @@
+{
+  "name": "PCBWay",
+  "checked": "2026-12-25",
+  "service": "standard FR-4, 1.6 mm, 1 oz outer copper, sizes without surcharge",
+  "sources": [
+    "https://www.pcbway.com/capabilities.html",
+    "https://www.pcbway.com/multi-layer-laminated-structure.html",
+    "https://www.pcbway.com/aluminum-pcb.html",
+    "https://www.pcbway.com/orderonline.aspx"
+  ],
+  "notes": [
+    "Without extra cost: on 2026-12-25 the order form gave a 4-layer FR-4 board of 100 x 100 mm the same price from 6/6 mil down to 4/4 mil track and space, and from a 0.3 mm hole down to 0.2 mm. 3/3 mil and a 0.15 mm hole each made it about ten times dearer.",
+    "The ring is at least 0.15 mm on each side of a via's hole, so the 0.2 mm hole has a 0.5 mm pad here. The advanced table allows a via ring of 4 mil (0.1 mm) on 1 oz copper as harder work; the smallest via given here is counted from it.",
+    "Hole to hole is 11 mil between vias and 16 mil between part holes; copper to the routed edge 0.25 mm; from a hole to copper on inner layers 7 mil on 4 layers, 8 on 6, 9 on 8, 10 on 10 and more. Boards with a side over 600 mm: 15 mil.",
+    "Build-ups (pcbway-stackups.json): all 298 the fab published on 2026-12-25 for 4 to 18 layers, 0.4 to 2.4 mm. Each is given for a share of copper left on the inner layers (inner_copper_pct: 70, 50, 30 or 90 %), which decides how far the prepreg presses. Take the one nearest to the board: 70 % for inner planes, 30 % for sparse tracks. The first the fab lists is the default. Inner copper is 1 oz as a rule, where some fabs have 0.5 oz.",
+    "Ply thickness is after pressing; the finished board (finished) is about 0.1 mm thicker with plating and solder mask. The 2-layer core thickness is not published: it is the finished thickness less the copper.",
+    "Largest board: the standard page says 600 x 1200 mm for 1 and 2 layers and 560 x 1150 mm for more; the advanced table on the same page has 508 x 610 mm and 508 x 600 mm, and a review beyond. Ask before a board over 500 mm is drawn.",
+    "Metal core (metal_core): on 2 layers the order form asks for the structure, and its default is the metal between the copper layers. A board with parts on one side and a flat metal back for a heatsink is the other one, 'metal base on the bottom side'. The thickness of the dielectric in 2-layer boards is not published, so there is no build-up of them in the catalogue: ask for it."
+  ],
+  "limits": {
+    "2": {
+      "track": 0.1,
+      "space": 0.1,
+      "via_drill": 0.2,
+      "via_dia": 0.5,
+      "edge": 0.25,
+      "hole_to_hole": 0.28,
+      "pad_hole_to_hole": 0.41,
+      "ring": 0.15
+    },
+    "4": {
+      "track": 0.1,
+      "space": 0.1,
+      "via_drill": 0.2,
+      "via_dia": 0.5,
+      "edge": 0.25,
+      "hole_to_hole": 0.28,
+      "pad_hole_to_hole": 0.41,
+      "hole_to_inner_copper": 0.18,
+      "pth_to_inner_copper": 0.18,
+      "ring": 0.15
+    },
+    "6": {
+      "track": 0.1,
+      "space": 0.1,
+      "via_drill": 0.2,
+      "via_dia": 0.5,
+      "edge": 0.25,
+      "hole_to_hole": 0.28,
+      "pad_hole_to_hole": 0.41,
+      "hole_to_inner_copper": 0.2,
+      "pth_to_inner_copper": 0.2,
+      "ring": 0.15
+    },
+    "8": {
+      "track": 0.1,
+      "space": 0.1,
+      "via_drill": 0.2,
+      "via_dia": 0.5,
+      "edge": 0.25,
+      "hole_to_hole": 0.28,
+      "pad_hole_to_hole": 0.41,
+      "hole_to_inner_copper": 0.23,
+      "pth_to_inner_copper": 0.23,
+      "ring": 0.15
+    },
+    "10": {
+      "track": 0.1,
+      "space": 0.1,
+      "via_drill": 0.2,
+      "via_dia": 0.5,
+      "edge": 0.25,
+      "hole_to_hole": 0.28,
+      "pad_hole_to_hole": 0.41,
+      "hole_to_inner_copper": 0.25,
+      "pth_to_inner_copper": 0.25,
+      "ring": 0.15
+    }
+  },
+  "via": {
+    "smallest": {
+      "drill": 0.15,
+      "dia": 0.35
+    },
+    "extra_cost": [
+      {
+        "drill_at_most": 0.15
+      }
+    ]
+  },
+  "copper": {
+    "track_space": [
+      {
+        "oz": 1,
+        "layers": 2,
+        "min": 0.1
+      },
+      {
+        "oz": 1,
+        "layers": 4,
+        "min": 0.1
+      },
+      {
+        "oz": 2,
+        "layers": 2,
+        "min": 0.2
+      },
+      {
+        "oz": 3,
+        "layers": 2,
+        "min": 0.3
+      }
+    ]
+  },
+  "tolerances": {
+    "track_width_pct": 20,
+    "hole": [
+      0.08,
+      -0.08
+    ],
+    "hole_position": 0.075,
+    "outline": 0.2,
+    "vcut": 0.5,
+    "thickness_pct": 10,
+    "thickness_under_1mm": 0.1
+  },
+  "silk": {
+    "line": 0.15,
+    "height": 0.8
+  },
+  "metal_core": {
+    "checked": "2026-12-25",
+    "base": [
+      "aluminium",
+      "copper"
+    ],
+    "layers": [
+      1,
+      2
+    ],
+    "thickness": [
+      0.4,
+      3.2
+    ],
+    "track": 0.1,
+    "smallest_hole": {
+      "1": 0.8,
+      "2": 0.2
+    },
+    "copper_oz": [
+      1,
+      4
+    ],
+    "conductivity": [
+      1.0,
+      1.5,
+      2.0,
+      3.0
+    ],
+    "dielectric_um": [
+      60,
+      75,
+      100,
+      125
+    ],
+    "structures": [
+      {
+        "name": "metal core in the middle",
+        "layers": 2,
+        "what": "copper on both sides of the metal, plated holes insulated from it",
+        "default": true
+      },
+      {
+        "name": "metal base on the bottom side",
+        "layers": 2,
+        "what": "both copper layers on one side of the metal, vias end above it, parts on one side"
+      }
+    ],
+    "prices": {
+      "on": "2026-12-25",
+      "currency": "USD",
+      "boards": 5,
+      "without": "shipping, duty and VAT",
+      "what": "1.6 mm, 1 oz, white mask, lead-free HASL; 2 layers of aluminium with the base on the bottom side, 1 W/mK",
+      "rows": [
+        {
+          "board": [
+            100,
+            100
+          ],
+          "aluminium_1": 32.2,
+          "aluminium_2": 332.93,
+          "fr4_2": 19.22
+        },
+        {
+          "board": [
+            512,
+            332
+          ],
+          "aluminium_1": 212.38,
+          "aluminium_2": 739.38,
+          "fr4_2": 256.8
+        },
+        {
+          "board": [
+            1066,
+            399
+          ],
+          "aluminium_1": 630.32,
+          "aluminium_2": 1461.67,
+          "fr4_2": 767.99
+        }
+      ]
+    }
+  },
+  "kind": "board fab: bare boards and assembly"
+}

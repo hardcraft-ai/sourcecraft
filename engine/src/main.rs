@@ -783,7 +783,23 @@ fn fab_margins(f: &sourcecraft::fabs::Fab) {
     }
     if let Some(t) = p.get("tolerances") {
         let h = t.get("hole").map(|h| h.as_arr()).unwrap_or(&[]);
-        println!("  tolerances: track width ±{} %, hole +{}/{} mm, hole's place ±{} mm, plating in holes {} µm, outline ±{} mm (V-cut ±{}), thickness ±{} %, impedance ±{} %", num(t, "track_width_pct"), h.first().and_then(|x| x.as_f64()).unwrap_or(0.0), h.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0), num(t, "hole_position"), num(t, "plating_um"), num(t, "outline"), num(t, "vcut"), num(t, "thickness_pct"), num(t, "impedance_pct"));
+        let mut v = Vec::new();
+        let mut say = |key: &str, before: &str, after: &str| {
+            if n(t, key).is_some() {
+                v.push(format!("{before}{}{after}", num(t, key)));
+            }
+        };
+        say("track_width_pct", "track width ±", " %");
+        say("hole_position", "hole's place ±", " mm");
+        say("plating_um", "plating in holes ", " µm");
+        say("outline", "outline ±", " mm");
+        say("vcut", "V-cut ±", " mm");
+        say("thickness_pct", "thickness ±", " %");
+        say("impedance_pct", "impedance ±", " %");
+        if let [up, down] = h {
+            v.push(format!("hole +{}/{} mm", up.as_f64().unwrap_or(0.0), down.as_f64().unwrap_or(0.0)));
+        }
+        println!("  tolerances: {}", v.join(", "));
     }
     if let Some(m) = p.get("mask") {
         let gaps: Vec<String> = m.get("bridge_needs_gap").map(|g| g.as_arr()).unwrap_or(&[]).iter().map(|g| { let c: Vec<&str> = g.get("colours").map(|c| c.as_arr().iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default(); format!("{} oz {} {}", num(g, "oz"), if c.is_empty() { "any colour".to_string() } else { c.join("/") }, num(g, "gap")) }).collect();
@@ -791,7 +807,21 @@ fn fab_margins(f: &sourcecraft::fabs::Fab) {
         println!("  solder mask: opening {opening}; a bridge between pads needs a gap of: {} mm", gaps.join(", "));
     }
     if let Some(s) = p.get("silk") {
-        println!("  print: line {} mm, text {} mm high, {} mm from a pad", num(s, "line"), num(s, "height"), num(s, "to_pad"));
+        println!("  print: line {} mm, text {} mm high{}", num(s, "line"), num(s, "height"), n(s, "to_pad").map(|d| format!(", {d} mm from a pad")).unwrap_or_default());
+    }
+    if let Some(m) = p.get("metal_core") {
+        let list = |k: &str| m.get(k).map(|a| a.as_arr().iter().map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.as_f64().unwrap_or(0.0).to_string())).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+        println!("  metal core: {}, {} layers, dielectric {} W/mK, {} µm on 1 layer", list("base"), list("layers"), list("conductivity"), list("dielectric_um"));
+        for st in m.get("structures").map(|s| s.as_arr()).unwrap_or(&[]) {
+            println!("    {} layers, {}: {}{}", num(st, "layers"), text(st, "name"), text(st, "what"), if st.get("default").and_then(|d| d.as_bool()) == Some(true) { " (the order form's default)" } else { "" });
+        }
+        if let Some(q) = m.get("prices") {
+            println!("    prices seen {}, {} boards, without {}: {}", text(q, "on"), num(q, "boards"), text(q, "without"), text(q, "what"));
+            for r in q.get("rows").map(|r| r.as_arr()).unwrap_or(&[]) {
+                let b: Vec<String> = r.get("board").map(|b| b.as_arr().iter().map(|x| x.as_f64().unwrap_or(0.0).to_string()).collect()).unwrap_or_default();
+                println!("    {:<12} aluminium 1 layer {:>8.2}, 2 layers {:>8.2}, FR-4 2 layers {:>8.2} {}", b.join(" x "), num(r, "aluminium_1"), num(r, "aluminium_2"), num(r, "fr4_2"), text(q, "currency"));
+            }
+        }
     }
     if let Some(a) = p.get("assembly") {
         for (kind, k) in a.get("kinds").map(|k| k.entries().collect::<Vec<_>>()).unwrap_or_default() {
