@@ -872,13 +872,14 @@ function marginsOf(f) {
     <tbody>${keys.map((k) => `<tr><td>${esc(k)}${k === keys[keys.length - 1] && keys.length > 1 ? '+' : ''}</td><td class="num">${pair(k, 'ring')}</td><td class="num">${pair(k, 'pth_to_track')}</td><td class="num">${pair(k, 'via_dia_over_drill')}</td><td class="num">${esc(l[k].same_net_space ?? '')}</td><td class="num">${esc(l[k].edge_vcut ?? '')}</td></tr>`).join('')}</tbody></table></div>
     <p class="muted">mm. The fab's wish where it names more than a minimum: a board drawn so keeps a margin against the fab's own tolerances.</p>` : '';
   const t = f.tolerances;
-  const tol = t ? `<dt>Tolerances</dt><dd>track width ±${esc(t.track_width_pct)} %, hole +${esc(arr(t.hole)[0])}/${esc(arr(t.hole)[1])} mm, hole's place ±${esc(t.hole_position)} mm, plating in holes ${esc(t.plating_um)} µm, outline ±${esc(t.outline)} mm (V-cut ±${esc(t.vcut)}), thickness ±${esc(t.thickness_pct)} %, impedance ±${esc(t.impedance_pct)} %</dd>` : '';
+  const said = (o, list) => list.filter(([k]) => o[k] != null).map(([k, before, after]) => `${before}${esc(o[k])}${after}`);
+  const tol = t ? `<dt>Tolerances</dt><dd>${[...said(t, [['track_width_pct', 'track width ±', ' %']]), ...(t.hole ? [`hole +${esc(arr(t.hole)[0])}/${esc(arr(t.hole)[1])} mm`] : []), ...said(t, [['hole_position', "hole's place ±", ' mm'], ['plating_um', 'plating in holes ', ' µm'], ['outline', 'outline ±', ' mm'], ['vcut', 'V-cut ±', ' mm'], ['thickness_pct', 'thickness ±', ' %'], ['impedance_pct', 'impedance ±', ' %']])].join(', ')}</dd>` : '';
   const v = f.via;
   const via = v ? `<dt>Vias</dt><dd>smallest ${esc(v.smallest?.drill)}/${esc(v.smallest?.dia)} mm${v.smallest_thin ? ` (${esc(v.smallest_thin.drill)}/${esc(v.smallest_thin.dia)} on boards up to ${esc(v.smallest_thin.max_thickness)} mm with ${esc(v.smallest_thin.finish)})` : ''}; extra cost for ${arr(v.extra_cost).map((e) => (e.dia_under ? `a hole of ${esc(e.drill_at_most)} or less with a pad under ${esc(e.dia_under)}` : `a hole of ${esc(e.drill_at_most)} or less`)).join(', or ')}</dd>` : '';
   const cu = f.copper ? `<dt>Track and space by copper</dt><dd>${arr(f.copper.track_space).map((r) => `${esc(r.oz)} oz ${r.layers <= 2 ? '2 layers' : 'more layers'} ${esc(r.min)}`).join(' · ')} mm</dd>` : '';
   const m = f.mask;
   const mask = m ? `<dt>Solder mask</dt><dd>opening ${m.expansion ? `${esc(m.expansion)} mm wider than the pad` : "the pad's own size"}; a bridge between two pads needs a gap of ${arr(m.bridge_needs_gap).map((g) => `${esc(g.oz)} oz ${esc(arr(g.colours).join('/') || 'any colour')}: ${esc(g.gap)}`).join(' · ')} mm. The colour is a choice of making.</dd>` : '';
-  const si = f.silk ? `<dt>Print</dt><dd>line ${esc(f.silk.line)} mm, text ${esc(f.silk.height)} mm high, ${esc(f.silk.to_pad)} mm from a pad</dd>` : '';
+  const si = f.silk ? `<dt>Print</dt><dd>line ${esc(f.silk.line)} mm, text ${esc(f.silk.height)} mm high${f.silk.to_pad != null ? `, ${esc(f.silk.to_pad)} mm from a pad` : ''}</dd>` : '';
   const a = f.assembly;
   let asm = '';
   if (a) {
@@ -891,8 +892,16 @@ function marginsOf(f) {
     asm = `<h3>Assembly</h3><div class="wide"><table class="limits"><thead><tr><th></th>${ks.map(([n]) => `<th>${esc(n)}</th>`).join('')}</tr></thead><tbody>${attr.map(([label, g]) => `<tr><td>${esc(label)}</td>${ks.map(([, k]) => `<td>${esc(g(k) ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
       <p class="muted">A board past any gate of the cheaper kind goes to the other.${a.rails && a.fiducial ? ` Rails ${esc(a.rails.width)} mm wide; fiducials of ${esc(a.fiducial.copper)} mm copper in a ${esc(a.fiducial.opening)} mm mask opening, ${esc(a.fiducial.to_edge)} mm from the edge.` : ''}</p>${spacing}`;
   }
+  const c = f.metal_core;
+  let metal = '';
+  if (c) {
+    const q = c.prices;
+    const usd = (x) => (x != null ? esc(Number(x).toFixed(2)) : '');
+    metal = `<h3>Metal core</h3><dl><dt>Base</dt><dd>${arr(c.base).map(esc).join(' or ')}, ${arr(c.layers).map(esc).join(' or ')} layers, ${arr(c.thickness).map(esc).join(' to ')} mm thick, copper ${arr(c.copper_oz).map(esc).join(' to ')} oz</dd><dt>Dielectric</dt><dd>${arr(c.conductivity).map(esc).join(', ')} W/mK; on 1 layer ${arr(c.dielectric_um).map(esc).join(', ')} µm</dd>${arr(c.structures).map((s) => `<dt>${esc(s.layers)} layers</dt><dd>${esc(s.name)}: ${esc(s.what)}${s.default ? " (the order form's default)" : ''}</dd>`).join('')}</dl>
+      ${q ? `<div class="wide"><table class="limits"><thead><tr><th>Board, mm</th><th>Aluminium, 1 layer</th><th>Aluminium, 2 layers</th><th>FR-4, 2 layers</th></tr></thead><tbody>${arr(q.rows).map((r) => `<tr><td>${arr(r.board).map(esc).join(' × ')}</td><td class="num">${usd(r.aluminium_1)}</td><td class="num">${usd(r.aluminium_2)}</td><td class="num">${usd(r.fr4_2)}</td></tr>`).join('')}</tbody></table></div><p class="muted">${esc(q.currency)} for ${esc(q.boards)} boards on ${esc(q.on)}, without ${esc(q.without)}. ${esc(q.what)}.</p>` : ''}`;
+  }
   const dl = [via, cu, tol, mask, si].join('');
-  return `${wished}${dl ? `<dl>${dl}</dl>` : ''}${asm}`;
+  return `${wished}${dl ? `<dl>${dl}</dl>` : ''}${metal}${asm}`;
 }
 
 function viewFabs() {

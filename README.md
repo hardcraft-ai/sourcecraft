@@ -36,7 +36,7 @@ tells end of life, last-time-buy, a single source and a short shelf, the worst f
 `sourcecraft watch --keep` every night and it tells you what is new.
 
 **Sellers, fabs and makers** are three different things. A **seller** (DigiKey, Mouser, JLCPCB's parts shop) sells
-parts and is asked their price, stock and lead time; `sourcecraft sellers` and the Sellers page list them. A **fab** ([fabs/](fabs/), JLCPCB's board factory) makes and assembles boards:
+parts and is asked their price, stock and lead time; `sourcecraft sellers` and the Sellers page list them. A **fab** ([fabs/](fabs/): JLCPCB's board factory, PCBWay) makes and assembles boards:
 what it can make is public, its smallest features without extra cost and its catalogue of layer build-ups, each
 ply with its thickness, material and dielectric constant. A **maker** (Texas Instruments, ST) makes a part. One
 company may be a seller and a fab, and is then in both lists. A product keeps the fab's quotes and its
