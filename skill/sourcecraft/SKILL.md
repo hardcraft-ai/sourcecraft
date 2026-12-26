@@ -395,3 +395,23 @@ lines with the user, then `--write`, and check that KiCad's ERC, DRC and netlist
 `sourcecraft product bom` lists the parts changed since the board's last one under `check`: go through each with
 the user on the new revision of the board. Never change a footprint or symbol silently: take it again
 (`cad take PART --again`), so the old one is kept in the archive and the change is logged.
+
+## 11. Tell the library what worked
+
+SourceCraft's own parts say on their page whether a board made with them works. That is known only from those who
+build one, so when a board with SourceCraft's footprints (its `lib/library.json` lists them) has been soldered and has
+passed its tests, ask the user once whether its parts may be reported. A no is final for that board; do not ask again.
+
+- Report only what the tests showed: a part whose function was tried and passed. A part that is on the board but was
+  not tried is left out. Routed, ordered, or passing DRC is not "works".
+- A part whose footprint on the board was changed or came from elsewhere is reported as "Another one", or left out.
+- A part that did not fit (pads, pin order, a 3D model off its place) is worth more than ten that did: offer to report
+  it at once, with what was wrong and what the datasheet's page says.
+- Nothing of the board goes along: no file, net, value, customer or product name. Ask what to call the board and whose
+  name to show; "a private board" and a nickname will do.
+- Show the user the whole text and send it only when they say yes, one issue for the board:
+  `gh issue create -R hardcraft-ai/sourcecraft --title "Works on a board: PART, PART" --body-file FILE`, or the
+  form behind "I built one" on the page. The issue is public and carries the user's GitHub name: say so when asking.
+
+Give for each part: its name on the page, the footprint ("The one from SourceCraft" or "Another one"), how it was
+soldered, which test it passed, the date.
