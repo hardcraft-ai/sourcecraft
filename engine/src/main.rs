@@ -155,6 +155,11 @@ A part looked up once (before a symbol, a footprint or a datasheet is searched f
   sourcecraft cad take [PART..|--product ID] [--again]  footprints, symbols and 3D models from KiCad's libraries into the catalogue
   sourcecraft cad take --product ID --project DIR  also from the board's own KiCad project (its footprints, the symbols its schematics keep); tells where board and bill differ
   sourcecraft cad check [PART..|--product ID]  symbol pins against footprint pads, pads against the datasheet, the 3D model against the courtyard
+  sourcecraft cad board DIR [--name LIB] [--models] [--write]  a KiCad project's own library: every symbol, footprint and
+                                               3D model its schematics and board use gathered into DIR/lib, the basic
+                                               symbols in SourceCraft's own drawing, and the project made to use it;
+                                               tells what it would do, --write does it, --models checks each model's place
+  sourcecraft cad library DIR                  SourceCraft's own library (CC0): symbols, footprints and 3D models of the basic parts
   sourcecraft cad export DIR [PART..|--product ID] [--as-of DAY]  the catalogue's library as KiCad's (.pretty, .kicad_sym,
                                                .3dshapes); --as-of: as it was that day, older revisions from the archive
                                                the organisation's own symbol, footprint and 3D model of a
@@ -1372,7 +1377,19 @@ fn db_cmd(argv: &[String]) -> Result<bool, String> {
 /// organisation's own symbol, footprint and 3D model of a part, where KiCad's libraries have none
 /// that fits or the organisation draws its own.
 fn cad_cmd(argv: &[String]) -> Result<bool, String> {
-    let a = Args::parse(argv, &["json", "again"])?;
+    let a = Args::parse(argv, &["json", "again", "write", "models"])?;
+    if a.pos.first().is_some_and(|w| w == "library") {
+        let d = a.pos.get(1).ok_or("sourcecraft cad library DIR")?;
+        let (s, f, m) = sourcecraft::symlib::write_library(Path::new(d))?;
+        println!("library    {d}: {s} symbols, {f} footprints, {m} 3D models, SourceCraft's own, CC0: free for any use");
+        return Ok(true);
+    }
+    if a.pos.first().is_some_and(|w| w == "board") {
+        let dir = a.pos.get(1).ok_or("sourcecraft cad board DIR [--name LIB] [--models] [--write]")?;
+        // The catalogue helps when there is one; a project can be gathered without.
+        let cat = Catalog::open(a.get("org")).ok();
+        return sourcecraft::boardlib::gather(cat.as_ref(), Path::new(dir), a.get("name"), a.has("write"), a.has("models"));
+    }
     let cat = Catalog::open(a.get("org"))?;
     // The parts named, or those of a product, or those of every active product.
     let chosen = |words: &[String]| -> Result<Vec<Json>, String> {

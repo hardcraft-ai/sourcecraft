@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@@TITLE@@</title>
+<meta name="description" content="@@DESC@@">
+<link rel="canonical" href="@@URL@@">
+<meta property="og:type" content="website">
+<meta property="og:url" content="@@URL@@">
+<meta property="og:title" content="@@TITLE@@">
+<meta property="og:description" content="@@DESC@@">
+@@HEAD@@<style>
+:root { --bg:#eae1cd; --panel:#f4eddc; --ink:#2a241b; --dim:#6a6050; --line:#d2c7ae; --go:#176f41; --dot:#1f9d5c;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace; --edge:clamp(16px,3.4vw,5rem); color-scheme:light; }
+* { box-sizing:border-box; }
+html { font-size:clamp(1rem,.75rem + .4vw,1.3rem); }
+body { margin:0; background:var(--bg); color:var(--ink); font:1rem/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+a { color:var(--go); }
+:focus-visible { outline:2px solid var(--dot); outline-offset:2px; border-radius:4px; }
+header, main, footer { padding:0 var(--edge); }
+header { padding-top:2.2rem; padding-bottom:1.4rem; }
+.brand { font:600 .85rem/1 var(--mono); text-decoration:none; color:var(--ink); }
+.brand b { color:var(--go); }
+h1 { font-size:clamp(1.9rem,4vw,3.4rem); line-height:1.08; letter-spacing:-.025em; margin:1.1rem 0 .7rem; text-wrap:balance; }
+header p { max-width:44rem; margin:0; color:var(--dim); font-size:1.08rem; }
+main { display:grid; grid-template-columns:minmax(0,1fr) 19rem; gap:1.6rem; align-items:start; }
+.tools { position:sticky; top:0; z-index:2; background:var(--bg); padding:.8rem 0; display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
+.tools input { flex:1 1 14rem; min-width:0; font:inherit; font-size:max(16px,1rem); padding:.5rem .8rem; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--ink); }
+button { font:inherit; cursor:pointer; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--ink); padding:.45rem .8rem; }
+button:hover { border-color:var(--dim); }
+.chip { font-size:.85rem; display:inline-block; margin:.12rem 0; }
+a.chip { border:1px solid var(--line); border-radius:8px; background:var(--panel); padding:.45rem .8rem; text-decoration:none; }
+.card h2 a { color:inherit; text-decoration:none; }
+.card h2 a:hover { text-decoration:underline; }
+.big img { width:auto; height:auto; object-fit:contain; }
+#more { display:block; margin:1.2rem auto; }
+[hidden] { display:none !important; }
+.chip[aria-pressed=true] { background:var(--ink); color:var(--bg); border-color:var(--ink); }
+.shelf { display:grid; grid-template-columns:repeat(auto-fill,minmax(15rem,1fr)); gap:.9rem; margin:0; padding:0; list-style:none; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:.8rem; display:flex; flex-direction:column; gap:.6rem; }
+.card.in { border-color:var(--dot); box-shadow:inset 0 0 0 1px var(--dot); }
+.big { height:9.5rem; display:flex; align-items:center; justify-content:center; }
+.big img { max-width:100%; max-height:100%; }
+.two { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; }
+.pic { background:#fff; border-radius:8px; height:6rem; padding:.35rem; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+.pic svg { max-width:100%; max-height:100%; width:auto; height:100%; }
+.big .pic { width:100%; height:100%; }
+.card h2 { font-size:.98rem; line-height:1.3; margin:0; font-weight:600; }
+.card code { font:.74rem/1.35 var(--mono); color:var(--dim); overflow-wrap:anywhere; }
+.facts { margin:0; padding:0; list-style:none; font-size:.8rem; line-height:1.45; color:var(--dim); }
+.facts .yes { color:var(--go); font-weight:600; }
+.card button { margin-top:auto; }
+.card.in button { background:transparent; color:var(--go); border-color:var(--dot); }
+.basket { position:sticky; top:.8rem; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:1rem; max-height:calc(100vh - 1.6rem); display:flex; flex-direction:column; gap:.7rem; }
+.basket h2 { margin:0; font-size:1.1rem; }
+.basket ul { list-style:none; margin:0; padding:0; overflow:auto; min-height:0; }
+.basket li { display:flex; justify-content:space-between; gap:.5rem; align-items:center; border-top:1px solid var(--line); padding:.3rem 0; font-size:.88rem; }
+.basket li button { padding:.1rem .5rem; border:0; background:none; color:var(--dim); }
+.basket p { margin:0; font-size:.86rem; color:var(--dim); }
+.go { background:var(--go); color:#fff; border-color:var(--go); font-weight:600; padding:.7rem; }
+.go:hover { filter:brightness(1.1); }
+.go { width:100%; }
+.go:disabled { opacity:.45; cursor:default; filter:none; }
+.how { margin:2.6rem 0 1.4rem; max-width:52rem; }
+.how h2 { font-size:1.3rem; margin:1.6rem 0 .4rem; }
+.how li { margin:.25rem 0; }
+footer { border-top:1px solid var(--line); padding-top:1.2rem; padding-bottom:2.4rem; color:var(--dim); font-size:.88rem; }
+details pre { white-space:pre-wrap; font:.72rem/1.45 var(--mono); }
+@media (max-width:56rem) {
+  main { grid-template-columns:minmax(0,1fr); padding-bottom:7rem; }
+  .basket { position:fixed; left:0; right:0; bottom:0; top:auto; z-index:5; border-radius:14px 14px 0 0; padding:.7rem var(--edge); max-height:60vh; }
+  .basket ul, .basket p { display:none; }
+}
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="https://hardcraft.ai/sourcecraft/">Source<b>Craft</b></a>
+  <h1>KiCad parts you can use for anything</h1>
+  <p>Symbol, footprint and 3D model, drawn to belong together. Put the parts you need in the basket and take them home as one ZIP. CC0: no account, no credit, no conditions.</p>
+</header>
+<main>
+  <div>
+    <div class="tools">
+      <input id="q" type="search" value="@@Q@@" placeholder="Search: 0603, buck, header 2 x 4 …" aria-label="Search parts">
+      <span id="chips" role="group" aria-label="Kinds of parts">@@CHIPS@@</span>
+    </div>
+    <ul class="shelf" id="shelf" data-total="@@TOTAL@@" data-shown="@@SHOWN@@">
+@@CARDS@@
+    </ul>
+    <p id="none" hidden>Nothing by that name yet.</p>
+    <button type="button" id="more" hidden>Show more</button>
+  </div>
+  <aside class="basket" aria-label="Basket">
+    <h2 id="sum" aria-live="polite">Basket is empty</h2>
+    <ul id="list"></ul>
+    <form action="/zip" method="post" id="take"><input type="hidden" name="parts" id="parts"><button class="go" id="zip" disabled data-umami-event="library-zip">Download ZIP</button></form>
+    <button type="button" id="empty" hidden>Empty the basket</button>
+    <a href="/zip?all=1" rel="nofollow" data-umami-event="library-all">Take all @@ALL@@ parts</a>
+    <p id="note">Supply symbols (GND, +3V3 …) always come along.</p>
+  </aside>
+</main>
+<footer>
+  <div class="how">
+    <h2>Into your project</h2>
+    <ol>
+      <li>Unzip into the folder that holds your <code>.kicad_pro</code> file. It makes one folder, <code>sourcecraft</code>.</li>
+      <li>In KiCad open Preferences, Manage Symbol Libraries, the project's own tab, and add <code>sourcecraft/sourcecraft.kicad_sym</code> under the name <code>sourcecraft</code>.</li>
+      <li>The same in Manage Footprint Libraries with <code>sourcecraft/sourcecraft.pretty</code>.</li>
+    </ol>
+    <p>Each symbol brings its footprint, and each footprint its 3D model. Paths start from the project, so the folder opens the same on any machine. Needs KiCad 9 or newer.</p>
+    <h2>How they are made</h2>
+    <p>Pads are calculated with the IPC-7351B formulas from the package's measures. The 3D models are drawn from the same measures. Pin orders are read from the makers' datasheets. They are plain likenesses, with a small SC on top. Check a part against its datasheet before you order boards, as with any library.</p>
+    <p>Each part names the datasheet and the pages it was read from. "Works on a real board" means that someone made a board with this very footprint, soldered it, and it works. Built one? Press "I built one" on the part and tell us.</p>
+  </div>
+  <p>Made by <a href="https://github.com/hardcraft-ai/sourcecraft">SourceCraft</a>, open source, part of <a href="https://hardcraft.ai">hardcraft.ai</a>.</p>
+  <details><summary>CC0 1.0, the whole text</summary><pre id="license">@@LICENSE@@</pre></details>
+</footer>
+<script>
+(function () {
+  const $ = id => document.getElementById(id), shelf = $("shelf");
+  let basket = {}, group = "", proven = "", turn = 0, wait;
+  try { basket = JSON.parse(localStorage.getItem("sc-basket-2") || "{}"); } catch (e) {}
+  for (const b of document.querySelectorAll("button.chip[aria-pressed=true]")) { group = b.dataset.group ?? group; proven = b.dataset.proven || proven; }
+  const el = (tag, text, more) => Object.assign(document.createElement(tag), { textContent: text }, more);
+
+  function show() {
+    const ids = Object.keys(basket), n = ids.length;
+    for (const c of shelf.querySelectorAll(".card")) {
+      const on = Object.hasOwn(basket, c.dataset.id), b = c.querySelector(".put");
+      c.classList.toggle("in", on); b.textContent = on ? "In the basket, take out" : "Put in the basket"; b.setAttribute("aria-label", b.textContent + ": " + c.dataset.title);
+    }
+    $("sum").textContent = n ? `${n} part${n > 1 ? "s" : ""} in the basket` : "Basket is empty";
+    $("zip").disabled = !n; $("empty").hidden = !n; $("parts").value = ids.join(",");
+    $("list").replaceChildren(...ids.map(i => {
+      const li = el("li", ""), b = el("button", "×", { type: "button", onclick: () => { delete basket[i]; show(); } });
+      b.setAttribute("aria-label", "Take out " + basket[i]); li.append(el("span", basket[i]), b); return li;
+    }));
+    $("none").hidden = +shelf.dataset.total > 0; $("more").hidden = +shelf.dataset.shown >= +shelf.dataset.total;
+    try { localStorage.setItem("sc-basket-2", JSON.stringify(basket)); } catch (e) {}
+  }
+  const query = from => { const q = new URLSearchParams(); for (const [k, v] of [["q", $("q").value.trim()], ["group", group], ["proven", proven], ["from", from || ""]]) if (v) q.set(k, v); return q.toString(); };
+  async function load(from) {
+    const mine = ++turn, q = query(from);
+    try {
+      const r = await fetch("/cards" + (q && "?" + q)); if (!r.ok) throw new Error();
+      const t = await r.text(); if (mine !== turn) return;
+      from ? shelf.insertAdjacentHTML("beforeend", t) : shelf.innerHTML = t;
+      shelf.dataset.total = r.headers.get("X-Total"); shelf.dataset.shown = r.headers.get("X-Shown");
+      if (!from) history.replaceState(null, "", "/" + (q && "?" + q));
+      show();
+    } catch (e) { if (mine === turn) $("note").textContent = "The library did not answer. Try again in a moment."; }
+  }
+  shelf.onclick = e => {
+    const b = e.target.closest(".put"); if (!b) return;
+    const c = b.closest(".card"), i = c.dataset.id; if (Object.hasOwn(basket, i)) delete basket[i]; else basket[i] = c.dataset.title; show();
+  };
+  $("chips").onclick = e => {
+    const b = e.target.closest("button.chip"); if (!b) return;
+    if (b.dataset.proven) proven = proven ? "" : "1"; else group = b.dataset.group;
+    for (const c of document.querySelectorAll("button.chip")) c.setAttribute("aria-pressed", c.dataset.proven ? !!proven : c.dataset.group === group);
+    load();
+  };
+  $("q").oninput = () => { clearTimeout(wait); wait = setTimeout(load, 200); };
+  $("more").onclick = () => load(+shelf.dataset.shown);
+  $("empty").onclick = () => { basket = {}; show(); };
+  $("take").onsubmit = () => { $("note").textContent = "Unzip it into your project's folder; README.txt inside tells the rest."; };
+  show();
+})();
+</script>
+</body>
+</html>

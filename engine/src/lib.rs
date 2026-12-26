@@ -4,6 +4,7 @@
 //! public facts about parts (package, marking, footprint, lifecycle, each with where it was read),
 //! and warnings when a part in a product in production is about to be lost. Part of hardcraft.ai.
 
+pub mod boardlib;
 pub mod bom;
 pub mod cadlib;
 pub mod catalog;
@@ -23,6 +24,7 @@ pub mod replace;
 pub mod sellers;
 pub mod settings;
 pub mod store;
+pub mod symlib;
 pub mod time;
 pub mod transfer;
 pub mod trend;

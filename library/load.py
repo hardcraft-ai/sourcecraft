@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Fill the parts library's database, which its page (library/web/) shows:
+
+    sourcecraft cad library DIR && python3 library/load.py DIR        every part: symbol, footprint, 3D model, previews
+    python3 library/load.py --source FILE.json                        [{"part", "maker", "url", "revision", "pins_page",
+                                                                      "package_page", "reads", "package_url"?, "note"?}]
+    python3 library/load.py --proven FILE.json                        [{"part", "same_footprint", "who", "board", "day", "link"?}]
+
+PARTS_DB is the database (an address psql takes; the password in PGPASSWORD). KiCad draws the previews (kicad-cli: KICAD_CLI,
+or where it is on a Mac). Each run is one transaction. A part that is no longer made here is taken out only when no board
+has proven it; sources and proven boards are never touched by a run that loads parts. Neither is ever filled in from
+memory or by guess: web/schema.sql says what each means.
+"""
+import base64
+import concurrent.futures as cf
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+K = os.environ.get("KICAD_CLI") or "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"
+
+
+def parts():
+    """What the shelf holds: (id, title, group, symbol, footprint, words). A part is a symbol, its footprint and its 3D
+    model, tied together."""
+    P = []
+    size = {"0402": "0402_1005Metric", "0603": "0603_1608Metric", "0805": "0805_2012Metric", "1206": "1206_3216Metric", "1210": "1210_3225Metric"}
+    for kind, title, group, sizes, words in (
+            ("R", "Resistor", "Passive parts", "0402 0603 0805 1206 1210", "resistance ohm"), ("C", "Capacitor, ceramic", "Passive parts", "0402 0603 0805 1206 1210", "capacitance mlcc cap"),
+            ("L", "Inductor", "Passive parts", "0402 0603 0805", "coil choke"), ("FB", "Ferrite bead", "Passive parts", "0402 0603 0805", "emi filter"), ("LED", "LED", "Diodes and LEDs", "0402 0603 0805", "light")):
+        for s in sizes.split():
+            P.append((f"{kind}_{s}", f"{title} {s}", group, "FerriteBead" if kind == "FB" else kind, f"{kind}_{size[s]}", words))
+    P.append(("Fuse_PTC_1812", "Resettable fuse 1812", "Passive parts", "Polyfuse", "Fuse_1812_4532Metric", "ptc polyfuse littelfuse 1812l"))
+    for sym, t in (("D", "Diode"), ("D_Schottky", "Schottky diode"), ("D_Zener", "Zener diode"), ("D_TVS", "TVS diode, both directions")):
+        for f in ("SOD-323", "SOD-123", "SMA", "SMB"):
+            if (sym, f) in (("D_Zener", "SMB"), ("D_TVS", "SOD-123")):
+                continue
+            P.append((f"{sym}_{f}", f"{t} {f}", "Diodes and LEDs", sym, f"D_{f}", "rectifier protection esd"))
+    for n, t, g in (("BAV99", "two diodes in series, for clamping", "Diodes and LEDs"), ("NUP2105L", "ESD protection for a CAN bus", "Diodes and LEDs"), ("PESD2CAN", "ESD protection for a CAN bus", "Diodes and LEDs"),
+                    ("2N7002", "N-channel MOSFET, 60 V", "Transistors"), ("BSS138", "N-channel MOSFET, 50 V, logic level", "Transistors"), ("AO3400A", "N-channel MOSFET, 30 V", "Transistors"), ("BSS84", "P-channel MOSFET, 50 V", "Transistors"),
+                    ("AO3401A", "P-channel MOSFET, 30 V", "Transistors"), ("MMBT3904", "NPN transistor, 40 V", "Transistors"), ("MMBT3906", "PNP transistor, 40 V", "Transistors"), ("BC847", "NPN transistor, 45 V", "Transistors"),
+                    ("BC857", "PNP transistor, 45 V", "Transistors"), ("MMBTA42", "NPN transistor, 300 V", "Transistors"), ("MMBTA92", "PNP transistor, 300 V", "Transistors")):
+        P.append((n, f"{n}: {t}", g, n, "SOT-23", "sot-23"))
+    P += [("TJA1051T-3", "TJA1051T/3: CAN transceiver with VIO", "Circuits", "TJA1051T-3", "SOIC-8_3.9x4.9mm_P1.27mm", "can fd nxp so8"),
+          ("LMR16006X", "LMR16006X: step-down converter, 60 V, 0.6 A, 700 kHz", "Circuits", "LMR16006X", "SOT-23-6", "buck regulator ti"),
+          ("LMR16006Y", "LMR16006Y: step-down converter, 60 V, 0.6 A, 2.1 MHz", "Circuits", "LMR16006Y", "SOT-23-6", "buck regulator ti"),
+          ("TPS61023", "TPS61023: step-up converter, 3.7 A switch", "Circuits", "TPS61023", "SOT-563", "boost regulator ti")]
+    P += [("SW_TS-1187A", "Push button XKB TS-1187A, 5.2 mm", "Switches and connectors", "SW_Push", "SW_Push_1P1T_XKB_TS-1187A", "tact switch reset"),
+          ("SW_JS102011SAQN", "Slide switch C&K JS102011SAQN", "Switches and connectors", "SW_SPDT", "SW_SPDT_CK_JS102011SAQN", "spdt power")]
+    P += [(f"Header_1x{n:02}", f"Pin header 1 x {n}", "Switches and connectors", f"Conn_01x{n:02}", f"PinHeader_1x{n:02}_P2.54mm_Vertical", "connector 2.54 0.1 inch") for n in range(1, 11)]
+    P += [(f"Header_2x{n:02}", f"Pin header 2 x {n}", "Switches and connectors", f"Conn_02x{n:02}_Odd_Even", f"PinHeader_2x{n:02}_P2.54mm_Vertical", "connector 2.54 0.1 inch") for n in range(2, 11)]
+    P += [(f"TestPoint_{d}mm", f"Test pad {d} mm", "Board features", "TestPoint", f"TestPoint_Pad_D{d}mm", "probe") for d in ("1.0", "1.5", "2.0")]
+    P += [(f"MountingHole_{m}", f"Mounting hole {m}", "Board features", "MountingHole", f"MountingHole_{d}mm_{m}", "screw") for d, m in (("2.2", "M2"), ("2.7", "M2.5"), ("3.2", "M3"), ("4.3", "M4"))]
+    P.append(("Fiducial", "Fiducial 1 mm", "Board features", "", "Fiducial_1mm_Mask2mm", "assembly optical"))
+    return P
+
+
+def basis(pid):
+    """What a part without a datasheet of its own is drawn from."""
+    for start, what in (("R_", "EIA chip size"), ("C_", "EIA chip size"), ("L_", "EIA chip size"), ("FB_", "EIA chip size"), ("LED_", "EIA chip size"), ("D_", "the package's common outline"),
+                        ("Header_", "2.54 mm grid, 0.64 mm pins, 1.0 mm holes"), ("TestPoint_", "a bare pad"), ("MountingHole_", "ISO metric screw sizes"), ("Fiducial", "1 mm copper in a 2 mm opening")):
+        if pid.startswith(start):
+            return what
+    return ""
+
+
+def blocks(t):
+    """The top-level symbols of a library, by name."""
+    out, depth, start, q, i = {}, 0, 0, False, 0
+    while i < len(t):
+        c = t[i]
+        if q:
+            i += c == "\\"
+            q = c != '"'
+        elif c == '"':
+            q = True
+        elif c == "(":
+            depth += 1
+            start = i if depth == 2 else start
+        elif c == ")":
+            if depth == 2 and t.startswith("(symbol", start):
+                out[t[start:i + 1].split('"')[1]] = t[start:i + 1]
+            depth -= 1
+        i += 1
+    return out
+
+
+def for_part(block, sym, name, foot):
+    """The symbol as this part's: under its name, with its footprint filled in (the page fills in the datasheet)."""
+    b = re.sub(rf'\(symbol "{re.escape(sym)}((?:_\d+_\d+)?)"', lambda m: f'(symbol "{name}{m[1]}"', block)
+    b = b.replace(f'(property "Value" "{sym}"', f'(property "Value" "{name}"', 1)
+    return b.replace('(property "Footprint" ""', f'(property "Footprint" "sourcecraft:{foot}"', 1)
+
+
+def run(*a):
+    subprocess.run([K, *a], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+
+def svg(path, scale):
+    s = open(path).read()
+    s = re.sub(r"<title>.*?</title>|<desc>.*?</desc>", "", s[s.index("<svg"):], flags=re.S)
+    w, h = map(float, re.search(r'viewBox="[\d.-]+ [\d.-]+ ([\d.]+) ([\d.]+)"', s).groups())
+    s = re.sub(r'width="[\d.]+mm" height="[\d.]+mm"', f'width="{w * scale:.0f}" height="{h * scale:.0f}"', s, count=1)
+    return re.sub(r"\s+", " ", re.sub(r"(\d\.\d{3})\d+", r"\1", s))
+
+
+def main():
+    lib = sys.argv[1]
+    syms = blocks(open(f"{lib}/sourcecraft.kicad_sym").read())
+    P = parts()
+    tmp = tempfile.mkdtemp()
+    feet = sorted({p[4] for p in P})
+    os.makedirs(f"{tmp}/p.pretty"), os.makedirs(f"{tmp}/s"), os.makedirs(f"{tmp}/f")
+    foot = {}
+    for n in feet:
+        t = open(f"{HERE}/sourcecraft.pretty/{n}.kicad_mod").read()
+        foot[n] = t.replace("${SOURCECRAFT_3DMODEL_DIR}", "${KIPRJMOD}/sourcecraft/sourcecraft.3dshapes")
+        # The preview without its texts.
+        with open(f"{tmp}/p.pretty/{n}.kicad_mod", "w") as f:
+            f.write("\n".join(l for l in t.split("\n") if not l.strip().startswith(("(property", "(fp_text", "(model"))))
+    jobs = [("sym", "export", "svg", "-o", f"{tmp}/s", f"{lib}/sourcecraft.kicad_sym"), ("fp", "export", "svg", "-l", "F.Cu,F.Mask,F.SilkS,F.CrtYd,F.Fab", "-o", f"{tmp}/f", f"{tmp}/p.pretty")]
+    models = [n for n in feet if os.path.exists(f"{HERE}/sourcecraft.3dshapes/{n}.step")]
+    for n in models:
+        t = open(f"{HERE}/sourcecraft.pretty/{n}.kicad_mod").read().replace("${SOURCECRAFT_3DMODEL_DIR}", f"{HERE}/sourcecraft.3dshapes")
+        t = "\n".join(l for l in t.split("\n") if not l.strip().startswith(("(property", "(fp_text", "(version", "(generator")))
+        xs = [abs(float(v)) for a in re.findall(r"\((?:start|end) ([\d.-]+) ([\d.-]+)\)", t) for v in a]
+        m = max(xs) + .6
+        lo = -m if "PinHeader" not in n else -2.6
+        with open(f"{tmp}/{n}.kicad_pcb", "w") as f:
+            f.write('(kicad_pcb (version 20241229) (generator "sourcecraft") (general (thickness 1.0)) (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (1 "F.Mask" user) (3 "B.Mask" user) (5 "F.SilkS" user) (13 "F.Paste" user) (31 "F.CrtYd" user) (35 "F.Fab" user) (25 "Edge.Cuts" user)) (setup) (net 0 "")\n'
+                    + t.replace('(layer "F.Cu")', '(layer "F.Cu") (at 50 50)', 1) + f'\n(gr_rect (start {50 + lo} {50 - m if lo == -m else 47.4}) (end {50 + m if lo == -m else 55.2} {50 + m}) (stroke (width .05) (type solid)) (fill no) (layer "Edge.Cuts") (uuid "11111111-1111-1111-1111-111111111111")))')
+        jobs.append(("pcb", "render", "--side", "top", "--rotate", "-42,0,28", "--perspective", "--zoom", "0.95", "-w", "440", "-h", "330", "--background", "transparent", "--quality", "basic", "-o", f"{tmp}/{n}.png", f"{tmp}/{n}.kicad_pcb"))
+    with cf.ThreadPoolExecutor(3) as ex:
+        list(ex.map(lambda j: run(*j), jobs))
+    # What goes in is what KiCad can open: every part's symbol, drawn by KiCad from the library the page will hand out.
+    own = {p[0]: for_part(syms[p[3]], p[3], p[0], p[4]) for p in P if p[3]}
+    os.makedirs(f"{tmp}/own")
+    with open(f"{tmp}/own.kicad_sym", "w") as f:
+        f.write('(kicad_symbol_lib (version 20241209) (generator "sourcecraft")\n' + "\n".join(own.values()) + "\n)\n")
+    run("sym", "export", "svg", "-o", f"{tmp}/own", f"{tmp}/own.kicad_sym")
+    gone = [p for p in own if not os.path.exists(f"{tmp}/own/{p}_unit1.svg")]
+    if gone:
+        sys.exit(f"KiCad does not draw these symbols: {', '.join(gone[:20])}")
+    s = [SCHEMA]
+    for n in feet:
+        s.append(f"insert into footprint values ({q(n)}, {q(foot[n])}, {q(svg(f'{tmp}/f/{n}.svg', 10))}) on conflict (name) do update set body = excluded.body, svg = excluded.svg;")
+    for n in models:
+        png = base64.b64encode(open(f"{tmp}/{n}.png", "rb").read()).decode()
+        s.append(f"insert into model values ({q(n)}, {q(open(f'{HERE}/sourcecraft.3dshapes/{n}.step').read())}, decode('{png}', 'base64')) on conflict (footprint) do update set step = excluded.step, png = excluded.png;")
+    for n in sorted({p[3] for p in P if p[3]}):
+        s.append(f"insert into symbol values ({q(n)}, {q(svg(f'{tmp}/s/{n}_unit1.svg', 4.2))}) on conflict (name) do update set svg = excluded.svg;")
+    for i, n in enumerate(("GND", "PWR_FLAG", "+3V3", "+5V", "+12V", "+1V8", "+BATT", "VBUS", "VCC")):
+        s.append(f"insert into supply values ({q(n)}, {i}, {q(syms[n])}) on conflict (name) do update set pos = excluded.pos, body = excluded.body;")
+    for i, (pid, title, group, sym, fp, words) in enumerate(P):
+        body = q(own[pid]) if sym else "null"
+        s.append(f"insert into part (id, pos, title, grp, words, symbol, body, footprint, basis) values ({q(pid)}, {i}, {q(title)}, {q(group)}, {q(words)}, {q(sym) if sym else 'null'}, {body}, {q(fp)}, {q(basis(pid)) if basis(pid) else 'null'})"
+                 " on conflict (id) do update set pos = excluded.pos, title = excluded.title, grp = excluded.grp, words = excluded.words, symbol = excluded.symbol, body = excluded.body, footprint = excluded.footprint, basis = excluded.basis,"
+                 " changed = case when (part.title, part.body, part.footprint) is distinct from (excluded.title, excluded.body, excluded.footprint) then now() else part.changed end;")
+    ids = ", ".join(q(p[0]) for p in P)
+    s.append(f"delete from part p where id not in ({ids}) and not exists (select from proven v where v.part = p.id);")
+    psql("\n".join(s))
+    print(f"{len(P)} parts, {len(feet)} footprints, {len(models)} models")
+
+
+SCHEMA = open(f"{HERE}/web/schema.sql").read()
+
+
+def q(s):
+    """A text as SQL's own."""
+    return "'" + str(s).replace("'", "''") + "'"
+
+
+def psql(sql):
+    db = os.environ.get("PARTS_DB") or sys.exit("PARTS_DB names no database")
+    r = subprocess.run([os.environ.get("PSQL", "psql"), "-X", "-q", "-v", "ON_ERROR_STOP=1", "-1", "-d", db, "-f", "-"], input="set client_min_messages = warning;\nset standard_conforming_strings = on;\n" + sql, text=True, capture_output=True, check=False)
+    if r.returncode:
+        sys.exit(r.stderr.strip())
+    return r.stdout.strip()
+
+
+def rows(table, path, need, may, key):
+    out = []
+    for o in json.load(open(path)):
+        if set(o) - set(need) - set(may) or any(o.get(k) in (None, "") for k in need):
+            sys.exit(f"{o.get('part')}: needs {', '.join(need)}; may have {', '.join(may)}")
+        cols = [c for c in (*need, *may) if o.get(c) is not None]
+        rest = [c for c in (*need, *may) if c not in key]
+        out.append(f"insert into {table} ({', '.join(cols)}) values ({', '.join(q(o[c]) for c in cols)}) on conflict ({', '.join(key)}) do update set {', '.join(f'{c} = excluded.{c}' for c in rest)};")
+    psql("\n".join(out))
+    print(f"{table}: {len(out)}")
+
+
+if sys.argv[1:2] == ["--source"]:
+    rows("source", sys.argv[2], ("part", "maker", "url", "revision", "pins_page", "package_page", "reads"), ("package_url", "note"), ("part",))
+elif sys.argv[1:2] == ["--proven"]:
+    rows("proven", sys.argv[2], ("part", "same_footprint", "who", "board", "day"), ("link",), ("part", "board", "who"))
+elif len(sys.argv) == 2:
+    main()
+else:
+    sys.exit(__doc__)

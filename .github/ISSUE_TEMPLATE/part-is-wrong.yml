@@ -1,0 +1,16 @@
+name: A part is wrong
+description: Pads, pin order, measures or a 3D model that did not fit the real part
+title: "Wrong part: "
+labels: [part-is-wrong]
+body:
+  - type: input
+    id: part
+    attributes: {label: Part, description: Its name on the parts page}
+    validations: {required: true}
+  - type: textarea
+    id: what
+    attributes: {label: What is wrong}
+    validations: {required: true}
+  - type: input
+    id: sheet
+    attributes: {label: Datasheet and page that say otherwise}

@@ -1,0 +1,13 @@
+(footprint "TestPoint_Pad_D2.0mm"
+	(version 20241229)
+	(generator "sourcecraft")
+	(layer "F.Cu")
+	(descr "Test point, bare round pad 2.0 mm (SourceCraft, CC0)")
+	(tags "test point pad")
+	(property "Reference" "REF**" (at 0 -2.5 0) (layer "F.SilkS") (uuid "cf09c282-22c2-51eb-8985-7577f9aa844a") (effects (font (size 1 1) (thickness 0.15))))
+	(property "Value" "TestPoint_Pad_D2.0mm" (at 0 2.5 0) (layer "F.Fab") (uuid "3201555f-fadf-53ab-8219-3e730c7519e5") (effects (font (size 1 1) (thickness 0.15))))
+	(attr exclude_from_pos_files exclude_from_bom)
+	(fp_circle (center 0 0) (end 1.5 0) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd") (uuid "b3b67a55-4b2b-520b-becc-58b0cd0b8ddd"))
+	(pad "1" smd circle (at 0 0) (size 2 2) (layers "F.Cu" "F.Mask") (uuid "34edb4ad-d9b5-575b-852e-d439b1295b69"))
+	(fp_text user "${REFERENCE}" (at 0 0 0) (layer "F.Fab") (uuid "e2c99e6d-d2c7-5764-9b4e-1687e6b5e258") (effects (font (size 0.5 0.5) (thickness 0.08))))
+)

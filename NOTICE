@@ -9,6 +9,13 @@ Command line tool (engine/)
   github.com/hardcraft-ai/formcraft, Apache-2.0, with the Svelte runtime inside, MIT). It is not kept here:
   engine/build.rs fetches the release pinned in web/formcraft.pin and checks its SHA-256 at build time.
 
+Symbols, footprints and 3D models (what engine/src/symlib.rs draws, library/): CC0 1.0, library/LICENSE
+  Our own drawings, made from each part's function and the measures and pin orders in the makers' datasheets. No
+  drawing of another library is copied.
+
+The parts library's page (library/web/)
+  pg (node-postgres), MIT: fetched by npm where the page runs, not kept here.
+
 Used on the user's machine, not distributed
   git                                   GPL-2.0; called as a separate program, each catalogue is a git repository.
   curl                                  curl licence; called as a separate program to ask the sellers.

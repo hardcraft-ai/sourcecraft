@@ -324,3 +324,28 @@ is another or changed since; one added where the part had none is not a change t
 `<org>.pretty/`, `<org>.kicad_sym` and `<org>.3dshapes/`, each footprint naming its model where it was written;
 `--as-of` writes them as they were on that day, from the archive, for an old board. KiCad's libraries are
 CC-BY-SA 4.0 with an exception for designs made with them; each copy says so in `source`.
+
+## A board's own library
+
+`sourcecraft cad board DIR` gathers everything a KiCad project draws with into the project: the symbols its schematics
+keep, the footprints of its board (test points, holes and others that are in no bill too) and their 3D models, into
+`DIR/lib` (`<name>.kicad_sym`, `<name>.pretty`, `<name>.3dshapes`). The schematics, the board and the two library
+tables are then made to use it and nothing else, every path from `${KIPRJMOD}`: the folder opens the same on a machine
+with no other library. Without `--write` it only tells what it would do. Run again, it takes in what has come since.
+
+- **Symbols.** The basic parts (resistors, capacitors, inductors, diodes, transistors, switches, plain connectors, test
+  points, supplies) come in SourceCraft's own drawing (`engine/src/symlib.rs`), made from the part's function and, where
+  a package decides the pin numbers, the maker's datasheet. One takes the place of the schematic's symbol only when
+  every pin has the same number, place and kind; else the schematic's own is kept. So no wire moves and no net changes.
+  `sourcecraft cad library DIR` writes SourceCraft's own library out: symbols, footprints and 3D models, CC0. The same
+  parts are on parts.hardcraft.ai, from a database of their own (`library/web/schema.sql`), with the datasheet pages each
+  was read from and the boards it is known to work on.
+- **Footprints.** From the project's own library, else the catalogue's, else KiCad's. One that is not on the board yet comes as
+  SourceCraft's own when there is one with the same pads (`library/make.py`: pads by IPC-7351B from the package's
+  measures); one that is on the board stays as it is, for its copper is made for those pads.
+- **3D models.** The footprint carries its model's place and turn, so a model put right once is right on every board.
+  Where KiCad has no file for a model a footprint names, SourceCraft's own is used when there is one (made
+  from the same measures as the footprints, with a small mark on top). `--models` has KiCad draw each model and tells those that
+  reach out of the courtyard; a connector over the board's edge does, rightly.
+- **Origins.** `lib/library.json` names each piece's source. What came from KiCad's libraries is CC-BY-SA 4.0 with their
+  exception for designs: a repository that hands the library itself on must say so.

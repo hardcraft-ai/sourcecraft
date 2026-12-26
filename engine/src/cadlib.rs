@@ -57,7 +57,7 @@ pub fn doc_name(kind: &str, lib_name: &str) -> String {
 }
 
 /// A footprint's file: `Lib:Name`, or a bare name looked for in every library.
-fn footprint_file(share: &Path, name: &str) -> Option<(String, PathBuf)> {
+pub(crate) fn footprint_file(share: &Path, name: &str) -> Option<(String, PathBuf)> {
     let dir = share.join("footprints");
     if let Some((lib, n)) = name.split_once(':') {
         let f = dir.join(format!("{lib}.pretty")).join(format!("{n}.kicad_mod"));
@@ -139,7 +139,7 @@ pub struct BoardRef {
 }
 
 /// The value of `(KEY "…")` or `(property "KEY" "…")` in a piece of KiCad text.
-fn quoted_after<'a>(t: &'a str, key: &str) -> Option<&'a str> {
+pub(crate) fn quoted_after<'a>(t: &'a str, key: &str) -> Option<&'a str> {
     let i = t.find(key)? + key.len();
     let rest = &t[i..];
     Some(&rest[..rest.find('"')?])
@@ -261,7 +261,7 @@ fn scratch(what: &str) -> PathBuf {
 }
 
 /// The 3D model a footprint names: its file name and the STEP found in KiCad's models.
-fn model_of(share: &Path, project: Option<&Path>, kicad_mod: &str) -> Option<(String, PathBuf)> {
+pub(crate) fn model_of(share: &Path, project: Option<&Path>, kicad_mod: &str) -> Option<(String, PathBuf)> {
     let i = kicad_mod.find("(model \"")? + 8;
     let path = &kicad_mod[i..i + kicad_mod[i..].find('"')?];
     // ${KICAD10_3DMODEL_DIR}/Lib.3dshapes/Name.step (or .wrl, whose STEP twin is what KiCad 10 has);
@@ -276,6 +276,55 @@ fn model_of(share: &Path, project: Option<&Path>, kicad_mod: &str) -> Option<(St
         f.set_extension("step");
     }
     f.is_file().then(|| (f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), f))
+}
+
+/// The footprint's 3D model as KiCad places it on a board, as a light mesh.
+pub(crate) fn mesh_of(cli: &Path, share: &Path, kicad_mod: &str, lib_name: &str, model: &Path) -> Result<String, String> {
+    let b = scratch("3d");
+    let board = b.join("one.kicad_pcb");
+    // The model where it was found, for KiCad to draw it whatever path the footprint gives.
+    let placed = with_model(kicad_mod, &model.display().to_string());
+    let t = one_board(&placed, lib_name).ok_or("not a footprint")?;
+    std::fs::write(&board, t).map_err(|e| e.to_string())?;
+    let mut c = Command::new(cli);
+    c.args(["pcb", "export", "glb", "--no-board-body", "--include-pads", "-f", "-o"]).arg(b.join("one.glb"));
+    for v in ["KICAD6_3DMODEL_DIR", "KICAD7_3DMODEL_DIR", "KICAD8_3DMODEL_DIR", "KICAD9_3DMODEL_DIR", "KICAD10_3DMODEL_DIR"] {
+        c.arg("-D").arg(format!("{v}={}", share.join("3dmodels").display()));
+    }
+    let _ = c.arg(&board).output();
+    let m = std::fs::read(b.join("one.glb")).map_err(|e| e.to_string()).and_then(|g| mesh_of_glb(&g));
+    let _ = std::fs::remove_dir_all(&b);
+    m
+}
+
+/// The footprint with its (first) 3D model's file named anew; its place and turn stay.
+pub(crate) fn with_model(kicad_mod: &str, path: &str) -> String {
+    let mut m = kicad_mod.to_string();
+    if let Some(s) = m.find("(model \"").map(|i| i + 8) {
+        if let Some(e) = m[s..].find('"') {
+            m.replace_range(s..s + e, path);
+        }
+    }
+    m
+}
+
+/// How a file is named in KiCad: from the project's folder (`${KIPRJMOD}`) when it lies inside one, so
+/// that the project can be moved to another machine; else by its whole path.
+pub(crate) fn named_from_project(file: &Path) -> String {
+    let whole = std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf());
+    let is_project = |d: &Path| std::fs::read_dir(d).is_ok_and(|r| r.filter_map(|e| e.ok()).any(|e| e.path().extension().is_some_and(|x| x == "kicad_pro")));
+    match whole.ancestors().skip(1).find(|d| is_project(d)).and_then(|d| whole.strip_prefix(d).ok()) {
+        Some(rel) => format!("${{KIPRJMOD}}/{}", rel.to_string_lossy().replace('\\', "/")),
+        None => whole.display().to_string(),
+    }
+}
+
+/// How far (mm) a 3D model reaches out of the footprint's courtyard, and its size.
+pub(crate) fn reach(kicad_mod: &str, mesh: &str) -> Option<(f64, (f64, f64, f64))> {
+    let (c, m) = (courtyard(kicad_mod)?, mesh_extent(mesh)?);
+    // The model is drawn with the board's y one way or the other: the nearer reading counts.
+    let over = |cy0: f64, cy1: f64| (c.0 - m.0).max(m.2 - c.2).max(cy0 - m.1).max(m.3 - cy1);
+    Some((over(c.1, c.3).min(over(-c.3, -c.1)), (m.2 - m.0, m.3 - m.1, m.4)))
 }
 
 /// The footprint on a board of its own, for KiCad to make the 3D view of.
@@ -536,30 +585,10 @@ pub fn take(cat: &Catalog, p: &Json, facts_dir: &Path, again: bool, board: Optio
                         Some((mname, mfile)) => {
                             doc.set("model_name", mname.as_str().into());
                             doc.set("step", std::fs::read_to_string(&mfile).unwrap_or_default().into());
-                            let b = scratch("3d");
-                            let board = b.join("one.kicad_pcb");
-                            // The model where it was found, for KiCad to draw it whatever path the footprint gives.
-                            let mut placed = kicad_mod.clone();
-                            if let Some(i) = placed.find("(model \"") {
-                                let s = i + 8;
-                                if let Some(e) = placed[s..].find('"') {
-                                    placed.replace_range(s..s + e, &mfile.display().to_string());
-                                }
+                            match mesh_of(&cli, &share, &kicad_mod, &lib_name, &mfile) {
+                                Ok(m) => doc.set("mesh", m.into()),
+                                Err(e) => said.push(format!("{lib_name}: no 3D view ({e})")),
                             }
-                            if let Some(t) = one_board(&placed, &lib_name) {
-                                let _ = std::fs::write(&board, t);
-                                let mut c = Command::new(&cli);
-                                c.args(["pcb", "export", "glb", "--no-board-body", "--include-pads", "-f", "-o"]).arg(b.join("one.glb"));
-                                for v in ["KICAD6_3DMODEL_DIR", "KICAD7_3DMODEL_DIR", "KICAD8_3DMODEL_DIR", "KICAD9_3DMODEL_DIR", "KICAD10_3DMODEL_DIR"] {
-                                    c.arg("-D").arg(format!("{v}={}", share.join("3dmodels").display()));
-                                }
-                                let _ = c.arg(&board).output();
-                                match std::fs::read(b.join("one.glb")).map_err(|e| e.to_string()).and_then(|g| mesh_of_glb(&g)) {
-                                    Ok(m) => doc.set("mesh", m.into()),
-                                    Err(e) => said.push(format!("{lib_name}: no 3D view ({e})")),
-                                }
-                            }
-                            let _ = std::fs::remove_dir_all(&b);
                         }
                         None => said.push(format!("{lib_name}: no 3D model found")),
                     }
@@ -671,12 +700,7 @@ pub fn export(cat: &Catalog, dir: &Path, parts: &[Json], as_of: Option<&str>) ->
                     let mname = text(&d, "model_name");
                     std::fs::write(shapes.join(&mname), step).map_err(|e| e.to_string())?;
                     models += 1;
-                    if let Some(i) = m.find("(model \"") {
-                        let s = i + 8;
-                        if let Some(e) = m[s..].find('"') {
-                            m.replace_range(s..s + e, &shapes.join(&mname).display().to_string());
-                        }
-                    }
+                    m = with_model(&m, &named_from_project(&shapes.join(&mname)));
                 }
                 std::fs::write(pretty.join(format!("{name}.kicad_mod")), m).map_err(|e| e.to_string())?;
                 fps += 1;
@@ -703,7 +727,7 @@ pub fn export(cat: &Catalog, dir: &Path, parts: &[Json], as_of: Option<&str>) ->
 }
 
 /// The numbers a text gives after each `key` ("(pad \"" or "(number \""), up to the next quote.
-fn numbers_after(t: &str, key: &str) -> Vec<String> {
+pub(crate) fn numbers_after(t: &str, key: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut rest = t;
     while let Some(i) = rest.find(key) {
@@ -719,7 +743,7 @@ fn numbers_after(t: &str, key: &str) -> Vec<String> {
 }
 
 /// The top-level items of a footprint (its pads, lines, texts), each as its text.
-fn items(kicad_mod: &str) -> Vec<&str> {
+pub(crate) fn items(kicad_mod: &str) -> Vec<&str> {
     let b = kicad_mod.as_bytes();
     let (mut depth, mut in_str, mut start, mut out) = (0i32, false, 0usize, Vec::new());
     let mut i = 0;
@@ -750,7 +774,7 @@ fn items(kicad_mod: &str) -> Vec<&str> {
 }
 
 /// The courtyard's extent in mm: (min x, min y, max x, max y).
-fn courtyard(kicad_mod: &str) -> Option<(f64, f64, f64, f64)> {
+pub(crate) fn courtyard(kicad_mod: &str) -> Option<(f64, f64, f64, f64)> {
     let mut pts: Vec<(f64, f64)> = Vec::new();
     for it in items(kicad_mod).into_iter().filter(|it| it.starts_with("(fp_") && it.contains("\"F.CrtYd\"")) {
         for key in ["(start ", "(end ", "(xy ", "(center ", "(mid "] {
@@ -777,7 +801,7 @@ fn courtyard(kicad_mod: &str) -> Option<(f64, f64, f64, f64)> {
 }
 
 /// The mesh's extent on the board in mm: (min x, min y, max x, max y), its height apart.
-fn mesh_extent(mesh: &str) -> Option<(f64, f64, f64, f64, f64)> {
+pub(crate) fn mesh_extent(mesh: &str) -> Option<(f64, f64, f64, f64, f64)> {
     let m = Json::parse(mesh).ok()?;
     let mut e = (f64::MAX, f64::MAX, f64::MIN, f64::MIN, f64::MIN);
     let mut low = f64::MAX;
@@ -840,15 +864,12 @@ pub fn check(cat: &Catalog, p: &Json, facts_dir: &Path) -> Vec<(&'static str, St
         if text(f, "step").is_empty() {
             out.push(("warn", "no 3D model: the board's 3D view and the box around it miss this part".into()));
         }
-        match (courtyard(&text(f, "kicad_mod")), mesh_extent(&text(f, "mesh"))) {
-            (Some(c), Some(m)) => {
-                // The model is drawn with the board's y one way or the other: the nearer reading counts.
-                let over = |cy0: f64, cy1: f64| (c.0 - m.0).max(m.2 - c.2).max(cy0 - m.1).max(m.3 - cy1);
-                let worst = over(c.1, c.3).min(over(-c.3, -c.1));
+        match (courtyard(&text(f, "kicad_mod")), reach(&text(f, "kicad_mod"), &text(f, "mesh"))) {
+            (Some(_), Some((worst, (w, d, h)))) => {
                 if worst > 0.25 {
                     out.push(("warn", format!("the 3D model reaches {worst:.2} mm out of the courtyard: wrong model, or placed off")));
                 } else {
-                    out.push(("ok", format!("the 3D model ({:.1} × {:.1} × {:.1} mm) sits inside the courtyard", m.2 - m.0, m.3 - m.1, m.4)));
+                    out.push(("ok", format!("the 3D model ({w:.1} × {d:.1} × {h:.1} mm) sits inside the courtyard")));
                 }
             }
             (None, _) if !generic => out.push(("warn", "the footprint has no courtyard".into())),

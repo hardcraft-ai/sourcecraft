@@ -9,6 +9,10 @@ catalogue is a folder of JSON files in your own git repository.
 
 > **Demo:** [sourcecraft.hardcraft.ai](https://sourcecraft.hardcraft.ai), a made-up organisation.
 >
+> **Parts for KiCad:** [parts.hardcraft.ai](https://parts.hardcraft.ai), symbols, footprints and 3D models of our own, free for
+> any use (CC0): put them in the basket, take them as one ZIP. The page, the search
+> and the ZIP come straight from a PostgreSQL database that [library/load.py](library/load.py) fills; [library/web/](library/web/) serves it.
+>
 > **Status:** early. The catalogue, the sellers (DigiKey, Mouser and JLCPCB), stock and needs, products with their states and
 > bills of materials, the watch, the web view, preferred parts and approved alternates work; the public facts have their first parts. The
 > plan is in [docs/catalogue.md](docs/catalogue.md).
@@ -92,6 +96,7 @@ sourcecraft product order NODE --on 2027-01-15 --boards 80   # the watch measure
 sourcecraft refresh --risky                 # only the parts at risk, several times a day
 sourcecraft currency EUR                   # prices summed in euros, at the ECB's daily rates
 sourcecraft settings                       # every setting, where it is kept, how it is changed
+sourcecraft cad board DIR --write          # a KiCad project's own library: all it draws with, in its own folder
 sourcecraft cad take --product board       # footprints, symbols and 3D models from KiCad into the catalogue
 sourcecraft cad take --product board --project ~/boards/board   # also from the board's own KiCad project
 sourcecraft cad check --product board      # pins against pads, pads against the datasheet, model against courtyard
@@ -138,7 +143,8 @@ check in its review and the markings in its 3D view.
 ## Licences
 
 Code is licensed under the [Apache License 2.0](LICENSE). Documentation ([docs/](docs/LICENSE)) and the public facts
-([facts/](facts/LICENSE)) are licensed under CC BY 4.0.
+([facts/](facts/LICENSE)) are licensed under CC BY 4.0. The parts library ([library/](library/LICENSE): symbols, footprints,
+3D models, and what `sourcecraft cad library` writes) is CC0 1.0: use it for anything, no credit asked.
 
 The repository contains original work only. Facts about parts are read from the makers' datasheets and written in our
 own words, with the datasheet's address as the reference; no datasheet text, table or figure is copied. See
