@@ -13,7 +13,7 @@ import re
 import sys
 
 MEASURES = ("pitch", "body_along", "body_across", "span_across", "lead_width", "foot_length", "height_max", "exposed_pad")
-MAY = ("sides", "lead_form", "lead_end", "row_spacing", "span_along", "other_leads")
+MAY = ("sides", "lead_form", "lead_end", "row_spacing", "span_along", "other_leads", "places", "radial")
 # Kinds two careful readers may give the same pin, and the one that is right for both. Any other pair is a difference.
 KINDS = {("input", "passive"): "passive", ("output", "power_out"): "power_out", ("output", "tri_state"): "tri_state", ("open_collector", "output"): "open_collector",
          ("passive", "power_out"): "passive", ("output", "passive"): "passive", ("input", "power_in"): "power_in", ("bidirectional", "input"): "bidirectional",
@@ -110,7 +110,7 @@ def agree(a, b):
         off = [k for k in ask if (m.get(k) is not None or n.get(k) is not None) and not close(m.get(k), n.get(k))]
         u, v = each_pad(m), each_pad(n)
         off += [f"pad {k}" for k in sorted(set(u) | set(v)) if k not in u or k not in v or not close(u[k], v[k])]
-        if m.get("odd_shapes") or n.get("odd_shapes"):
+        if (m.get("odd_shapes") or n.get("odd_shapes")) and not (m.get("shapes") and m.get("shapes") == n.get("shapes")):
             why.append("the maker's land pattern has pads that are not plain rectangles")
         elif off:
             why.append("land pattern: " + ", ".join(f"{k} {m.get(k)} or {n.get(k)}" if k in LAND else k for k in off[:4]))

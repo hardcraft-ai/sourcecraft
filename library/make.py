@@ -135,6 +135,14 @@ class Foot:
         dr = f" (drill {f(drill)})" if drill else ""
         self.out.append(f'(pad "{n}" {typ} {shape} (at {f(x)} {f(y)}) (size {f(w)} {f(h)}){dr} (layers {layers}){rr}{" " + more if more else ""} (uuid "{self.id()}"))')
 
+    def shaped(self, n, x, y, anchor, primitive, layers='"F.Cu" "F.Mask" "F.Paste"', round_=False):
+        """A pad of a shape of its own: `primitive` in KiCad's words, measured from the anchor, which lies on its copper."""
+        self.out.append(f'(pad "{n}" smd custom (at {f(x)} {f(y)}) (size {f(anchor)} {f(anchor)}) (layers {layers}) (options (clearance outline) (anchor {"circle" if round_ else "rect"})) (primitives {primitive}) (uuid "{self.id()}"))')
+
+    def polygon(self, n, pts, anchor, at, **more):
+        x, y = at
+        self.shaped(n, x, y, anchor, "(gr_poly (pts " + " ".join(f"(xy {f(u - x)} {f(v - y)})" for u, v in pts) + ") (width 0) (fill yes))", **more)
+
     def yard(self, x, y):                      # on a 0.01 grid, outwards
         up = lambda v: math.ceil(v * 100 - 1e-6) / 100
         self.top, self.low = -up(y), up(y)

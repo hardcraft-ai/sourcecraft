@@ -186,6 +186,7 @@ def main(lib):
 def shape(body, step):
     """What makes a footprint this one: its pads, the room it takes and the height of its model."""
     pads = [(n, tuple(float(v) for v in at.split()[:2] + size.split())) for n, at, size in re.findall(r'\(pad "([^"]*)" .*?\(at ([^)]*)\) \(size ([^)]*)\)', body)]
+    pads += [(f"{n} shape", tuple(float(v) for v in xy.split())) for n, pts in re.findall(r'\(pad "([^"]*)" smd custom (.*)', body) for xy in re.findall(r"\((?:xy|center|end) ([^)]*)\)", pts)]
     yard = [float(v) for l in body.split("\n") if '"F.CrtYd"' in l for a in re.findall(r"\((?:start|end|xy) ([\d. -]+)\)", l) for v in a.split()]
     high = [float(v) for v in re.findall(r"CARTESIAN_POINT\('[^']*',\([^,]*,[^,]*,([^)]*)\)\)", step)]
     return sorted(pads), max(map(abs, yard), default=0), max(high, default=0)

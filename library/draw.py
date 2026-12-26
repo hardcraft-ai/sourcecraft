@@ -60,6 +60,13 @@ def sides(p):
 
 def lands(p):
     """Every lead: (its place in order, side 0-3, distance along that side, reach (half the span), width, foot)."""
+    other = {str(n): o for o in p.get("other_leads") or [] for n in o["pins"]}
+    if p.get("places"):                          # told lead by lead: side, distance along it, and the tip's from the body's middle when it differs
+        out = []
+        for k in range(1, p["leads"] + 1):
+            q, o = p["places"][str(k)], other.get(str(k), {})
+            out.append((k, q["side"], q["along"], [2 * v for v in q["tip"]] if q.get("tip") else p["span_across"], o.get("width") or p["lead_width"], o.get("length") or p["foot_length"]))
+        return out
     left, bottom, right, top = sides(p)
     e = p.get("pitch") or 0
     if not e and p["leads"] > 2:
@@ -77,10 +84,6 @@ def lands(p):
         for row, body in ((rows[0], "body_along"), (rows[1], "body_across"), (rows[2], "body_along"), (rows[3], "body_across")):
             if len(row) > 1 and (len(row) - 1) * e + p["lead_width"][0] > p[body][1] + .1:
                 raise No(f"{len(row)} leads at {e} mm do not fit on a body of {p[body][1]} mm")
-    other = {}
-    for o in p.get("other_leads") or []:
-        for n in o["pins"]:
-            other[str(n)] = o
     out, k = [], 0
     for side, row in enumerate(rows):
         for v in row:
@@ -194,6 +197,8 @@ def footprint(p, pretty, shapes, seen, land=None, bar=None):
     """Draw the package; the same pads drawn before are used again. Returns the footprint's name. `bar`: the lead a diode's
     cathode bar stands by, 0 when it works both ways and has none; None for all else, which gets a dot at pin 1."""
     if p["mount"] != "smd":
+        if p.get("radial"):
+            return radial(p, seen)
         raise No("through-hole: not drawn yet")
     for k in ("body_along", "body_across", "span_across", "lead_width", "foot_length", "height_max"):
         if not p.get(k):
@@ -236,12 +241,16 @@ def footprint(p, pretty, shapes, seen, land=None, bar=None):
     if ep:
         el = m.get("ep_land") or ep
         pads.append((p["leads"] + 1, *(agree.each_pad(m).get("EP") or (0, 0, el[1], el[0]))))
+    odd = {str(n): o for o in m.get("shapes") or [] for n in o["pins"]}
+    one = [set(o["with"]) | set(o["pins"]) for o in odd.values() if o.get("with")]      # pads the maker draws as one piece of copper
     for i, a in enumerate(pads):
         for b in pads[i + 1:]:
+            if any({str(a[0]), str(b[0])} <= s for s in one):
+                continue
             gap = apart(a, b)
             if gap < (LEAST if m else GAP) - .001:
                 raise No(f"pads {a[0]} and {b[0]} would be {gap:.2f} mm apart")
-    key = tuple((str(k), *(round(v, 3) for v in r)) for k, *r in pads)
+    key = tuple((str(k), *(round(v, 3) for v in r)) for k, *r in pads) + (json.dumps([m.get("shapes"), m.get("paste_margin")]),)
     bw, bl, h = sum(p["body_across"]) / 2, sum(p["body_along"]) / 2, p["height_max"]
     body = (round(bw, 1), round(bl, 1), round(h, 1))
     if (key, body, bar) in seen:
@@ -284,12 +293,14 @@ def footprint(p, pretty, shapes, seen, land=None, bar=None):
             for i in range(nx):
                 for j in range(ny):
                     foot.pad("", x + (i - (nx - 1) / 2) * w / nx, y + (j - (ny - 1) / 2) * h_ / ny, pw, ph, '"F.Paste"', radius=.05)
+        elif str(k) in odd:
+            shaped(foot, k, x, y, odd[str(k)])
         else:
-            foot.pad(k, x, y, w, h_)
+            foot.pad(k, x, y, w, h_, more=f"(solder_paste_margin {f(m['paste_margin'])})" if m.get("paste_margin") else "")
     foot.write(name)
 
     solids = [box("black", -bw / 2, bw / 2, -bl / 2, bl / 2, .02 if kind == "leadless" else .08, h)]
-    for k, x, y, w, h_ in [] if L else pads[:p["leads"]]:
+    for k, x, y, w, h_ in [] if L else [q for q in pads[:p["leads"]] if str(q[0]) not in odd]:
         x0, x1, y0, y1 = max(x - w / 2, -bw / 2), min(x + w / 2, bw / 2), max(y - h_ / 2, -bl / 2), min(y + h_ / 2, bl / 2)
         if x1 - x0 < .05 or y1 - y0 < .05:
             raise No(f"pad {k} lies outside the package")
@@ -318,6 +329,71 @@ def footprint(p, pretty, shapes, seen, land=None, bar=None):
     if bar is None:
         solids.append(plate("mark", [(x - bw / 2 + r * 3, y + bl / 2 - r * 3) for x, y in disc(r, 16)], h, h + .01))
     make.save(name, what, solids + mark("mark", 0, 0, h, min(bw * .3, bl * .5, 3)))
+    return name
+
+
+def shaped(foot, k, x, y, o):
+    """A pad that is no rectangle: a polygon, or a ring round a hole in the board (a microphone's sound port)."""
+    if o.get("polygon"):
+        return foot.polygon(k, o["polygon"], o["anchor"][2], o["anchor"][:2])
+    (out, inn), arc = o["ring"], lambda r, a: (x + r * math.cos(a), y + r * math.sin(a))
+    mid, w = (out + inn) / 4, (out - inn) / 2
+    foot.shaped(k, x + mid, y, w, f"(gr_circle (center {f(-mid)} 0) (end 0 0) (width {f(w)}) (fill no))", '"F.Cu" "F.Mask"', round_=True)
+    if o.get("hole"):
+        foot.pad("", x, y, o["hole"], o["hole"], '"*.Cu" "*.Mask"', "circle", o["hole"], "np_thru_hole")
+    out, inn, gap = o["paste"]                   # the paste in four parts, so that the gas gets out and none runs into the hole
+    for q in range(4):
+        ends = lambda d: (q * math.pi / 2 + math.asin(gap / d), (q + 1) * math.pi / 2 - math.asin(gap / d))
+        (a0, a1), (b0, b1) = ends(out), ends(inn)
+        pts = [arc(out / 2, a0 + (a1 - a0) * i / 12) for i in range(13)] + [arc(inn / 2, b1 - (b1 - b0) * i / 12) for i in range(13)]
+        foot.polygon("", pts, .1, arc((out + inn) / 4, (q + .5) * math.pi / 2), layers='"F.Paste"', round_=True)
+
+
+def radial(p, seen):
+    """Leads in one row through the board, the body standing on them and off to one side; seen from above, the front is down.
+    Pin 1 is the origin, as in the headers."""
+    r, n, e = p["radial"], p["leads"], p["pitch"]
+    lead = math.hypot(p["lead_width"][1], r["lead_thickness"])
+    hole = math.ceil((lead + .2) * 10) / 10      # IPC-2222 level B: 0.2 over the largest lead
+    pad = round(hole + .6, 1)
+    if e - pad < .5:
+        raise No("the leads stand too close for round pads")
+    bw, h, back, lens = sum(p["body_along"]) / 2, p["height_max"], r["back"], r.get("lens")
+    name, front = title(p), r["depth"] - back
+    key = (name, hole, pad, bw, h, json.dumps(r))
+    if key in seen:
+        return seen[key]
+    while name in seen.values():
+        name += "_2"
+    seen[key] = name
+    what = f"{p['name']}, {n} leads in a row at {f(e)} mm, body {f(bw)} x {f(r['depth'])} mm, holes {f(hole)} mm"
+    foot, mid = Foot(name, what, "package " + p["name"].split()[0].lower(), "tht"), (n - 1) * e / 2
+    x0, x1, low = mid - bw / 2, mid + bw / 2, front + (lens["r"] if lens else 0)
+    foot.top, foot.low = -back - .5, low + .5
+    X0, X1 = min(x0, -pad / 2) - .25, max(x1, (n - 1) * e + pad / 2) + .25
+    foot.path("F.CrtYd", [(X0, -back - .25), (X1, -back - .25), (X1, low + .25), (X0, low + .25)], .05)
+    bow = [(mid + lens["r"] * math.cos(a), front + lens["r"] * math.sin(a)) for a in (math.pi * i / 16 for i in range(17))] if lens else []
+    foot.path("F.Fab", [(x0, -back), (x1, -back), (x1, front), *bow, (x0, front)], .1)
+    foot.line("F.SilkS", (x0, front + .11), (mid - lens["r"] - .11 if lens else x1, front + .11), .12)
+    if lens:
+        foot.path("F.SilkS", [(mid + (lens["r"] + .11) * math.cos(a), front + .11 + lens["r"] * math.sin(a)) for a in (math.pi * i / 16 for i in range(17))], .12, close=False)
+        foot.line("F.SilkS", (mid + lens["r"] + .11, front + .11), (x1, front + .11), .12)
+    foot.line("F.SilkS", (x0, -back - .11), (x1, -back - .11), .12)
+    foot.circle("F.SilkS", (-pad / 2 - .35, -back + .1), .1, .12, "yes")
+    for k in range(n):
+        foot.pad(k + 1, k * e, 0, pad, pad, '"*.Cu" "*.Mask"', "rect" if k == 0 else "circle", hole, "thru_hole")
+    foot.write(name)
+    z = r["bottom"]
+    solids = [box("black", x0, x1, -front, back, z, h)]
+    if lens:                                     # a half cylinder with a dome on it, in slices
+        half = lambda q: [(mid + q * math.cos(a), -front + .001 - q * math.sin(a)) for a in (math.pi * (16 - i) / 16 for i in range(17))]
+        solids.append(plate("black", half(lens["r"]), z, lens["centre"]))
+        for i in range(5):
+            u = lens["r"] * i / 5
+            solids.append(plate("black", half(math.sqrt(lens["r"] ** 2 - (u + lens["r"] / 10) ** 2)), lens["centre"] + u, lens["centre"] + u + lens["r"] / 5))
+    b, t = p["lead_width"][1] / 2, r["lead_thickness"] / 2
+    solids += [box("tin", k * e - b, k * e + b, -t, t, -3, z) for k in range(n)]
+    make.save(name, what, solids + mark("mark", mid, (back - front) / 2, h, 1.5))
     return name
 
 
