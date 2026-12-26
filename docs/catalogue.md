@@ -337,7 +337,9 @@ with no other library. Without `--write` it only tells what it would do. Run aga
   points, supplies) come in SourceCraft's own drawing (`engine/src/symlib.rs`), made from the part's function and, where
   a package decides the pin numbers, the maker's datasheet. One takes the place of the schematic's symbol only when
   every pin has the same number, place and kind; else the schematic's own is kept. So no wire moves and no net changes.
-  `sourcecraft cad library DIR` writes SourceCraft's own library out: symbols, footprints and 3D models, CC0.
+  `sourcecraft cad library DIR` writes SourceCraft's own library out: symbols, footprints and 3D models, CC0. The same
+  parts are on parts.hardcraft.ai, from a database of their own (`library/web/schema.sql`), with the datasheet pages each
+  was read from and the boards it is known to work on.
 - **Footprints.** From the project's own library, else the catalogue's, else KiCad's. One that is not on the board yet comes as
   SourceCraft's own when there is one with the same pads (`library/make.py`: pads by IPC-7351B from the package's
   measures); one that is on the board stays as it is, for its copper is made for those pads.

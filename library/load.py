@@ -1,24 +1,18 @@
 #!/usr/bin/env python3
-"""The library's page: one HTML file with every part, a basket and a ZIP made in the browser.
+"""Fill the parts library's database, which its page (library/web/) shows:
 
-    sourcecraft cad library DIR && python3 library/site.py DIR OUT.html
+    sourcecraft cad library DIR && python3 library/load.py DIR        every part: symbol, footprint, 3D model, previews
+    python3 library/load.py --source FILE.json                        [{"part", "maker", "url", "revision", "pins_page",
+                                                                      "package_page", "reads", "package_url"?, "note"?}]
+    python3 library/load.py --proven FILE.json                        [{"part", "same_footprint", "who", "board", "day", "link"?}]
 
-KiCad draws the previews (kicad-cli: KICAD_CLI, or where it is on a Mac). The page asks no server for anything: the
-symbols, footprints and 3D models are inside it, packed.
-
-Two files beside this one say how far a part can be trusted; neither is ever filled in from memory or by guess:
-
-sources.json: {part id: {"maker", "url", "revision", "pins_page", "package_page", "reads"}}, the maker's datasheet the
-facts were read from, the PDF pages, and how many readers working apart got the same (1 or 2).
-
-proven.json: [{"part", "footprint", "by", "board", "date", "link"}], boards that were made, soldered and work.
-"footprint" is "this" when the board carried the footprint given here, "other" when it had one of its own: that proves
-the part and its pins, not our pads. "by" and "board" are published: only what whoever reports it wishes to be shown.
+PARTS_DB is the database (an address psql takes; the password in PGPASSWORD). KiCad draws the previews (kicad-cli: KICAD_CLI,
+or where it is on a Mac). Each run is one transaction. A part that is no longer made here is taken out only when no board
+has proven it; sources and proven boards are never touched by a run that loads parts. Neither is ever filled in from
+memory or by guess: web/schema.sql says what each means.
 """
 import base64
 import concurrent.futures as cf
-import gzip
-import html
 import json
 import os
 import re
@@ -74,21 +68,6 @@ def basis(pid):
     return ""
 
 
-def trust(ids):
-    """sources.json and proven.json, refused when they say something the page could not stand behind."""
-    src, seen = (json.load(open(f"{HERE}/{n}.json")) for n in ("sources", "proven"))
-    page = lambda v: isinstance(v, int) and v > 0
-    for pid, s in src.items():
-        if pid not in ids or not s.get("maker") or not s.get("revision") or not str(s.get("url", "")).startswith("https://") or not page(s.get("pins_page")) or not page(s.get("package_page")) or s.get("reads") not in (1, 2):
-            sys.exit(f"sources.json: {pid}: a part of the page, maker, revision, https url, pins_page, package_page and reads (1 or 2) are all needed")
-    out = {}
-    for b in seen:
-        if b.get("part") not in ids or b.get("footprint") not in ("this", "other") or not b.get("by") or not b.get("board") or not re.fullmatch(r"\d{4}-\d\d-\d\d", b.get("date", "")) or not str(b.get("link") or "https://").startswith("https://"):
-            sys.exit(f"proven.json: {b}: part, footprint (this or other), by, board and date (YYYY-MM-DD) are needed, link is https")
-        out.setdefault(b["part"], []).append({k: b[k] for k in ("footprint", "by", "board", "date", "link") if b.get(k)})
-    return src, out
-
-
 def blocks(t):
     """The top-level symbols of a library, by name."""
     out, depth, start, q, i = {}, 0, 0, False, 0
@@ -110,11 +89,10 @@ def blocks(t):
     return out
 
 
-def for_part(block, sym, name, foot, sheet=""):
-    """The symbol as this part's: under its name, with its footprint and datasheet filled in."""
-    b = block.replace(f'(symbol "{sym}"', f'(symbol "{name}"', 1).replace(f'(symbol "{sym}_', f'(symbol "{name}_')
+def for_part(block, sym, name, foot):
+    """The symbol as this part's: under its name, with its footprint filled in (the page fills in the datasheet)."""
+    b = re.sub(rf'\(symbol "{re.escape(sym)}((?:_\d+_\d+)?)"', lambda m: f'(symbol "{name}{m[1]}"', block)
     b = b.replace(f'(property "Value" "{sym}"', f'(property "Value" "{name}"', 1)
-    b = b.replace('(property "Datasheet" ""', f'(property "Datasheet" "{sheet}"', 1)
     return b.replace('(property "Footprint" ""', f'(property "Footprint" "sourcecraft:{foot}"', 1)
 
 
@@ -131,10 +109,9 @@ def svg(path, scale):
 
 
 def main():
-    lib, out = sys.argv[1], sys.argv[2]
+    lib = sys.argv[1]
     syms = blocks(open(f"{lib}/sourcecraft.kicad_sym").read())
     P = parts()
-    sources, proven = trust({p[0] for p in P})
     tmp = tempfile.mkdtemp()
     feet = sorted({p[4] for p in P})
     os.makedirs(f"{tmp}/p.pretty"), os.makedirs(f"{tmp}/s"), os.makedirs(f"{tmp}/f")
@@ -159,26 +136,69 @@ def main():
         jobs.append(("pcb", "render", "--side", "top", "--rotate", "-42,0,28", "--perspective", "--zoom", "0.95", "-w", "440", "-h", "330", "--background", "transparent", "--quality", "basic", "-o", f"{tmp}/{n}.png", f"{tmp}/{n}.kicad_pcb"))
     with cf.ThreadPoolExecutor(3) as ex:
         list(ex.map(lambda j: run(*j), jobs))
-    b64 = lambda b: base64.b64encode(b).decode()
-    data = {"parts": [], "sym": {}, "foot": {}, "symsvg": {}, "footsvg": {}, "png": {}}
-    for pid, title, group, sym, fp, words in P:
-        data["parts"].append({"id": pid, "t": title, "g": group, "s": sym, "f": fp, "w": words, "m": fp in models, "src": sources.get(pid), "basis": basis(pid), "ok": proven.get(pid, [])})
-        if sym:
-            data["sym"][pid] = for_part(syms[sym], sym, pid, fp, sources.get(pid, {}).get("url", ""))
-            data["symsvg"].setdefault(sym, svg(f"{tmp}/s/{sym}_unit1.svg", 4.2))
+    # What goes in is what KiCad can open: every part's symbol, drawn by KiCad from the library the page will hand out.
+    own = {p[0]: for_part(syms[p[3]], p[3], p[0], p[4]) for p in P if p[3]}
+    os.makedirs(f"{tmp}/own")
+    with open(f"{tmp}/own.kicad_sym", "w") as f:
+        f.write('(kicad_symbol_lib (version 20241209) (generator "sourcecraft")\n' + "\n".join(own.values()) + "\n)\n")
+    run("sym", "export", "svg", "-o", f"{tmp}/own", f"{tmp}/own.kicad_sym")
+    gone = [p for p in own if not os.path.exists(f"{tmp}/own/{p}_unit1.svg")]
+    if gone:
+        sys.exit(f"KiCad does not draw these symbols: {', '.join(gone[:20])}")
+    s = [SCHEMA]
     for n in feet:
-        data["foot"][n] = foot[n]
-        data["footsvg"][n] = svg(f"{tmp}/f/{n}.svg", 10)
+        s.append(f"insert into footprint values ({q(n)}, {q(foot[n])}, {q(svg(f'{tmp}/f/{n}.svg', 10))}) on conflict (name) do update set body = excluded.body, svg = excluded.svg;")
     for n in models:
-        data["png"][n] = b64(open(f"{tmp}/{n}.png", "rb").read())
-    data["power"] = [syms[n] for n in ("GND", "PWR_FLAG", "+3V3", "+5V", "+12V", "+1V8", "+BATT", "VBUS", "VCC")]
-    step = {n: open(f"{HERE}/sourcecraft.3dshapes/{n}.step").read() for n in models}
-    page = open(f"{HERE}/site.html").read()
-    pack = lambda o: b64(gzip.compress(json.dumps(o, separators=(",", ":")).encode(), 9, mtime=0))
-    page = page.replace("@@COUNT@@", str(len(P))).replace("@@DATA@@", pack(data)).replace("@@STEP@@", pack(step)).replace("@@LICENSE@@", html.escape(open(f"{HERE}/LICENSE").read()))
-    page = page.replace("@@LIST@@", "".join(f"<li>{html.escape(p[1])}</li>" for p in P))
-    open(out, "w").write(page)
-    print(f"{out}: {len(P)} parts, {len(feet)} footprints, {len(models)} models, {len(sources)} with a source, {len(proven)} proven, {len(page) / 1e6:.2f} MB")
+        png = base64.b64encode(open(f"{tmp}/{n}.png", "rb").read()).decode()
+        s.append(f"insert into model values ({q(n)}, {q(open(f'{HERE}/sourcecraft.3dshapes/{n}.step').read())}, decode('{png}', 'base64')) on conflict (footprint) do update set step = excluded.step, png = excluded.png;")
+    for n in sorted({p[3] for p in P if p[3]}):
+        s.append(f"insert into symbol values ({q(n)}, {q(svg(f'{tmp}/s/{n}_unit1.svg', 4.2))}) on conflict (name) do update set svg = excluded.svg;")
+    for i, n in enumerate(("GND", "PWR_FLAG", "+3V3", "+5V", "+12V", "+1V8", "+BATT", "VBUS", "VCC")):
+        s.append(f"insert into supply values ({q(n)}, {i}, {q(syms[n])}) on conflict (name) do update set pos = excluded.pos, body = excluded.body;")
+    for i, (pid, title, group, sym, fp, words) in enumerate(P):
+        body = q(own[pid]) if sym else "null"
+        s.append(f"insert into part (id, pos, title, grp, words, symbol, body, footprint, basis) values ({q(pid)}, {i}, {q(title)}, {q(group)}, {q(words)}, {q(sym) if sym else 'null'}, {body}, {q(fp)}, {q(basis(pid)) if basis(pid) else 'null'})"
+                 " on conflict (id) do update set pos = excluded.pos, title = excluded.title, grp = excluded.grp, words = excluded.words, symbol = excluded.symbol, body = excluded.body, footprint = excluded.footprint, basis = excluded.basis,"
+                 " changed = case when (part.title, part.body, part.footprint) is distinct from (excluded.title, excluded.body, excluded.footprint) then now() else part.changed end;")
+    ids = ", ".join(q(p[0]) for p in P)
+    s.append(f"delete from part p where id not in ({ids}) and not exists (select from proven v where v.part = p.id);")
+    psql("\n".join(s))
+    print(f"{len(P)} parts, {len(feet)} footprints, {len(models)} models")
 
 
-main()
+SCHEMA = open(f"{HERE}/web/schema.sql").read()
+
+
+def q(s):
+    """A text as SQL's own."""
+    return "'" + str(s).replace("'", "''") + "'"
+
+
+def psql(sql):
+    db = os.environ.get("PARTS_DB") or sys.exit("PARTS_DB names no database")
+    r = subprocess.run([os.environ.get("PSQL", "psql"), "-X", "-q", "-v", "ON_ERROR_STOP=1", "-1", "-d", db, "-f", "-"], input="set client_min_messages = warning;\nset standard_conforming_strings = on;\n" + sql, text=True, capture_output=True, check=False)
+    if r.returncode:
+        sys.exit(r.stderr.strip())
+    return r.stdout.strip()
+
+
+def rows(table, path, need, may, key):
+    out = []
+    for o in json.load(open(path)):
+        if set(o) - set(need) - set(may) or any(o.get(k) in (None, "") for k in need):
+            sys.exit(f"{o.get('part')}: needs {', '.join(need)}; may have {', '.join(may)}")
+        cols = [c for c in (*need, *may) if o.get(c) is not None]
+        rest = [c for c in (*need, *may) if c not in key]
+        out.append(f"insert into {table} ({', '.join(cols)}) values ({', '.join(q(o[c]) for c in cols)}) on conflict ({', '.join(key)}) do update set {', '.join(f'{c} = excluded.{c}' for c in rest)};")
+    psql("\n".join(out))
+    print(f"{table}: {len(out)}")
+
+
+if sys.argv[1:2] == ["--source"]:
+    rows("source", sys.argv[2], ("part", "maker", "url", "revision", "pins_page", "package_page", "reads"), ("package_url", "note"), ("part",))
+elif sys.argv[1:2] == ["--proven"]:
+    rows("proven", sys.argv[2], ("part", "same_footprint", "who", "board", "day"), ("link",), ("part", "board", "who"))
+elif len(sys.argv) == 2:
+    main()
+else:
+    sys.exit(__doc__)

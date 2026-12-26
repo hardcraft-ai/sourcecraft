@@ -9,6 +9,10 @@ catalogue is a folder of JSON files in your own git repository.
 
 > **Demo:** [sourcecraft.hardcraft.ai](https://sourcecraft.hardcraft.ai), a made-up organisation.
 >
+> **Parts for KiCad:** [parts.hardcraft.ai](https://parts.hardcraft.ai), symbols, footprints and 3D models of our own, free for
+> any use (CC0): put them in the basket, take them as one ZIP. The page, the search
+> and the ZIP come straight from a PostgreSQL database that [library/load.py](library/load.py) fills; [library/web/](library/web/) serves it.
+>
 > **Status:** early. The catalogue, the sellers (DigiKey, Mouser and JLCPCB), stock and needs, products with their states and
 > bills of materials, the watch, the web view, preferred parts and approved alternates work; the public facts have their first parts. The
 > plan is in [docs/catalogue.md](docs/catalogue.md).
