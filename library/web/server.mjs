@@ -1,6 +1,7 @@
 // The parts library's page, straight from its database: node server.mjs
 // PARTS_DB (a connection address; the role needs only to read), PARTS_PORT 8795, PARTS_HOST 127.0.0.1, PARTS_URL the
 // public address, PARTS_HEAD a file with what the place it runs in adds to <head>, PARTS_WISH where the form for missing parts is sent.
+import { createHash } from "node:crypto";
 import http from "node:http";
 import fs from "node:fs";
 import zlib from "node:zlib";
@@ -160,12 +161,40 @@ async function zip(res, files) {
   res.end(end);
 }
 
+// The symbol with the part's own datasheet, maker and order number in its fields: a bill of materials needs no more.
+function dressed(p) {
+  const s = p.source, safe = v => String(v).replace(/["\\\n]/g, "");
+  if (!s || !p.body) return p.body;
+  const field = (k, v) => `(property "${k}" "${safe(v)}" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27))))`;
+  const more = p.mpn ? `${field("Manufacturer", s.maker)}\n\t\t${field("MPN", p.mpn)}\n\t\t` : "";
+  return p.body.replace('(property "Datasheet" ""', () => `${more}(property "Datasheet" "${s.url.replace(/["\\\s]/g, encodeURIComponent)}"`);
+}
+
+// ---- for programs: every part without its drawings, and the drawings of the parts named --------------------------
+
+let told = null;                                     // the index as it was made last, kept for a minute
+async function index() {
+  if (!told || Date.now() - told.at > 60000) {
+    const r = await db.query(`select p.id, p.title, p.grp as "group", p.footprint, p.family, s.maker, q.facts->>'mpn' as mpn, to_jsonb(s) - 'part' - 'maker' as source,
+      q.facts->'attributes' as attributes, ${PROVED} as proven, left(md5(p.sum || f.sum || coalesce(m.sum, '')), 12) as rev
+      from part p join footprint f on f.name = p.footprint left join model m on m.footprint = p.footprint left join source s on s.part = p.id left join reading q on q.part = p.id order by p.pos, p.id`);
+    const text = JSON.stringify({ library: HOME, license: "CC0-1.0", parts: r.rows });
+    told = { at: Date.now(), text, tag: `"${createHash("md5").update(text).digest("hex")}"` };
+  }
+  return told;
+}
+
+async function drawings(ids) {
+  const P = (await db.query(`select ${FIELDS}, p.body ${FROM} where p.id = any($1) order by p.pos, p.id`, [ids])).rows;
+  const F = (await db.query("select f.name, f.body, m.step from footprint f left join model m on m.footprint = f.name where f.name = any($1)", [[...new Set(P.map(p => p.footprint))]])).rows;
+  return { parts: P.map(p => ({ id: p.id, symbol: dressed(p), footprint: p.footprint })), footprints: F };
+}
+
 async function* shelf(ids) {                          // ids null: the whole library
   const R = "sourcecraft/";
   const P = (await db.query(`select ${FIELDS}, p.body ${FROM} ${ids ? "where p.id = any($1)" : ""} order by p.pos, p.id`, ids ? [ids] : [])).rows;
-  const symbol = p => p.source ? p.body.replace('(property "Datasheet" ""', () => `(property "Datasheet" "${p.source.url.replace(/["\\\s]/g, encodeURIComponent)}"`) : p.body;
   const power = (await db.query("select body from supply order by pos")).rows.map(r => r.body);
-  yield [R + "sourcecraft.kicad_sym", `(kicad_symbol_lib\n\t(version 20241209)\n\t(generator "sourcecraft")\n\t${[...P.filter(p => p.body).map(symbol), ...power].join("\n\t")}\n)\n`];
+  yield [R + "sourcecraft.kicad_sym", `(kicad_symbol_lib\n\t(version 20241209)\n\t(generator "sourcecraft")\n\t${[...P.filter(p => p.body).map(dressed), ...power].join("\n\t")}\n)\n`];
   for (const f of new Set(P.map(p => p.footprint))) {
     const { body, step } = (await db.query("select f.body, m.step from footprint f left join model m on m.footprint = f.name where f.name = $1", [f])).rows[0];
     yield [`${R}sourcecraft.pretty/${f}.kicad_mod`, body];
@@ -223,6 +252,16 @@ async function answer(req, res) {
   if (path === "/") return out(HTML, await home(u.searchParams));
   if (path === "/cards") { const l = await list(u.searchParams); return out(HTML, l.rows.map(card).join("\n"), { "X-Total": l.total, "X-Shown": l.from + l.rows.length }); }
   if (path === "/api/parts") { const l = await list(u.searchParams); return out(JSON_, JSON.stringify({ total: l.total, from: l.from, parts: l.rows.map(({ foot_svg, sym_svg, ...p }) => p) })); }
+  if (path === "/api/index") {
+    const i = await index();
+    if (req.headers["if-none-match"] === i.tag) { res.writeHead(304, { ETag: i.tag }); return res.end(); }
+    return out(JSON_, i.text, { ETag: i.tag });
+  }
+  if (path === "/api/drawings") {
+    const ids = [...new Set((u.searchParams.get("parts") || "").split(",").map(i => i.trim()).filter(Boolean))];
+    if (!ids.length || ids.length > 100) return out(TEXT, "Name the parts, at most 100: /api/drawings?parts=R_0603,2N7002\n", {}, 400);
+    return out(JSON_, JSON.stringify(await drawings(ids)));
+  }
   if (path === "/healthz") { const n = (await db.query("select count(*)::int n from part")).rows[0].n; return out(JSON_, JSON.stringify({ ok: n > 0, parts: n }), {}, n ? 200 : 503); }
   if (path === "/robots.txt") return out(TEXT, `User-agent: *\nAllow: /\nDisallow: /u/\nDisallow: /zip\nDisallow: /cards\n\nSitemap: ${HOME}/sitemap.xml\n`);
   if (path === "/sitemap.xml") {

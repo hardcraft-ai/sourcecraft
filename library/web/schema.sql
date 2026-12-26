@@ -16,6 +16,10 @@ create table if not exists part (
 -- The same part from several makers (2N7002, LM358 ...): each has a row, a datasheet and a life of its own. The name of the
 -- family is put here only when the pins were found the same (library/load.py, families.json).
 alter table part add column if not exists family text;
+-- Fingerprints of what is drawn, so that a program that took a part can tell when it has changed.
+alter table footprint add column if not exists sum text generated always as (md5(body)) stored;
+alter table model add column if not exists sum text generated always as (md5(step)) stored;
+alter table part add column if not exists sum text generated always as (md5(coalesce(body, ''))) stored;
 -- What was read in the datasheet of a drawn part, as library/agree.py passed it: enough to draw it again.
 create table if not exists reading (part text primary key references part on delete cascade, facts jsonb not null);
 -- The maker's datasheet the facts were read from. Never filled in from memory or by guess.

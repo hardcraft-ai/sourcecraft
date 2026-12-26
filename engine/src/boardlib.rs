@@ -27,7 +27,7 @@ struct Piece {
     model: Option<(String, PathBuf)>,
 }
 
-fn sum(b: &[u8]) -> String {
+pub(crate) fn sum(b: &[u8]) -> String {
     format!("{:016x}", b.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ *b as u64).wrapping_mul(0x0100_0000_01b3)))
 }
 
@@ -117,7 +117,9 @@ pub fn gather(cat: Option<&Catalog>, dir: &Path, name: Option<&str>, write: bool
     let dir = &std::fs::canonicalize(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let pro = std::fs::read_dir(dir).map_err(|e| e.to_string())?.filter_map(|e| e.ok().map(|e| e.path())).find(|p| p.extension().is_some_and(|e| e == "kicad_pro")).ok_or_else(|| format!("{}: no KiCad project (*.kicad_pro)", dir.display()))?;
     let stem = pro.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    let nick = name.unwrap_or(&stem).to_string();
+    // A library made before keeps its name.
+    let had = std::fs::read_to_string(dir.join("lib/library.json")).ok().and_then(|t| Json::parse(&t).ok()).map(|j| text(&j, "library")).filter(|n| !n.is_empty());
+    let nick = name.map(String::from).or_else(|| had.clone()).unwrap_or(stem.clone());
     if nick.is_empty() || nick.contains([':', '/', '"', '\\', '$']) {
         return Err(format!("--name {nick}: a plain name"));
     }
@@ -126,6 +128,9 @@ pub fn gather(cat: Option<&Catalog>, dir: &Path, name: Option<&str>, write: bool
     }
     let lib = dir.join("lib");
     let before = told_before(&lib);
+    if let Some(h) = had.filter(|h| *h != nick && before.values().any(|(_, s)| crate::partslib::taken(s).is_some())) {
+        return Err(format!("--name {nick}: the project's library is called {h} already, and has parts of the parts library in it"));
+    }
     let mut said: Vec<String> = Vec::new();
     let mut missing = 0;
 
@@ -156,7 +161,9 @@ pub fn gather(cat: Option<&Catalog>, dir: &Path, name: Option<&str>, write: bool
         let was = told.as_ref().map(|t| t.0.clone()).unwrap_or_else(|| id.clone());
         let item = id.split_once(':').map(|x| x.1).unwrap_or(id);
         let mut body = None;
-        if let Some(own) = crate::symlib::symbol(&was, item) {
+        // A part taken from the parts library stays that part.
+        let library = told.as_ref().is_some_and(|t| crate::partslib::taken(&t.1).is_some());
+        if let Some(own) = crate::symlib::symbol(&was, item).filter(|_| !library) {
             match crate::symlib::fits(block, &own) {
                 Ok(notes) => {
                     said.extend(notes.iter().map(|w| format!("info: {was}: {w}")));
@@ -180,6 +187,17 @@ pub fn gather(cat: Option<&Catalog>, dir: &Path, name: Option<&str>, write: bool
         let name = free_name(&syms, id, &body, |_| false);
         syms.push(Piece { was, body: renamed(&body, item, &name), name, source, model: None });
     }
+    // Parts put into the library but not drawn with yet (sourcecraft parts add) stay in it.
+    let waiting: Vec<(String, String, String)> = before.iter().filter(|(_, (_, s))| crate::partslib::taken(s).is_some()).map(|((k, n), (_, s))| (k.clone(), n.clone(), s.clone())).filter(|(k, n, _)| k == "footprints" || !kept.contains_key(&format!("{nick}:{n}"))).collect();
+    if !waiting.is_empty() {
+        let had = std::fs::read_to_string(lib.join(format!("{nick}.kicad_sym"))).unwrap_or_default();
+        for b in items(&had).into_iter().filter(|i| i.starts_with("(symbol \"")) {
+            let n = quoted_after(b, "(symbol \"").unwrap_or("");
+            if let Some((_, _, s)) = waiting.iter().find(|(k, w, _)| k == "symbols" && w == n && !syms.iter().any(|p| p.name.eq_ignore_ascii_case(n))) {
+                syms.push(Piece { was: format!("sourcecraft:{n}"), name: n.to_string(), body: b.to_string(), source: s.clone(), model: None });
+            }
+        }
+    }
     // The footprints: those on the board and those the schematics name.
     let pcb_file = dir.join(format!("{stem}.kicad_pcb"));
     let pcb = std::fs::read_to_string(&pcb_file).unwrap_or_default();
@@ -200,6 +218,9 @@ pub fn gather(cat: Option<&Catalog>, dir: &Path, name: Option<&str>, write: bool
                 on_board.entry(f.to_string()).or_default();
             }
         }
+    }
+    for (_, n, _) in waiting.iter().filter(|(k, n, _)| k == "footprints" && lib.join(format!("{nick}.pretty/{n}.kicad_mod")).is_file()) {
+        on_board.entry(format!("{nick}:{n}")).or_default();
     }
     let table = std::fs::read_to_string(dir.join("fp-lib-table")).unwrap_or_default();
     let tables: Vec<(String, PathBuf)> = items(&table).into_iter().filter(|i| i.starts_with("(lib ")).filter_map(|i| Some((quoted_after(i, "(name \"")?.to_string(), PathBuf::from(quoted_after(i, "(uri \"")?.replace("${KIPRJMOD}", &dir.display().to_string()))))).collect();

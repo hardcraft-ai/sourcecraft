@@ -34,6 +34,11 @@ search anywhere: its `use` line puts the part on the schematic (`pcbcraft schema
 Exit code 1 from `lookup` means something is missing, not that the command failed; `--json` gives the same as
 data.
 
+A `library` line means that the public parts library has a symbol, a footprint and a 3D model of this very number, drawn
+from its maker's datasheet and free to use: `sourcecraft parts add PROJECT NUMBER` puts them into the KiCad project and says
+the name to draw with. The line also tells when the maker has ended the part. (No line at all may only mean that the
+index has never been taken: `sourcecraft parts sync`.)
+
 A question about the part itself (which pin does what, what a mode needs, a register, a limit) is answered from
 the digest: `sourcecraft digest NUMBER`. Open the datasheet only for what the digest lists as not covered, and
 when you had to, add what you read to the digest (`sourcecraft digest NUMBER > f.md`, add to the file,

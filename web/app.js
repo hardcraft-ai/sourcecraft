@@ -499,11 +499,26 @@ function viewPart(id) {
   </div>${cadPanel(p)}</div></div>
   ${lifeCard(p)}
   ${libraryCard(p)}
+  ${publicCard(p)}
   ${alternatesOf(p, qty)}
   ${candidatesOf(p)}
   <div class="wide"><table><thead><tr><th>Seller</th><th>Code</th><th title="whose part the seller sells under the code">Maker</th><th>Stock</th><th>Min</th><th title="days the maker takes to deliver when the seller has none">Lead, days</th><th>Each for ${qty}</th><th class="hide-s">Price breaks</th><th class="hide-s">Seen</th></tr></thead>
   <tbody>${src || '<tr><td colspan="9" class="muted">No seller known.</td></tr>'}</tbody></table></div>
   ${overTime(p, qty)}`;
+}
+
+// The part in the public parts library: its free drawings, and what its maker says of it, with the page it was read on.
+function publicCard(p) {
+  const l = p.library;
+  if (!l) return '';
+  const a = l.attributes || {}, s = l.source || {}, v = (k) => a[k]?.value;
+  const said = [['rohs', 'RoHS'], ['reach', 'REACH'], ['msl', 'MSL'], ['lead_finish', 'Lead finish'], ['qualification', 'Qualification'], ['marking', 'Marking'], ['packing', 'Packing']].filter(([k]) => v(k) !== undefined);
+  const web = (u) => /^https?:\/\//.test(u || '');
+  return `<div class="card"><h3>Free drawings</h3>
+    <p>${web(l.page) ? `<a href="${esc(l.page)}" rel="noopener">${esc(l.id)}</a>` : esc(l.id)}: symbol, footprint <span class="mono">${esc(l.footprint)}</span> and 3D model of SourceCraft's own (CC0)${l.proven ? ' <span class="tag ok" title="a board was made with this footprint, and it works">proven</span>' : ''}${l.status ? ` <span class="tag ${{ active: 'ok', obsolete: 'bad', 'last time buy': 'bad', nrnd: 'warn' }[l.status] || 'info'}" title="the maker's own word">${esc(l.status)}</span>` : ''}</p>
+    <dl>${said.map(([k, n]) => `<dt>${n}</dt><dd>${esc(v(k))}</dd>`).join('')}
+      ${web(s.url) ? `<dt>Read from</dt><dd><a href="${esc(s.url)}" rel="noopener">${esc(l.maker)}, ${esc(s.revision)}</a>${s.fetched ? `, ${esc(s.checked || s.fetched)}` : ''}</dd>` : ''}
+      <dt>Into a project</dt><dd class="mono">sourcecraft parts add PROJECT ${esc(l.id)}</dd></dl></div>`;
 }
 
 // The life ahead and the compliance of a part, with the reasons and the notices of change.

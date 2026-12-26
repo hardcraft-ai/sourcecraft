@@ -148,7 +148,8 @@ the products' cost lines again.
 catalogue's own, shared by all who use it, are kept in its settings (`catalogue`): `currency`, `rates`, and
 `watch`, the watch's limits (`out_soon_days` 30, `running_out_days` 60, `notice_days` 30, `pcn_news_days` 90,
 `long_lead_days` 270, `exemption_warn_days` 365, `cost_step` 0.001), changed with `sourcecraft settings set KEY
-VALUE` (`default` gives back the built-in limit). This machine's are its `settings.json` (`org`, `db`) and the
+VALUE` (`default` gives back the built-in limit). This machine's are its `settings.json` (`org`, `db`, `parts`: the parts
+library's address, or `none`) and the
 environment (`SOURCECRAFT_*`, `DIGIKEY_*`, the sellers' keys); they are shown, never the keys or the database's
 password. The pages show the same list under Settings, and change the catalogue's there when served by
 `sourcecraft serve` (`POST /api/settings` with the header `X-SourceCraft: 1`, on 127.0.0.1 only).

@@ -96,6 +96,10 @@ sourcecraft product order NODE --on 2027-01-15 --boards 80   # the watch measure
 sourcecraft refresh --risky                 # only the parts at risk, several times a day
 sourcecraft currency EUR                   # prices summed in euros, at the ECB's daily rates
 sourcecraft settings                       # every setting, where it is kept, how it is changed
+sourcecraft parts find can transceiver     # the public parts library (parts.hardcraft.ai), searched on this machine
+sourcecraft parts add DIR TCAN1042HGVDR    # its symbol, footprint and 3D model into the KiCad project DIR, in DIR/lib
+sourcecraft parts add DIR --product board  # the same for every part of a product's bill that the library has
+sourcecraft parts update DIR               # what the library has drawn anew since, and what its maker has ended
 sourcecraft cad board DIR --write          # a KiCad project's own library: all it draws with, in its own folder
 sourcecraft cad take --product board       # footprints, symbols and 3D models from KiCad into the catalogue
 sourcecraft cad take --product board --project ~/boards/board   # also from the board's own KiCad project

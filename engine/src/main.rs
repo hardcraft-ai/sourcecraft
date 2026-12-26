@@ -159,6 +159,15 @@ A part looked up once (before a symbol, a footprint or a datasheet is searched f
                                                3D model its schematics and board use gathered into DIR/lib, the basic
                                                symbols in SourceCraft's own drawing, and the project made to use it;
                                                tells what it would do, --write does it, --models checks each model's place
+  sourcecraft parts                            the public parts library (parts.hardcraft.ai): how many parts, when asked last
+  sourcecraft parts sync                       take its index anew now (else once a day, when it is used); it is searched
+                                               on this machine, nothing of the catalogue is sent out
+  sourcecraft parts find WORD.. [--json]       its parts by name, number, maker or footprint
+  sourcecraft parts add DIR NUMBER.. [--maker M] [--name LIB]  their symbols, footprints and 3D models into the KiCad project
+                                               DIR, in its own library DIR/lib; schematics and board are not touched
+  sourcecraft parts add DIR --product ID       the same for every part of the product's bill the library has
+  sourcecraft parts update DIR [--write]       which of them the library has drawn anew since, or the maker has ended;
+                                               --write takes the new drawings into DIR/lib
   sourcecraft cad library DIR                  SourceCraft's own library (CC0): symbols, footprints and 3D models of the basic parts
   sourcecraft cad export DIR [PART..|--product ID] [--as-of DAY]  the catalogue's library as KiCad's (.pretty, .kicad_sym,
                                                .3dshapes); --as-of: as it was that day, older revisions from the archive
@@ -265,6 +274,7 @@ fn main() {
         "lookup" => lookup_cmd(&argv[1..]),
         "cad" => cad_cmd(&argv[1..]),
         "digest" => digest_cmd(&argv[1..]),
+        "parts" => parts_cmd(&argv[1..]),
         "db" => db_cmd(&argv[1..]),
         "serve" | "web" => web_cmd(cmd, &argv[1..]),
         "product" | "products" => product_cmd(cmd, &argv[1..]),
@@ -1185,6 +1195,10 @@ fn lookup_cmd(argv: &[String]) -> Result<bool, String> {
     if let Some(d) = j.get("digest") {
         println!("  digest     {} ({} lines, read {}): sourcecraft digest {}", text(d, "file"), num(d, "lines"), text(d, "read"), text(&j, "number"));
     }
+    if let Some(l) = j.get("library") {
+        let s = text(l, "status");
+        println!("  library    {}: symbol, footprint {} and 3D model, free{}", text(l, "page"), text(l, "footprint"), if s.is_empty() { String::new() } else { format!("; {s}, says the maker") });
+    }
     if !text(&j, "use").is_empty() {
         println!("  use        {}", text(&j, "use"));
     }
@@ -1376,6 +1390,98 @@ fn db_cmd(argv: &[String]) -> Result<bool, String> {
 /// `sourcecraft cad PART [--symbol LIB:NAME] [--footprint LIB:NAME] [--model NAME]`: the
 /// organisation's own symbol, footprint and 3D model of a part, where KiCad's libraries have none
 /// that fits or the organisation draws its own.
+/// `sourcecraft parts`: the public parts library, and its parts into a project.
+fn parts_cmd(argv: &[String]) -> Result<bool, String> {
+    use sourcecraft::partslib;
+    let a = Args::parse(argv, &["json", "write"])?;
+    let line = |p: &Json| {
+        let s = partslib::status(p);
+        println!("{:<24} {}{}{}", text(p, "id"), text(p, "title"), if text(p, "maker").is_empty() { String::new() } else { format!("  [{}]", text(p, "maker")) }, if s.is_empty() || s == "active" { String::new() } else { format!("  {s}, says the maker") });
+    };
+    match a.pos.first().map(|s| s.as_str()) {
+        None => match (partslib::address(), partslib::kept()) {
+            (None, _) => println!("library    turned off here (SOURCECRAFT_PARTS, or \"parts\" in settings.json, is none)"),
+            (Some(at), None) => println!("library    {at}, not asked yet: sourcecraft parts sync"),
+            (Some(at), Some(j)) => println!("library    {at}, {} parts, asked {}", j.get("parts").map(|p| p.as_arr().len()).unwrap_or(0), text(&j, "on")),
+        },
+        Some("sync") => println!("library    {}: {}", partslib::address().unwrap_or_default(), partslib::sync()?.1),
+        Some("find") => {
+            let i = partslib::index()?;
+            let found = partslib::search(&i, &a.pos[1..]);
+            if a.has("json") {
+                println!("{}", Json::Arr(found.iter().map(|p| partslib::brief(p)).collect()).pretty());
+            } else {
+                found.iter().for_each(|p| line(p));
+                if found.is_empty() {
+                    println!("nothing by that name: a missing part can be asked for on {}", partslib::address().unwrap_or_default());
+                }
+            }
+            return Ok(!found.is_empty());
+        }
+        Some("add") => {
+            let dir = Path::new(a.pos.get(1).ok_or("sourcecraft parts add DIR NUMBER.. | --product ID")?);
+            let i = partslib::index()?;
+            let (mut take, mut not) = (Vec::new(), Vec::new());
+            for w in &a.pos[2..] {
+                match partslib::find(&i, w, a.get("maker")) {
+                    Some(p) => take.push(p),
+                    None => not.push(w.clone()),
+                }
+            }
+            if let Some(pid) = a.get("product") {
+                let cat = Catalog::open(a.get("org"))?;
+                let prod = sourcecraft::products::load(&cat).into_iter().find(|p| text(p, "id") == pid).ok_or_else(|| format!("no product {pid}"))?;
+                let ids: Vec<String> = prod.get("bom").map(|b| b.as_arr().iter().map(|l| text(l, "part")).filter(|x| !x.is_empty()).collect()).unwrap_or_default();
+                for p in cat.parts().iter().filter(|p| ids.contains(&text(p, "id"))) {
+                    match partslib::find(&i, &text(p, "mpn"), Some(&text(p, "maker"))).filter(|_| !text(p, "mpn").is_empty()) {
+                        Some(q) => take.push(q),
+                        None => not.push(format!("{} {}", text(p, "id"), text(p, "mpn"))),
+                    }
+                }
+            } else if a.pos.len() < 3 {
+                return Err("sourcecraft parts add DIR NUMBER.. | --product ID".into());
+            }
+            for s in partslib::add(dir, &take, a.get("name"), false)? {
+                println!("{s}");
+            }
+            for w in &not {
+                println!("{w}: not in the parts library");
+            }
+            if !take.is_empty() {
+                println!("library    {}/lib; a KiCad that has the project open shows it after the project is opened again", dir.display());
+            }
+            return Ok(not.is_empty());
+        }
+        Some("update") => {
+            let dir = Path::new(a.pos.get(1).ok_or("sourcecraft parts update DIR [--write]")?);
+            let i = partslib::index()?;
+            let found = partslib::changed(dir, &i)?;
+            for (id, what) in &found {
+                println!("{id}: {}", match what.as_str() {
+                    "gone" => "the library has it no more: yours stays as it is",
+                    "changed" => "the library has drawn it anew",
+                    s => s,
+                });
+            }
+            let anew: Vec<&Json> = found.iter().filter(|(_, w)| w == "changed").filter_map(|(id, _)| partslib::find(&i, id, None)).collect();
+            if found.is_empty() {
+                println!("nothing has changed");
+            } else if a.has("write") {
+                for s in partslib::add(dir, &anew, None, true)? {
+                    println!("{s}");
+                }
+                if !anew.is_empty() {
+                    println!("board      the parts on the schematic and the board stay as they were until they are updated from the library in KiCad");
+                }
+            } else if !anew.is_empty() {
+                println!("--write takes the new drawings into {}/lib", dir.display());
+            }
+        }
+        Some(w) => return Err(format!("parts {w}: sync, find, add or update")),
+    }
+    Ok(true)
+}
+
 fn cad_cmd(argv: &[String]) -> Result<bool, String> {
     let a = Args::parse(argv, &["json", "again", "write", "models"])?;
     if a.pos.first().is_some_and(|w| w == "library") {
