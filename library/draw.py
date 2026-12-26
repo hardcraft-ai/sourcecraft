@@ -43,6 +43,8 @@ def sides(p):
         if sum(p["sides"]) != n or len(p["sides"]) != 4:
             raise No(f"sides {p['sides']} do not make {n} leads")
         return p["sides"]
+    if "sides" in p:
+        raise No("the leads do not lie evenly on the sides")
     name = (p["name"] or "").upper()
     if n in (3, 5):
         return [2, 0, 1, 0] if n == 3 else [3, 0, 2, 0]
@@ -69,6 +71,9 @@ def lands(p):
         rows = [a, [], b, []]
     else:
         rows = [even(left), even(bottom), even(right)[::-1], even(top)[::-1]]
+        for row, body in ((rows[0], "body_along"), (rows[1], "body_across"), (rows[2], "body_along"), (rows[3], "body_across")):
+            if len(row) > 1 and (len(row) - 1) * e + p["lead_width"][0] > p[body][1] + .1:
+                raise No(f"{len(row)} leads at {e} mm do not fit on a body of {p[body][1]} mm")
     other = {}
     for o in p.get("other_leads") or []:
         for n in o["pins"]:

@@ -72,7 +72,7 @@ def agree(a, b):
         u, v = pa.get(k), pb.get(k)
         if u != v and not (k in ("row_spacing", "span_along") and u is not None and v is not None and close(u, v)):
             why.append(f"{k}: {u} or {v}")
-        elif u is not None:
+        elif u is not None or k == "sides" and k in pa and k in pb:      # told, by both: the leads do not lie on the sides
             package[k] = u
     one = {"mpn": a["mpn"], "maker": a["maker"], "description": a["description"], "group": a.get("group"), "datasheet": a["datasheet"], "pin_page": a["pin_page"],
            "package_page": pa.get("page") or pb.get("page"), "package_url": a.get("package_url") or b.get("package_url"), "package": package, "pins": pins}
