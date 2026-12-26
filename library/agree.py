@@ -3,7 +3,7 @@
 
 A reading (JSON, one file a part) holds plain facts from the maker's datasheet: every pin's number, name and kind, the
 package's measures in mm, and the pages they stand on. Only what both readers got goes on: the same pins with the same
-names, and measures within 0.05 mm. Everything else is told, with the reason, and drawn by nobody until it is settled. A bar over a pin's name is
+names, and measures within 0.02 mm. Everything else is told, with the reason, and drawn by nobody until it is settled. A bar over a pin's name is
 written ~{NAME}, as KiCad has it: text taken out of a PDF loses it, so the reader looks at the page.
 """
 import glob
@@ -33,7 +33,7 @@ def bars(s):
 
 def close(u, v):
     u, v = (x if isinstance(x, list) else [x] for x in (u, v))
-    return len(u) == len(v) and None not in u + v and all(abs(x - y) <= .051 for x, y in zip(u, v))
+    return len(u) == len(v) and None not in u + v and all(abs(x - y) <= .021 for x, y in zip(u, v))
 
 
 def agree(a, b):
@@ -77,10 +77,10 @@ def agree(a, b):
     one = {"mpn": a["mpn"], "maker": a["maker"], "description": a["description"], "group": a.get("group"), "datasheet": a["datasheet"], "pin_page": a["pin_page"],
            "package_page": pa.get("page") or pb.get("page"), "package_url": a.get("package_url") or b.get("package_url"), "package": package, "pins": pins}
     # Attributes stop nothing: those both readers got alike go on, the others are left out.
-    alike = lambda x: re.sub(r"[^a-z0-9.+-]", "", str(x).lower())
+    alike = lambda x: [float(v) for v in x] if isinstance(x, list) else float(x) if isinstance(x, (int, float)) else re.sub(r"[^a-z0-9.+-]", "", str(x).lower())
     one["attributes"] = {k: v for k, v in (a.get("attributes") or {}).items() if k in (b.get("attributes") or {}) and alike(v["value"]) == alike(b["attributes"][k]["value"])}
     m, n = a.get("land_pattern"), b.get("land_pattern")
-    if m and n and close(m["pad"], n["pad"]) and close(m["centre_across"], n["centre_across"]):
+    if m and n and close(m.get("pad"), n.get("pad")) and close(m.get("centre_across"), n.get("centre_across")):
         one["land_pattern"] = {k: v for k, v in m.items() if v is not None and (v == n.get(k) or k in ("pad", "centre_across"))}
     if not one["pin_page"] or not one["package_page"]:
         why.append("a page is not told")

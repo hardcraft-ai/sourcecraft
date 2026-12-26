@@ -18,6 +18,7 @@ const deflate = promisify(zlib.deflateRaw), gzip = promisify(zlib.gzip);
 
 const FIELDS = `p.id, p.title, p.grp, p.footprint, p.basis, p.symbol, m.footprint is not null as model, to_jsonb(s) - 'part' as source,
   (select facts->'attributes' from reading where part = p.id) as attributes,
+  (select facts->>'mpn' from reading where part = p.id) as mpn,
   coalesce((select jsonb_agg(jsonb_build_object('same_footprint', same_footprint, 'who', who, 'board', board, 'day', day, 'link', link) order by day)
     from proven where part = p.id), '[]') as proven`;
 const FROM = "from part p left join model m on m.footprint = p.footprint left join source s on s.part = p.id";
@@ -45,6 +46,8 @@ async function list(q) {
 
 const a = (text, href) => `<a href="${h(href)}" target="_blank" rel="noopener">${h(text)}</a>`;
 
+// Searches by the maker's own order number. No seller's data stands on the page: their terms forbid keeping it.
+const SELLERS = [["DigiKey", "https://www.digikey.com/en/products/result?keywords="], ["Mouser", "https://www.mouser.com/c/?q="], ["LCSC", "https://www.lcsc.com/search?q="]];
 const ROHS = { "compliant": "RoHS compliant", "exempt": "RoHS by exemption", "not compliant": "not RoHS compliant" };
 const LIFE = { "active": "active", "nrnd": "NOT FOR NEW DESIGNS", "last time buy": "LAST TIME BUY", "obsolete": "OBSOLETE", "preview": "preview" };
 
@@ -74,6 +77,7 @@ function facts(p) {
     const ends = ["nrnd", "last time buy", "obsolete"].includes(p.attributes?.status?.value), all = said(p), told = ends ? all.slice(1) : all;
     if (ends) out.unshift(`<li class="no">${h(all[0][0])}, says the maker (${all[0][2] ? a("product page", all[0][2]) : at(all[0][1], s.url)})</li>`);
     if (told.length) out.push(`<li>The maker says: ${told.map(([text]) => h(text)).join(" · ")} (${[...new Set(told.map(x => x[1]).filter(Boolean))].sort((x, y) => x - y).map(n => at(n, s.url)).join(", ")})</li>`);
+    out.push(`<li>${p.mpn ? `Order number ${h(p.mpn)}: look` : "Look"} it up at ${SELLERS.map(([n, u]) => a(n, u + encodeURIComponent(p.mpn || p.id))).join(", ")}</li>`);
     if (s.note) out.push(`<li>${h(s.note)}</li>`);
     out.push(`<li>${s.reads === 2 ? "Read twice, both the same" : "Read once"}${s.fetched ? `, ${h(s.fetched)}` : ""}${s.checked && s.checked > s.fetched ? `, still the same ${h(s.checked)}` : ""}</li>`);
   } else out.push(`<li>${p.basis ? `Drawn from: ${h(p.basis)}` : "Datasheet page not recorded yet"}</li>`);
@@ -176,7 +180,7 @@ Unzip into the folder of your .kicad_pro, so that this folder is sourcecraft/ be
 Check each part against its datasheet before you order boards.
 
 Parts:
-${P.map(p => `  ${p.id}: ${p.title}\n    ${src(p)}\n${said(p).length ? `    the maker says: ${said(p).map(([text]) => text).join("; ")}\n` : ""}    ${p.proven.some(b => b.same_footprint) ? "works on a real board" : "not yet proven on a board"}`).join("\n")}
+${P.map(p => `  ${p.id}: ${p.title}\n    ${src(p)}${p.mpn ? `\n    order number ${p.mpn}` : ""}\n${said(p).length ? `    the maker says: ${said(p).map(([text]) => text).join("; ")}\n` : ""}    ${p.proven.some(b => b.same_footprint) ? "works on a real board" : "not yet proven on a board"}`).join("\n")}
 `];
   yield [R + "LICENSE.txt", license];
 }

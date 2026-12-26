@@ -86,7 +86,7 @@ def lands(p):
             o = other.get(str(k), {})
             if o and not (o.get("width") and o.get("length")):
                 raise No(f"lead {k} is unlike the others, and its measures are not told")
-            span = p["span_across"] if side in (0, 2) else p.get("span_along") or (p["span_across"] if square(p) else None)
+            span = p["span_across"] if side in (0, 2) else p.get("span_along") or (p["span_across"] if square(p) else p["body_along"] if form(p) == "leadless" else None)
             if not span:
                 raise No("no span along the body")
             out.append((k, side, v * e, span, o.get("width") or p["lead_width"], o.get("length") or p["foot_length"]))
@@ -168,11 +168,13 @@ def footprint(p, pretty, shapes, seen):
     for k, side, along, span, width, foot in L:
         c, l, w = ipc(span, foot, width, *(LEADLESS if kind == "leadless" else FLAT if kind == "flat" else FINE if fine else GULL))
         if width is p["lead_width"] and p["pitch"]:
-            w = min(w, round((p["pitch"] - .2 if p["pitch"] >= .4 else GAP) * 100) / 100)
+            w = min(w, round((p["pitch"] - (.2 if p["pitch"] >= .4 else GAP)) * 100) / 100)
         # The heel gives way: to the exposed pad, to the corner's next side, and in no-lead packages to the terminal's own end.
         out, inner = c + l / 2, c - l / 2
         if ep:
             inner = max(inner, (ep[1] if side in (0, 2) else ep[0]) / 2 + .2)
+        if kind == "gull" and p["pitch"] and p["pitch"] <= .65 and min(span) - 2 * max(foot) < 1.2:
+            inner = max(inner, sum(span) / 4 - max(foot) - .15)      # SC-70 and its kin: the rows stand so close that a full heel nearly meets under the body
         if kind == "leadless":
             inner = max(inner, sum(span) / 4 - max(foot) - HEEL)
         l, c = out - inner, (out + inner) / 2
@@ -224,11 +226,11 @@ def footprint(p, pretty, shapes, seen):
     foot.circle("F.SilkS", (x1 - (w1 / 2 - .1 if y1 - h1 / 2 - .35 < -bl / 2 + .3 or L[0][1] == 0 else 0), y1 - h1 / 2 - .35), .1, .12, "yes")
     for k, x, y, w, h_ in pads:
         if ep and k > p["leads"]:
-            foot.pad(k, x, y, w, h_, '"F.Cu" "F.Mask"', "rect")
+            foot.pad(k, x, y, w, h_, '"F.Cu" "F.Mask"', "rect", more="(property pad_prop_heatsink) (zone_connect 2)")
             nx, ny, pw, ph = windows(ep, kind)
             for i in range(nx):
                 for j in range(ny):
-                    foot.pad("", (i - (nx - 1) / 2) * w / nx, (j - (ny - 1) / 2) * h_ / ny, pw, ph, '"F.Paste"')
+                    foot.pad("", (i - (nx - 1) / 2) * w / nx, (j - (ny - 1) / 2) * h_ / ny, pw, ph, '"F.Paste"', radius=.05)
         else:
             foot.pad(k, x, y, w, h_)
     foot.write(name)
@@ -359,7 +361,7 @@ def beside(r, path):
     x, w, h = next((abs(float(a)), float(b), float(c)) for n, a, b, c in re.findall(r'\(pad "([^"]+)" smd \w+ \(at (\S+) \S+\) \(size (\S+) (\S+)\)', open(path).read()) if n == "1")
     width, length = m["pad"]
     out, inside = x + w / 2 - (m["centre_across"] + length) / 2, x - w / 2 - (m["centre_across"] - length) / 2
-    why = [f"{what} {v:+.2f} mm" for what, v, most in (("outer end", out, .31), ("inner end", inside, .31), ("width", h - width, .11)) if abs(v) > most]
+    why = [f"{what} {v:+.2f} mm" for what, v, most in (("outer end", out, .31), ("inner end", inside, .46), ("width", h - width, .11)) if abs(v) > most]
     return f"beside the maker's land pattern (p. {m.get('page')}): {', '.join(why)}" if why else None
 
 

@@ -129,11 +129,11 @@ class Foot:
     def circle(self, layer, c, r, w, fill="no"):
         self.out.append(f'(fp_circle (center {f(c[0])} {f(c[1])}) (end {f(c[0] + r)} {f(c[1])}) (stroke (width {w}) (type solid)) (fill {fill}) (layer "{layer}") (uuid "{self.id()}"))')
 
-    def pad(self, n, x, y, w, h, layers='"F.Cu" "F.Mask" "F.Paste"', shape=None, drill=None, typ="smd"):
+    def pad(self, n, x, y, w, h, layers='"F.Cu" "F.Mask" "F.Paste"', shape=None, drill=None, typ="smd", radius=.25, more=""):
         shape = shape or "roundrect"
-        rr = f" (roundrect_rratio {f(min(.25, .25 / min(w, h)))})" if shape == "roundrect" else ""
+        rr = f" (roundrect_rratio {f(min(.25, radius / min(w, h)))})" if shape == "roundrect" else ""
         dr = f" (drill {f(drill)})" if drill else ""
-        self.out.append(f'(pad "{n}" {typ} {shape} (at {f(x)} {f(y)}) (size {f(w)} {f(h)}){dr} (layers {layers}){rr} (uuid "{self.id()}"))')
+        self.out.append(f'(pad "{n}" {typ} {shape} (at {f(x)} {f(y)}) (size {f(w)} {f(h)}){dr} (layers {layers}){rr}{" " + more if more else ""} (uuid "{self.id()}"))')
 
     def yard(self, x, y):                      # on a 0.01 grid, outwards
         up = lambda v: math.ceil(v * 100 - 1e-6) / 100
