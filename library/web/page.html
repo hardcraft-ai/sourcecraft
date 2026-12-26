@@ -112,7 +112,7 @@ details pre { white-space:pre-wrap; font:.72rem/1.45 var(--mono); }
     </ol>
     <p>Each symbol brings its footprint, and each footprint its 3D model. Paths start from the project, so the folder opens the same on any machine. Needs KiCad 9 or newer.</p>
     <h2>How they are made</h2>
-    <p>Pads are calculated with the IPC-7351B formulas from the package's measures. The 3D models are drawn from the same measures. Pin orders are read from the makers' datasheets. They are plain likenesses, with a small SC on top. Check a part against its datasheet before you order boards, as with any library.</p>
+    <p>Pads follow the land pattern in the maker's datasheet. Where the maker gives none, they are calculated with the IPC-7351B formulas from the package's measures; the footprint's description says which. The 3D models are drawn from the same measures. Pin orders are read from the makers' datasheets. They are plain likenesses, with a small SC on top. Check a part against its datasheet before you order boards, as with any library.</p>
     <p>Each part names the datasheet and the pages it was read from. "Works on a real board" means that someone made a board with this very footprint, soldered it, and it works. Built one? Press "I built one" on the part and tell us.</p>
   </div>
   <p>Made by <a href="https://github.com/hardcraft-ai/sourcecraft">SourceCraft</a>, open source, part of <a href="https://hardcraft.ai">hardcraft.ai</a>.</p>

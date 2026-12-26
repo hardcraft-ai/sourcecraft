@@ -3,6 +3,7 @@
 
     sourcecraft cad library DIR && python3 library/load.py DIR        every part: symbol, footprint, 3D model, previews
     python3 library/load.py --drawn DIR                               parts drawn from readings (library/draw.py), added to what is there
+    python3 library/load.py --families                                the same part from several makers, tied together
     python3 library/load.py --source FILE.json                        [{"part", "maker", "url", "revision", "pins_page",
                                                                       "package_page", "reads", "package_url"?, "note"?,
                                                                       "fetched"?, "checked"?, "sha256"?}]
@@ -261,6 +262,39 @@ def psql(sql):
     return r.stdout.strip()
 
 
+def pins(facts):
+    """Number -> the ways the pin's name may be told apart from another's."""
+    import agree
+    few = len(facts["pins"]) <= 3
+    return {p["num"]: ({p["name"].strip("~{} ").upper()[:1]} if few else agree.names(p["name"])) for p in facts["pins"]}
+
+
+def families():
+    """families.json lists who makes the same part. A maker's part joins its family when its pins are those of the first.
+    Makers name the same pin in their own ways (OUT1, 1OUT): those are told, and join once someone has looked at both and
+    written "looked at" as the third word of the part in families.json. Pin numbers must be the same always."""
+    s = []
+    for name, made in json.load(open(f"{HERE}/families.json")).items():
+        read = json.loads(psql("select coalesce(json_agg(json_build_array(s.maker, r.facts->>'mpn', r.part, r.facts)), '[]') from reading r join source s on s.part = r.part where " + " or ".join(f"(s.maker = {q(m)} and r.facts->>'mpn' = {q(n)})" for m, n, *_ in made) + ";"))
+        order = {(m, n): i for i, (m, n, *_) in enumerate(made)}
+        looked = {(m, n) for m, n, *more in made if more == ["looked at"]}
+        read.sort(key=lambda x: order[(x[0], x[1])])
+        same = []
+        for maker, mpn, part_, facts in read:
+            first = pins(read[0][3])
+            mine = pins(facts)
+            if set(mine) == set(first) and ((maker, mpn) in looked or all(mine[k] & first[k] for k in mine)):
+                same.append(part_)
+            else:
+                off = [f"{k} {'/'.join(sorted(mine.get(k, '-')))} or {'/'.join(sorted(first.get(k, '-')))}" for k in sorted(set(mine) | set(first)) if not mine.get(k, set()) & first.get(k, set())]
+                print(f"{name}: {maker} {mpn} beside {read[0][0]} {read[0][1]}, look at both: pin {', '.join(off[:8])}")
+        s.append(f"update part set family = null where family = {q(name)};")
+        if same:
+            s.append(f"update part set family = {q(name)} where id in ({', '.join(map(q, same))});")
+        print(f"{name}: {len(same)} of {len(made)}")
+    psql(SCHEMA + "\n".join(s))
+
+
 SOURCE = ("part", "maker", "url", "revision", "pins_page", "package_page", "reads", "package_url", "note", "fetched", "checked", "sha256")
 PROVEN = ("part", "same_footprint", "who", "board", "day", "link")
 
@@ -283,6 +317,8 @@ def rows(table, path, cols, key):
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--drawn"]:
         drawn(sys.argv[2])
+    elif sys.argv[1:] == ["--families"]:
+        families()
     elif sys.argv[1:2] == ["--source"]:
         rows("source", sys.argv[2], SOURCE, ("part",))
     elif sys.argv[1:2] == ["--proven"]:

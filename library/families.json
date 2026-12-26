@@ -1,0 +1,242 @@
+{
+ "2N7002": [
+  [
+   "onsemi",
+   "2N7002LT1G"
+  ],
+  [
+   "Nexperia",
+   "2N7002,215"
+  ],
+  [
+   "Diodes Incorporated",
+   "2N7002-7-F"
+  ]
+ ],
+ "BSS138": [
+  [
+   "onsemi",
+   "BSS138LT1G"
+  ],
+  [
+   "Nexperia",
+   "BSS138P,215"
+  ],
+  [
+   "Diodes Incorporated",
+   "BSS138-7-F"
+  ]
+ ],
+ "BSS84": [
+  [
+   "onsemi",
+   "BSS84"
+  ],
+  [
+   "Nexperia",
+   "BSS84AK,215"
+  ],
+  [
+   "Diodes Incorporated",
+   "BSS84-7-F"
+  ]
+ ],
+ "MMBT3904": [
+  [
+   "onsemi",
+   "MMBT3904LT1G"
+  ],
+  [
+   "Nexperia",
+   "MMBT3904,215"
+  ],
+  [
+   "Diodes Incorporated",
+   "MMBT3904-7-F"
+  ]
+ ],
+ "MMBT3906": [
+  [
+   "onsemi",
+   "MMBT3906LT1G"
+  ],
+  [
+   "Nexperia",
+   "MMBT3906,215"
+  ],
+  [
+   "Diodes Incorporated",
+   "MMBT3906-7-F"
+  ]
+ ],
+ "BC847B": [
+  [
+   "Nexperia",
+   "BC847B,215"
+  ],
+  [
+   "onsemi",
+   "BC847BLT1G"
+  ],
+  [
+   "Diodes Incorporated",
+   "BC847B-7-F"
+  ]
+ ],
+ "BC857B": [
+  [
+   "Nexperia",
+   "BC857B,215"
+  ],
+  [
+   "onsemi",
+   "BC857BLT1G"
+  ],
+  [
+   "Diodes Incorporated",
+   "BC857B-7-F"
+  ]
+ ],
+ "BC817-40": [
+  [
+   "Nexperia",
+   "BC817-40"
+  ],
+  [
+   "onsemi",
+   "BC817-40LT1G"
+  ]
+ ],
+ "BAV99": [
+  [
+   "Nexperia",
+   "BAV99,215"
+  ],
+  [
+   "onsemi",
+   "BAV99LT1G"
+  ],
+  [
+   "Diodes Incorporated",
+   "BAV99-7-F"
+  ]
+ ],
+ "BAT54S": [
+  [
+   "Nexperia",
+   "BAT54S,215"
+  ],
+  [
+   "onsemi",
+   "BAT54SLT1G"
+  ],
+  [
+   "Diodes Incorporated",
+   "BAT54S-7-F"
+  ]
+ ],
+ "BAT54C": [
+  [
+   "Nexperia",
+   "BAT54C,215"
+  ],
+  [
+   "onsemi",
+   "BAT54CLT1G"
+  ],
+  [
+   "Diodes Incorporated",
+   "BAT54C-7-F"
+  ]
+ ],
+ "LM358": [
+  [
+   "Texas Instruments",
+   "LM358DR"
+  ],
+  [
+   "STMicroelectronics",
+   "LM358DT"
+  ],
+  [
+   "onsemi",
+   "LM358DR2G"
+  ]
+ ],
+ "LM324": [
+  [
+   "Texas Instruments",
+   "LM324DR"
+  ],
+  [
+   "STMicroelectronics",
+   "LM324DT"
+  ],
+  [
+   "onsemi",
+   "LM324DR2G"
+  ]
+ ],
+ "LM393": [
+  [
+   "Texas Instruments",
+   "LM393DR"
+  ],
+  [
+   "STMicroelectronics",
+   "LM393DT"
+  ],
+  [
+   "onsemi",
+   "LM393DR2G"
+  ]
+ ],
+ "TL072": [
+  [
+   "Texas Instruments",
+   "TL072CDR"
+  ],
+  [
+   "STMicroelectronics",
+   "TL072CDT"
+  ]
+ ],
+ "NE555": [
+  [
+   "Texas Instruments",
+   "NE555DR"
+  ],
+  [
+   "STMicroelectronics",
+   "NE555DT"
+  ]
+ ],
+ "74HC595": [
+  [
+   "Texas Instruments",
+   "SN74HC595DR"
+  ],
+  [
+   "Nexperia",
+   "74HC595D,118"
+  ],
+  [
+   "onsemi",
+   "MC74HC595ADR2G"
+  ]
+ ],
+ "1117-3.3": [
+  [
+   "Texas Instruments",
+   "TLV1117-33CDCYR"
+  ],
+  [
+   "onsemi",
+   "NCP1117ST33T3G"
+  ],
+  [
+   "STMicroelectronics",
+   "LD1117S33TR"
+  ]
+ ]
+}

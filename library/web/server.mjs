@@ -19,6 +19,8 @@ const deflate = promisify(zlib.deflateRaw), gzip = promisify(zlib.gzip);
 const FIELDS = `p.id, p.title, p.grp, p.footprint, p.basis, p.symbol, m.footprint is not null as model, to_jsonb(s) - 'part' as source,
   (select facts->'attributes' from reading where part = p.id) as attributes,
   (select facts->>'mpn' from reading where part = p.id) as mpn,
+  (select jsonb_agg(jsonb_build_object('id', o.id, 'maker', os.maker, 'mpn', oq.facts->>'mpn', 'status', oq.facts->'attributes'->'status'->>'value', 'same', o.footprint = p.footprint) order by os.maker)
+    from part o join source os on os.part = o.id join reading oq on oq.part = o.id where o.family = p.family and o.id <> p.id) as others,
   coalesce((select jsonb_agg(jsonb_build_object('same_footprint', same_footprint, 'who', who, 'board', board, 'day', day, 'link', link) order by day)
     from proven where part = p.id), '[]') as proven`;
 const FROM = "from part p left join model m on m.footprint = p.footprint left join source s on s.part = p.id";
@@ -78,6 +80,7 @@ function facts(p) {
     if (ends) out.unshift(`<li class="no">${h(all[0][0])}, says the maker (${all[0][2] ? a("product page", all[0][2]) : at(all[0][1], s.url)})</li>`);
     if (told.length) out.push(`<li>The maker says: ${told.map(([text]) => h(text)).join(" · ")} (${[...new Set(told.map(x => x[1]).filter(Boolean))].sort((x, y) => x - y).map(n => at(n, s.url)).join(", ")})</li>`);
     out.push(`<li>${p.mpn ? `Order number ${h(p.mpn)}: look` : "Look"} it up at ${SELLERS.map(([n, u]) => a(n, u + encodeURIComponent(p.mpn || p.id))).join(", ")}</li>`);
+    if (p.others) out.push(`<li>Same pins, other makers: ${p.others.map(o => `<a href="/part/${encodeURIComponent(o.id)}">${h(o.maker)} ${h(o.mpn)}</a>${o.status || !o.same ? ` (${[o.status && h(LIFE[o.status] || o.status), !o.same && "footprint of its own"].filter(Boolean).join(", ")})` : ""}`).join(", ")}</li>`);
     if (s.note) out.push(`<li>${h(s.note)}</li>`);
     out.push(`<li>${s.reads === 2 ? "Read twice, both the same" : "Read once"}${s.fetched ? `, ${h(s.fetched)}` : ""}${s.checked && s.checked > s.fetched ? `, still the same ${h(s.checked)}` : ""}</li>`);
   } else out.push(`<li>${p.basis ? `Drawn from: ${h(p.basis)}` : "Datasheet page not recorded yet"}</li>`);

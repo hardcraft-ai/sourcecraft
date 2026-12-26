@@ -20,6 +20,14 @@ KINDS = {("input", "passive"): "passive", ("output", "power_out"): "power_out", 
          ("bidirectional", "output"): "bidirectional", ("bidirectional", "passive"): "bidirectional", ("bidirectional", "tri_state"): "bidirectional", ("free", "no_connect"): "no_connect"}
 
 
+LAND = ("pad", "centre_across", "centre_along", "ep_land")
+
+
+def each_pad(land):
+    """The pads the maker places one by one: number -> [x, y, width, height]."""
+    return {str(n): [*o["at"], *o["size"]] for o in land.get("other_pads") or [] for n in o["pins"]}
+
+
 def names(s):
     s = re.sub(r"~\{([^}]*)\}", r"\1", s.upper()).replace("\u2212", "-").replace("\u2013", "-")
     plain = lambda x: re.sub(r"[^A-Z0-9+]", "", re.sub(r"(?<=.)[#*]", "", x).replace("-", "M"))
@@ -79,9 +87,19 @@ def agree(a, b):
     # Attributes stop nothing: those both readers got alike go on, the others are left out.
     alike = lambda x: [float(v) for v in x] if isinstance(x, list) else float(x) if isinstance(x, (int, float)) else re.sub(r"[^a-z0-9.+-]", "", str(x).lower())
     one["attributes"] = {k: v for k, v in (a.get("attributes") or {}).items() if k in (b.get("attributes") or {}) and alike(v["value"]) == alike(b["attributes"][k]["value"])}
+    # The maker's land pattern is the copper itself, so both must have it alike. Found by one reader only, it waits for a third look.
     m, n = a.get("land_pattern"), b.get("land_pattern")
-    if m and n and close(m.get("pad"), n.get("pad")) and close(m.get("centre_across"), n.get("centre_across")):
-        one["land_pattern"] = {k: v for k, v in m.items() if v is not None and (v == n.get(k) or k in ("pad", "centre_across"))}
+    if m and n:
+        off = [k for k in LAND if (m.get(k) is not None or n.get(k) is not None) and not close(m.get(k), n.get(k))]
+        u, v = each_pad(m), each_pad(n)
+        off += [f"pad {k}" for k in sorted(set(u) | set(v)) if k not in u or k not in v or not close(u[k], v[k])]
+        if m.get("odd_shapes") or n.get("odd_shapes"):
+            why.append("the maker's land pattern has pads that are not plain rectangles")
+        elif off:
+            why.append("land pattern: " + ", ".join(f"{k} {m.get(k)} or {n.get(k)}" if k in LAND else k for k in off[:4]))
+        one["land_pattern"] = {k: v for k, v in m.items() if v is not None and (v == n.get(k) or k in LAND or k == "other_pads")}
+    elif m or n:
+        why.append(f"land pattern: found by one reader only, p. {(m or n).get('page')}")
     if not one["pin_page"] or not one["package_page"]:
         why.append("a page is not told")
     return one, why
