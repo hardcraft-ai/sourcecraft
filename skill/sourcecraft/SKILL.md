@@ -367,8 +367,7 @@ same go, so that none of them writes with an older command into newer tables.
 
 ## Not yet
 
-Farnell and LCSC offers (their links are recorded with the code), 3D models for a part, the KiCad
-library made from the catalogue and the `PCBCraft` field that ties a schematic symbol to a part,
+Farnell and LCSC offers (their links are recorded with the code), the `PCBCraft` field that ties a schematic symbol to a part,
 and what a board needs set against what is on the shelf.
 
 ## 9. Settings
@@ -388,7 +387,10 @@ When the board's KiCad project is at hand, add `--project DIR`: parts without a 
 board's own, and every place where the board and the product's bill differ (another part number, a symbol of
 another part of the family) is told and stays in the watch until the bill is taken anew from the board. Tell the
 user; never change the board or the bill to make them agree. Give
-a board its library with `sourcecraft cad export DIR --product ID` (`--as-of DAY` for an old board). A part's
+a board its library with `sourcecraft cad export DIR --product ID` (`--as-of DAY` for an old board). To make a KiCad
+project stand on its own (every symbol, footprint and 3D model it uses in its own `lib/`, with SourceCraft's own
+symbols for the basic parts): commit it first, run `sourcecraft cad board DIR --models`, go through the `bad` and `warn`
+lines with the user, then `--write`, and check that KiCad's ERC, DRC and netlist are what they were. A part's
 `rev` rises when its footprint, model or symbol changes; `revs` is its change log. When a new bill is taken,
 `sourcecraft product bom` lists the parts changed since the board's last one under `check`: go through each with
 the user on the new revision of the board. Never change a footprint or symbol silently: take it again

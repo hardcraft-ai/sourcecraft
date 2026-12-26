@@ -92,6 +92,7 @@ sourcecraft product order NODE --on 2027-01-15 --boards 80   # the watch measure
 sourcecraft refresh --risky                 # only the parts at risk, several times a day
 sourcecraft currency EUR                   # prices summed in euros, at the ECB's daily rates
 sourcecraft settings                       # every setting, where it is kept, how it is changed
+sourcecraft cad board DIR --write          # a KiCad project's own library: all it draws with, in its own folder
 sourcecraft cad take --product board       # footprints, symbols and 3D models from KiCad into the catalogue
 sourcecraft cad take --product board --project ~/boards/board   # also from the board's own KiCad project
 sourcecraft cad check --product board      # pins against pads, pads against the datasheet, model against courtyard
