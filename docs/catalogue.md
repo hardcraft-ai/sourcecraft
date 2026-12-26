@@ -341,6 +341,14 @@ with no other library. Without `--write` it only tells what it would do. Run aga
   `sourcecraft cad library DIR` writes SourceCraft's own library out: symbols, footprints and 3D models, CC0. The same
   parts are on parts.hardcraft.ai, from a database of their own (`library/web/schema.sql`), with the datasheet pages each
   was read from and the boards it is known to work on.
+- **Solder paste.** Drawn into every footprint on its paste layer, so the fab needs nothing else. A lead's pad gets paste over
+  the whole pad, or with the maker's margin (`paste_margin` in the reading). The centre pad of a no-lead package gets
+  windows of about 1.35 mm with gaps between them (`windows()` in `library/draw.py`): the maker's share of the pad where
+  the datasheet tells one (`paste_coverage`), otherwise 80 % of a pad under 2 mm across, 72 % up to 4 mm and 65 % of a
+  larger one. Those three are our own choice, not a standard's. The centre pad under gull-wing leads hangs above the board and gets
+  paste in full. A ring round a sound port gets it in four parts, clear of the hole. All of it is meant for a 0.125 mm stencil;
+  for another thickness the fab, or you, scale the windows. The part's page tells the windows and the share, counted from the
+  footprint itself.
 - **Footprints.** From the project's own library, else the catalogue's, else KiCad's. One that is not on the board yet comes as
   SourceCraft's own when there is one with the same pads (`library/make.py`: pads by IPC-7351B from the package's
   measures); one that is on the board stays as it is, for its copper is made for those pads.

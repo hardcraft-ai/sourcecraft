@@ -141,6 +141,7 @@ details pre { white-space:pre-wrap; font:.72rem/1.45 var(--mono); }
     <p>Each symbol brings its footprint, and each footprint its 3D model. Paths start from the project, so the folder opens the same on any machine. Needs KiCad 9 or newer.</p>
     <h2>How they are made</h2>
     <p>Pads follow the land pattern in the maker's datasheet. Where the maker gives none, they are calculated with the IPC-7351B formulas from the package's measures; the footprint's description says which. The 3D models are drawn from the same measures. Pin orders are read from the makers' datasheets. They are plain likenesses, with a small SC on top. Check a part against its datasheet before you order boards, as with any library.</p>
+    <p>Solder paste is drawn into each footprint. Leads get their whole pad, unless the maker says otherwise. The centre pad of a no-lead package gets windows with gaps between them, so that the gas gets out and the part does not float: the maker's share of paste where one is told, otherwise 80 % of a pad under 2 mm, 72 % up to 4 mm and 65 % of a larger one, meant for a 0.125 mm stencil. Each part says what it has.</p>
     <p>Each part names the datasheet and the pages it was read from. "Works on a real board" means that someone made a board with this very footprint, soldered it, and it works. Built one? Press "I built one" on the part and tell us.</p>
   </div>
   <p>Made by <a href="https://github.com/hardcraft-ai/sourcecraft">SourceCraft</a>, open source, part of <a href="https://hardcraft.ai">hardcraft.ai</a>.</p>

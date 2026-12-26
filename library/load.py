@@ -6,7 +6,7 @@
     python3 library/load.py --families                                the same part from several makers, tied together
     python3 library/load.py --source FILE.json                        [{"part", "maker", "url", "revision", "pins_page",
                                                                       "package_page", "reads", "package_url"?, "note"?,
-                                                                      "fetched"?, "checked"?, "sha256"?}]
+                                                                      "fetched"?, "checked"?, "sha256"?, "pins_url"?, "pins_doc"?}]
     python3 library/load.py --proven FILE.json                        [{"part", "same_footprint", "who", "board", "day", "link"?}]
 
 PARTS_DB is the database (an address psql takes; the password in PGPASSWORD). KiCad draws the previews (kicad-cli: KICAD_CLI,
@@ -304,7 +304,7 @@ def families():
     psql(SCHEMA + "\n".join(s))
 
 
-SOURCE = ("part", "maker", "url", "revision", "pins_page", "package_page", "reads", "package_url", "note", "fetched", "checked", "sha256")
+SOURCE = ("part", "maker", "url", "revision", "pins_page", "package_page", "reads", "package_url", "note", "fetched", "checked", "sha256", "pins_url", "pins_doc")
 PROVEN = ("part", "same_footprint", "who", "board", "day", "link")
 
 

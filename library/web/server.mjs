@@ -21,12 +21,13 @@ const deflate = promisify(zlib.deflateRaw), gzip = promisify(zlib.gzip);
 const FIELDS = `p.id, p.title, p.grp, p.footprint, p.basis, p.symbol, m.footprint is not null as model, to_jsonb(s) - 'part' as source,
   (select facts->'attributes' from reading where part = p.id) as attributes,
   (select facts->>'mpn' from reading where part = p.id) as mpn,
+  (select facts->'land_pattern' from reading where part = p.id) as land,
   (select jsonb_agg(jsonb_build_object('id', o.id, 'maker', os.maker, 'mpn', oq.facts->>'mpn', 'status', oq.facts->'attributes'->'status'->>'value', 'same', o.footprint = p.footprint) order by os.maker)
     from part o join source os on os.part = o.id join reading oq on oq.part = o.id where o.family = p.family and o.id <> p.id) as others,
   coalesce((select jsonb_agg(jsonb_build_object('same_footprint', same_footprint, 'who', who, 'board', board, 'day', day, 'link', link) order by day)
     from proven where part = p.id), '[]') as proven`;
 const FROM = "from part p left join model m on m.footprint = p.footprint left join source s on s.part = p.id";
-const DRAWN = `select ${FIELDS}, f.svg as foot_svg, y.svg as sym_svg ${FROM} join footprint f on f.name = p.footprint left join symbol y on y.name = p.symbol`;
+const DRAWN = `select ${FIELDS}, f.body as foot_body, f.svg as foot_svg, y.svg as sym_svg ${FROM} join footprint f on f.name = p.footprint left join symbol y on y.name = p.symbol`;
 const PROVED = "exists (select from proven v where v.part = p.id and v.same_footprint)";
 
 // ---- asking ------------------------------------------------------------------------------------------------
@@ -73,17 +74,34 @@ function said(p) {
   return out;
 }
 
+/** The solder paste as the footprint has it, counted from what is drawn: the page never says another thing than the file. */
+function pasted(body, land) {
+  if (!body?.includes('"F.Paste"')) return "";
+  const pads = body.split("(pad ").slice(1), size = s => (s.match(/\(size ([\d.]+) ([\d.]+)\)/) || []).slice(1).map(Number), n = v => String(Math.round(v * 100) / 100);
+  const only = pads.filter(s => s.startsWith('""') && s.includes('(layers "F.Paste")')), margin = body.match(/\(solder_paste_margin (-?[\d.]+)\)/);
+  const out = [margin ? `the leads' pads with a margin of ${margin[1].replace("-", "\u2212")} mm, as the maker says` : "the leads' pads in full"];
+  if (only.length && only.every(s => s.includes(" custom "))) out.push(`the ring in ${only.length} parts, clear of the hole`);
+  else if (only.length) {
+    const ep = pads.find(s => s.includes("pad_prop_heatsink")), [w, l] = size(only[0]), [W, L] = ep ? size(ep) : [];
+    const share = ep && Math.round(only.reduce((sum, s) => { const [x, y] = size(s); return sum + x * y; }, 0) / (W * L) * 100);
+    out.push(`the centre pad ${only.length === 1 ? `in one window of ${n(w)} \u00d7 ${n(l)} mm` : `in ${only.length} windows of ${n(w)} \u00d7 ${n(l)} mm`}${ep ? `, ${share} % of it${land?.paste_coverage ? ", the maker's figure" : ""}` : ""}`);
+  }
+  return `Solder paste: ${out.join("; ")}${land?.stencil ? `; the maker's stencil is ${land.stencil} mm` : ""}`;
+}
+
 function facts(p) {
   const s = p.source, out = [], at = (n, u) => a(`p.\u00a0${n}`, `${u}#page=${n}`);
   if (s) {
     const where = s.package_url ? "on the maker's own sheet " : "";
-    out.push(`<li>${a(`${s.maker} datasheet`, s.url)} ${h(s.revision)}: pins ${at(s.pins_page, s.url)}, package ${where}${at(s.package_page, s.package_url || s.url)}</li>`);
+    out.push(`<li>${a(`${s.maker} datasheet`, s.url)} ${h(s.revision)}: pins ${s.pins_url ? `in ${a(s.pins_doc, s.pins_url)}` : at(s.pins_page, s.url)}, package ${where}${at(s.package_page, s.package_url || s.url)}</li>`);
     const ends = ["nrnd", "last time buy", "obsolete"].includes(p.attributes?.status?.value), all = said(p), told = ends ? all.slice(1) : all;
     if (ends) out.unshift(`<li class="no">${h(all[0][0])}, says the maker (${all[0][2] ? a("product page", all[0][2]) : at(all[0][1], s.url)})</li>`);
     if (told.length) out.push(`<li>The maker says: ${told.map(([text]) => h(text)).join(" · ")} (${[...new Set(told.map(x => x[1]).filter(Boolean))].sort((x, y) => x - y).map(n => at(n, s.url)).join(", ")})</li>`);
     out.push(`<li>${p.mpn ? `Order number ${h(p.mpn)}: look` : "Look"} it up at ${SELLERS.map(([n, u]) => a(n, u + encodeURIComponent(p.mpn || p.id))).join(", ")}</li>`);
     if (p.others) out.push(`<li>Same pins, other makers: ${p.others.map(o => `<a href="/part/${encodeURIComponent(o.id)}">${h(o.maker)} ${h(o.mpn)}</a>${o.status || !o.same ? ` (${[o.status && h(LIFE[o.status] || o.status), !o.same && "footprint of its own"].filter(Boolean).join(", ")})` : ""}`).join(", ")}</li>`);
     if (s.note) out.push(`<li>${h(s.note)}</li>`);
+    const paste = pasted(p.foot_body, p.land);
+    if (paste) out.push(`<li>${h(paste)}</li>`);
     out.push(`<li>${s.reads === 2 ? "Read twice, both the same" : "Read once"}${s.fetched ? `, ${h(s.fetched)}` : ""}${s.checked && s.checked > s.fetched ? `, still the same ${h(s.checked)}` : ""}</li>`);
   } else out.push(`<li>${p.basis ? `Drawn from: ${h(p.basis)}` : "Datasheet page not recorded yet"}</li>`);
   const boards = l => l.map(b => `${b.link ? a(b.board, b.link) : h(b.board)} (${h(b.who)}, ${h(b.day)})`).join(", ");
@@ -203,7 +221,7 @@ async function* shelf(ids) {                          // ids null: the whole lib
   const src = p => {
     const s = p.source;
     if (!s) return p.basis ? "drawn from: " + p.basis : "datasheet page not recorded yet";
-    return `${s.maker} datasheet ${s.revision}, pins p. ${s.pins_page}, ${s.url}; package p. ${s.package_page}${s.package_url ? ", " + s.package_url : ""}`;
+    return `${s.maker} datasheet ${s.revision}, ${s.pins_url ? `pins in ${s.pins_doc}, ${s.pins_url}` : `pins p. ${s.pins_page}`}, ${s.url}; package p. ${s.package_page}${s.package_url ? ", " + s.package_url : ""}`;
   };
   yield [R + "README.txt", `SourceCraft parts for KiCad 9 or newer. CC0: free for any use. ${HOME}
 
@@ -251,7 +269,7 @@ async function answer(req, res) {
   if (!["GET", "HEAD"].includes(req.method)) return out(TEXT, "Not here.\n", { Allow: "GET, HEAD" }, 405);
   if (path === "/") return out(HTML, await home(u.searchParams));
   if (path === "/cards") { const l = await list(u.searchParams); return out(HTML, l.rows.map(card).join("\n"), { "X-Total": l.total, "X-Shown": l.from + l.rows.length }); }
-  if (path === "/api/parts") { const l = await list(u.searchParams); return out(JSON_, JSON.stringify({ total: l.total, from: l.from, parts: l.rows.map(({ foot_svg, sym_svg, ...p }) => p) })); }
+  if (path === "/api/parts") { const l = await list(u.searchParams); return out(JSON_, JSON.stringify({ total: l.total, from: l.from, parts: l.rows.map(({ foot_svg, sym_svg, foot_body, ...p }) => ({ ...p, paste: pasted(foot_body, p.land) })) })); }
   if (path === "/api/index") {
     const i = await index();
     if (req.headers["if-none-match"] === i.tag) { res.writeHead(304, { ETag: i.tag }); return res.end(); }

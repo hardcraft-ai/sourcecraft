@@ -200,10 +200,16 @@ def footprint(p, pretty, shapes, seen, land=None, bar=None):
         if p.get("radial"):
             return radial(p, seen)
         raise No("through-hole: not drawn yet")
-    for k in ("body_along", "body_across", "span_across", "lead_width", "foot_length", "height_max"):
+    for k in ("body_along", "body_across", "span_across", "lead_width", "height_max"):
         if not p.get(k):
             raise No(f"{k} is not told")
     kind, ep, m = form(p), p.get("exposed_pad"), land or {}
+    if not p.get("foot_length") and m and kind in ("gull", "flat"):      # the maker's pads need no lead length; the 3D model gets one that looks right
+        out = (sum(p["span_across"]) - sum(p["body_across"])) / 4
+        foot = round(out if kind == "flat" else out * .55, 3)
+        p = {**p, "foot_length": [foot, foot], "other_leads": [{**o, "length": o["length"] if o.get("length") and None not in o["length"] else [foot, foot]} for o in p.get("other_leads") or []]}
+    if not p.get("foot_length"):
+        raise No("foot_length is not told")
     if not m and re.search(r"HR\b|HOTROD|FCQFN|X[12]SON", (p["name"] or "").upper()):
         raise No("its terminals are unlike each other: the maker's own land pattern is needed")
     if not m and p.get("lead_end") == "set back":
@@ -556,8 +562,7 @@ def main(readings, out, shapes):
         source.update({k: s[k] for k in ("fetched", "sha256") if s.get(k)}, **({"checked": s["fetched"]} if s.get("fetched") else {}))
         if r.get("package_url"):
             source["package_url"] = r["package_url"]
-        if r.get("note"):
-            source["note"] = r["note"]
+        source.update({k: r[k] for k in ("note", "pins_url", "pins_doc") if r.get(k)})
         parts.append({"id": pid, "title": f"{r['mpn'].split(' ')[0]}: {r['description']}", "group": r.get("group") or "Circuits", "words": f"{r['maker']} {r['package']['name']}".lower(),
                       "footprint": fp, "symbol": sym.replace("@@", pid).replace('(property "Footprint" ""', f'(property "Footprint" "sourcecraft:{fp}"', 1), "source": source, "reading": r})
     make.HERE = keep

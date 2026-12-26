@@ -34,6 +34,13 @@ create table if not exists source (
 alter table source add column if not exists fetched date;
 alter table source add column if not exists checked date;
 alter table source add column if not exists sha256 text;
+-- When the maker gives the pins in a file of its own instead of a page of the datasheet.
+alter table source add column if not exists pins_url text check (pins_url like 'https://%');
+alter table source add column if not exists pins_doc text;
+alter table source alter column pins_page drop not null;
+do $$ begin
+  alter table source add constraint source_pins check (pins_page is not null or pins_url is not null and pins_doc is not null);
+exception when duplicate_object then null; end $$;
 -- Boards that were made, soldered and work. same_footprint: the board carried the footprint given here; without it the
 -- board proves the part and its pins, not our pads. What stands here is published: only what the reporter wishes shown.
 create table if not exists proven (

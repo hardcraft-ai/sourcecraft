@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Two readings of a part's datasheet, made apart, into one: python3 library/agree.py A_DIR B_DIR OUT_DIR
+"""Two readings of a part's datasheet, made apart, into one: python3 library/agree.py A_DIR B_DIR OUT_DIR [SETTLED_DIR]
 
 A reading (JSON, one file a part) holds plain facts from the maker's datasheet: every pin's number, name and kind, the
 package's measures in mm, and the pages they stand on. Only what both readers got goes on: the same pins with the same
 names, and measures within 0.02 mm. Everything else is told, with the reason, and drawn by nobody until it is settled. A bar over a pin's name is
 written ~{NAME}, as KiCad has it: text taken out of a PDF loses it, so the reader looks at the page.
+
+What the datasheet leaves open can be settled from another document of the same maker: SETTLED_DIR holds, one file a part, what to lay over
+both readings (package, land_pattern, pins by number, drop_pins, pins_doc with its url) and a `note` that says where it was found. The note
+is published with the part.
 """
 import glob
 import json
@@ -63,8 +67,20 @@ def near(u, v):
     return u == v or isinstance(u, (int, float)) and isinstance(v, (int, float)) and abs(u - v) <= .021
 
 
-def agree(a, b):
+def lay(d, s):
+    """What was settled from the maker's other documents, over a reading."""
+    gone = set(s.get("drop_pins") or [])
+    over = s.get("pins") or {}
+    pins = [{**p, **over.get(str(p["num"]), {})} for p in d["pins"] if str(p["num"]) not in gone]
+    return {**d, "blocker": None, "pins": pins, "package": {**d["package"], **(s.get("package") or {})}, "land_pattern": s.get("land_pattern") or d.get("land_pattern")}
+
+
+def agree(a, b, settled=None):
     """(the one reading, reasons why not)"""
+    if settled:
+        if not settled.get("note"):
+            return None, ["settled without a word on where it was found"]
+        a, b = lay(a, settled), lay(b, settled)
     if a.get("not_found") or b.get("not_found"):
         return None, ["no datasheet: " + (a.get("not_found") or b.get("not_found"))]
     why, pins = [d["blocker"] for d in (a, b) if d.get("blocker")], []
@@ -126,13 +142,17 @@ def agree(a, b):
         one["land_pattern"] = {k: v for k, v in m.items() if v is not None and (v == n.get(k) or k in LAND or k in ("other_pads", "shapes"))}
     elif m or n:
         why.append(f"land pattern: found by one reader only, p. {(m or n).get('page')}")
-    if not one["pin_page"] or not one["package_page"]:
+    if settled:
+        one["note"] = settled["note"]
+        one.update({k: settled[k] for k in ("pins_url", "pins_doc") if settled.get(k)})
+    if not one["pin_page"] and not (one.get("pins_url") and one.get("pins_doc")) or not one["package_page"]:
         why.append("a page is not told")
     return one, why
 
 
 def main():
     da, db, out = sys.argv[1:4]
+    ds = sys.argv[4] if len(sys.argv) > 4 else None
     os.makedirs(out, exist_ok=True)
     good, left = 0, []
     for f in sorted(glob.glob(f"{da}/*.json")):
@@ -140,7 +160,7 @@ def main():
         if not os.path.exists(f"{db}/{n}"):
             left.append((n, ["read once only"]))
             continue
-        one, why = agree(json.load(open(f)), json.load(open(f"{db}/{n}")))
+        one, why = agree(json.load(open(f)), json.load(open(f"{db}/{n}")), json.load(open(f"{ds}/{n}")) if ds and os.path.exists(f"{ds}/{n}") else None)
         if why:
             left.append((n, why))
             continue
