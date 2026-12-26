@@ -139,7 +139,8 @@ check in its review and the markings in its 3D view.
 ## Licences
 
 Code is licensed under the [Apache License 2.0](LICENSE). Documentation ([docs/](docs/LICENSE)) and the public facts
-([facts/](facts/LICENSE)) are licensed under CC BY 4.0.
+([facts/](facts/LICENSE)) are licensed under CC BY 4.0. The parts library ([library/](library/LICENSE): symbols, footprints,
+3D models, and what `sourcecraft cad library` writes) is CC0 1.0: use it for anything, no credit asked.
 
 The repository contains original work only. Facts about parts are read from the makers' datasheets and written in our
 own words, with the datasheet's address as the reference; no datasheet text, table or figure is copied. See

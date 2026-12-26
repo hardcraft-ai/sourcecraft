@@ -9,7 +9,7 @@ Command line tool (engine/)
   github.com/hardcraft-ai/formcraft, Apache-2.0, with the Svelte runtime inside, MIT). It is not kept here:
   engine/build.rs fetches the release pinned in web/formcraft.pin and checks its SHA-256 at build time.
 
-Symbols and 3D models (engine/src/symlib.rs, models/)
+Symbols, footprints and 3D models (what engine/src/symlib.rs draws, library/): CC0 1.0, library/LICENSE
   Our own drawings, made from each part's function and the measures and pin orders in the makers' datasheets. No
   drawing of another library is copied.
 

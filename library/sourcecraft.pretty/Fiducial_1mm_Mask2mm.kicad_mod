@@ -1,0 +1,13 @@
+(footprint "Fiducial_1mm_Mask2mm"
+	(version 20241229)
+	(generator "sourcecraft")
+	(layer "F.Cu")
+	(descr "Fiducial, 1 mm of copper in a 2 mm opening (SourceCraft, CC0)")
+	(tags "fiducial")
+	(property "Reference" "REF**" (at 0 -2.25 0) (layer "F.SilkS") (uuid "187daf9b-d1d2-516a-a45d-b19d1b53bdd5") (effects (font (size 1 1) (thickness 0.15))))
+	(property "Value" "Fiducial_1mm_Mask2mm" (at 0 2.25 0) (layer "F.Fab") (uuid "838ca4d6-401b-5e9e-bb9d-acd44ed08359") (effects (font (size 1 1) (thickness 0.15))))
+	(attr exclude_from_pos_files exclude_from_bom)
+	(fp_circle (center 0 0) (end 1.25 0) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd") (uuid "99f4085e-d6b4-5199-9610-9bb73a9d3c5e"))
+	(pad "" smd circle (at 0 0) (size 1 1) (layers "F.Cu" "F.Mask") (solder_mask_margin 0.5) (clearance 0.5) (uuid "dcf9f5f9-e43c-570a-8293-71b9c4988700"))
+	(fp_text user "${REFERENCE}" (at 0 0 0) (layer "F.Fab") (uuid "188b8b0b-f9c7-5cf2-9b58-2cc9410c5d60") (effects (font (size 0.5 0.5) (thickness 0.08))))
+)

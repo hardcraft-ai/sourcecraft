@@ -159,7 +159,7 @@ A part looked up once (before a symbol, a footprint or a datasheet is searched f
                                                3D model its schematics and board use gathered into DIR/lib, the basic
                                                symbols in SourceCraft's own drawing, and the project made to use it;
                                                tells what it would do, --write does it, --models checks each model's place
-  sourcecraft cad symbols FILE.kicad_sym       SourceCraft's own symbols of the basic parts as a KiCad library
+  sourcecraft cad library DIR                  SourceCraft's own library (CC0): symbols, footprints and 3D models of the basic parts
   sourcecraft cad export DIR [PART..|--product ID] [--as-of DAY]  the catalogue's library as KiCad's (.pretty, .kicad_sym,
                                                .3dshapes); --as-of: as it was that day, older revisions from the archive
                                                the organisation's own symbol, footprint and 3D model of a
@@ -1378,10 +1378,10 @@ fn db_cmd(argv: &[String]) -> Result<bool, String> {
 /// that fits or the organisation draws its own.
 fn cad_cmd(argv: &[String]) -> Result<bool, String> {
     let a = Args::parse(argv, &["json", "again", "write", "models"])?;
-    if a.pos.first().is_some_and(|w| w == "symbols") {
-        let f = a.pos.get(1).ok_or("sourcecraft cad symbols FILE.kicad_sym")?;
-        std::fs::write(f, sourcecraft::symlib::library()).map_err(|e| format!("{f}: {e}"))?;
-        println!("symbols    SourceCraft's own drawings in {f}");
+    if a.pos.first().is_some_and(|w| w == "library") {
+        let d = a.pos.get(1).ok_or("sourcecraft cad library DIR")?;
+        let (s, f, m) = sourcecraft::symlib::write_library(Path::new(d))?;
+        println!("library    {d}: {s} symbols, {f} footprints, {m} 3D models, SourceCraft's own, CC0: free for any use");
         return Ok(true);
     }
     if a.pos.first().is_some_and(|w| w == "board") {

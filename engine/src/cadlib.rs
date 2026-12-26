@@ -727,7 +727,7 @@ pub fn export(cat: &Catalog, dir: &Path, parts: &[Json], as_of: Option<&str>) ->
 }
 
 /// The numbers a text gives after each `key` ("(pad \"" or "(number \""), up to the next quote.
-fn numbers_after(t: &str, key: &str) -> Vec<String> {
+pub(crate) fn numbers_after(t: &str, key: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut rest = t;
     while let Some(i) = rest.find(key) {

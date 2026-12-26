@@ -7,6 +7,10 @@
 //! The pins stand where a schematic drawn with KiCad's symbols has them (the 1.27 mm grid, the same
 //! numbers), so that one can take the other's place without a wire being moved. `fits` checks it, pin by
 //! pin, before a symbol is ever changed.
+//!
+//! What this module draws and what `library/` holds is CC0 (library/LICENSE): anybody may use and hand on.
+
+include!(concat!(env!("OUT_DIR"), "/library.rs"));
 
 /// A pin as a symbol's text has it.
 #[derive(Clone, Debug, PartialEq)]
@@ -347,6 +351,83 @@ fn draw(shape: &str) -> Option<Draw> {
     })
 }
 
+type P = (&'static str, &'static str, &'static str, f64, f64, u32, f64);
+
+/// Integrated circuits and modules, each pin read from the maker's datasheet (named with it). A pin of length 0
+/// is a second pin of the same net, hidden under the first.
+fn chip(name: &str) -> Option<Draw> {
+    let boxed = |reference, what: &str, words, a: (f64, f64), b: (f64, f64), pins: &[P]| {
+        let mut d = Draw::new(reference, what, words).rect(THIN * 1.25, a, b, "background").texts((a.0, a.1 + 1.27), (a.0, b.1 - 1.27), true);
+        d.names = true;
+        d.numbers = true;
+        for p in pins {
+            d = d.pin(p.0, p.1, p.2, (p.3, p.4, p.5), if p.6 == 0.0 { 3.81 } else { p.6 });
+            if p.6 == 0.0 {
+                let at = d.pins.rfind("(length").unwrap_or(0);
+                let end = at + d.pins[at..].find(')').unwrap_or(0) + 1;
+                d.pins.insert_str(end, " (hide yes)");
+            }
+        }
+        d
+    };
+    Some(match name {
+        // NXP TJA1051 rev. 6, table 3: 5 is VIO in the /3 types.
+        "TJA1051T-3" => boxed("U", "CAN transceiver, 5 Mbit/s, with its own supply for the logic side (VIO), SO8", "can transceiver", (-10.16, 7.62), (10.16, -7.62), &[
+            ("1", "TXD", "input", -12.7, 5.08, 0, 2.54), ("2", "GND", "power_in", 0.0, -10.16, 90, 2.54), ("3", "VCC", "power_in", 0.0, 10.16, 270, 2.54), ("4", "RXD", "output", -12.7, 2.54, 0, 2.54),
+            ("5", "VIO", "power_in", -12.7, -2.54, 0, 2.54), ("6", "CANL", "bidirectional", 12.7, -2.54, 180, 2.54), ("7", "CANH", "bidirectional", 12.7, 2.54, 180, 2.54), ("8", "S", "input", -12.7, -5.08, 0, 2.54),
+        ]),
+        // TI LMR16006, pin functions.
+        "LMR16006YQ" | "LMR16006X" | "LMR16006Y" => boxed("U", "Step-down converter, 4 to 60 V in, 0.6 A, SOT-23-6", "buck converter regulator", (-10.16, 7.62), (10.16, -7.62), &[
+            ("1", "CB", "input", 12.7, 5.08, 180, 2.54), ("2", "GND", "power_in", 0.0, -10.16, 90, 2.54), ("3", "FB", "input", 12.7, -5.08, 180, 2.54),
+            ("4", "~{SHDN}", "input", -12.7, 0.0, 0, 2.54), ("5", "VIN", "power_in", -12.7, 5.08, 0, 2.54), ("6", "SW", "output", 12.7, 0.0, 180, 2.54),
+        ]),
+        // TI TPS61023, pin functions.
+        "TPS61023DRLR" | "TPS61023" => boxed("U", "Step-up converter, 0.5 to 5.5 V in, 3.7 A switch, SOT-563", "boost converter regulator", (-12.7, 7.62), (3.81, -7.62), &[
+            ("1", "FB", "input", 8.89, -5.08, 180, 5.08), ("2", "EN", "input", -17.78, 0.0, 0, 5.08), ("3", "VIN", "power_in", -17.78, 5.08, 0, 5.08),
+            ("4", "GND", "power_in", -17.78, -5.08, 0, 5.08), ("5", "SW", "passive", 8.89, 5.08, 180, 5.08), ("6", "VOUT", "power_out", 8.89, 0.0, 180, 5.08),
+        ]),
+        // onsemi NUP2105L and Nexperia PESD2CAN: the two lines on 1 and 2, the common on 3.
+        "NUP2105L" | "PESD2CAN" => {
+            let mut d = Draw::new("D", "ESD protection for two lines (CAN), the common on 3, SOT-23", "esd tvs can protection").rect(THIN * 1.25, (-4.445, 2.54), (4.445, -2.54), "background");
+            for x in [-2.54, 2.54] {
+                d = d
+                    .line(THIN, &[(x - 0.762, 1.778), (x + 0.762, 1.778), (x, 0.508), (x - 0.762, 1.778)])
+                    .line(THIN, &[(x - 0.762, -0.762), (x + 0.762, -0.762), (x, 0.508), (x - 0.762, -0.762)])
+                    .line(THIN, &[(x - 1.27, 0.762), (x - 0.762, 0.508), (x + 0.762, 0.508), (x + 1.27, 0.254)])
+                    .line(THIN, &[(x, 2.54), (x, 1.778)])
+                    .line(THIN, &[(x, -0.762), (x, -1.651)]);
+            }
+            let mut d = d.line(THIN, &[(-2.54, -1.651), (2.54, -1.651)]).line(THIN, &[(0.0, -1.651), (0.0, -2.54)])
+                .pin("1", "K", "passive", (-2.54, 5.08, 270), 2.54).pin("2", "K", "passive", (2.54, 5.08, 270), 2.54).pin("3", "A", "passive", (0.0, -5.08, 90), 2.54)
+                .texts((5.715, 1.27), (5.715, -1.27), true);
+            d.numbers = true;
+            d
+        }
+        // Hirose DM3 catalogue: contacts 1-8 as the card's, two for the detection.
+        "Micro_SD_Card_Det_Hirose_DM3AT" => boxed("J", "microSD card socket, push-push, with card detection (closed with a card in)", "microsd card socket sd", (-19.05, 12.7), (16.51, -15.24), &[
+            ("1", "DAT2", "bidirectional", -22.86, 10.16, 0, 3.81), ("2", "DAT3/CD", "bidirectional", -22.86, 7.62, 0, 3.81), ("3", "CMD", "input", -22.86, 5.08, 0, 3.81), ("4", "VDD", "power_in", -22.86, 2.54, 0, 3.81),
+            ("5", "CLK", "input", -22.86, 0.0, 0, 3.81), ("6", "VSS", "power_in", -22.86, -2.54, 0, 3.81), ("7", "DAT0", "bidirectional", -22.86, -5.08, 0, 3.81), ("8", "DAT1", "bidirectional", -22.86, -7.62, 0, 3.81),
+            ("9", "DET_B", "passive", -22.86, -12.7, 0, 3.81), ("10", "DET_A", "passive", -22.86, -10.16, 0, 3.81), ("SH", "SHIELD", "passive", 20.32, -12.7, 180, 3.81),
+        ]),
+        // Raspberry Pi Pico 2 W datasheet, figure 2 (the same pins as Pico W); D1-D3 are the debug pads.
+        "RaspberryPi_Pico_W_Debug" => {
+            let mut p: Vec<P> = vec![
+                ("3", "GND", "power_out", 0.0, -35.56, 90, 3.81), ("30", "RUN", "passive", -22.86, 22.86, 0, 3.81), ("33", "AGND", "passive", 22.86, -22.86, 180, 3.81),
+                ("35", "ADC_VREF", "power_in", 22.86, -7.62, 180, 3.81), ("36", "3V3", "power_out", 5.08, 38.1, 270, 3.81), ("37", "3V3_EN", "passive", -22.86, 20.32, 0, 3.81),
+                ("39", "VSYS", "power_in", -5.08, 38.1, 270, 3.81), ("40", "VBUS", "power_out", 0.0, 38.1, 270, 3.81), ("D1", "SWCLK", "input", -22.86, 30.48, 0, 3.81), ("D3", "SWDIO", "bidirectional", -22.86, 27.94, 0, 3.81),
+            ];
+            p.extend(["8", "13", "18", "23", "28", "38", "D2"].map(|k| (k, "GND", "passive", 0.0, -35.56, 90, 0.0)));
+            let left = [("1", "GPIO0"), ("2", "GPIO1"), ("4", "GPIO2"), ("5", "GPIO3"), ("6", "GPIO4"), ("7", "GPIO5"), ("9", "GPIO6"), ("10", "GPIO7"), ("11", "GPIO8"), ("12", "GPIO9"), ("14", "GPIO10"), ("15", "GPIO11"), ("16", "GPIO12"), ("17", "GPIO13"), ("19", "GPIO14"), ("20", "GPIO15")];
+            p.extend(left.iter().enumerate().map(|(k, x)| (x.0, x.1, "bidirectional", -22.86, 15.24 - 2.54 * k as f64, 0, 3.81)));
+            let right = [("21", "GPIO16"), ("22", "GPIO17"), ("24", "GPIO18"), ("25", "GPIO19"), ("26", "GPIO20"), ("27", "GPIO21"), ("29", "GPIO22")];
+            p.extend(right.iter().enumerate().map(|(k, x)| (x.0, x.1, "bidirectional", 22.86, 12.7 - 2.54 * k as f64, 180, 3.81)));
+            p.extend([("31", "GPIO26_ADC0"), ("32", "GPIO27_ADC1"), ("34", "GPIO28_ADC2")].iter().enumerate().map(|(k, x)| (x.0, x.1, "bidirectional", 22.86, -12.7 - 2.54 * k as f64, 180, 3.81)));
+            boxed("A", "Raspberry Pi Pico W or Pico 2 W module, with the three debug pads", "raspberry pi pico rp2040 rp2350 module", (-19.05, 34.29), (19.05, -31.75), &p)
+        }
+        _ => return None,
+    })
+}
+
 /// The shapes SourceCraft draws, a plain connector of each common size among them.
 pub fn shapes() -> Vec<String> {
     let mut v: Vec<String> = ["R", "R_Small", "C", "C_Small", "C_Polarized", "C_Polarized_Small", "L", "FerriteBead", "FerriteBead_Small", "Polyfuse", "D", "D_Schottky", "D_Zener", "D_TVS", "LED", "D_Series_AKM", "Q_NMOS_GSD", "Q_PMOS_GSD", "Q_NPN_BEC", "Q_PNP_BEC", "Crystal", "SW_Push", "SW_SPDT", "TestPoint", "MountingHole"].iter().map(|s| s.to_string()).collect();
@@ -379,14 +460,25 @@ pub fn symbol(lib_id: &str, call: &str) -> Option<String> {
     if lib == "power" {
         return Some(supply(name).write(call));
     }
-    Some(draw(&shape_of(lib, name)?)?.write(call))
+    // A circuit is known by its own name, whatever library has it.
+    Some(chip(name).or_else(|| draw(&shape_of(lib, name)?))?.write(call))
 }
+
+/// The parts drawn under their own names.
+const PARTS: [&str; 21] = [
+    "Diode:BAV99", "Transistor_FET:2N7002", "Transistor_FET:BSS138", "Transistor_FET:AO3400A", "Transistor_FET:BSS84", "Transistor_FET:AO3401A", "Transistor_BJT:MMBT3904", "Transistor_BJT:MMBT3906",
+    "Transistor_BJT:BC847", "Transistor_BJT:BC857", "Transistor_BJT:MMBTA42", "Transistor_BJT:MMBTA92", "X:TJA1051T-3", "X:LMR16006X", "X:LMR16006Y", "X:TPS61023", "X:NUP2105L", "X:PESD2CAN",
+    "X:Micro_SD_Card_Det_Hirose_DM3AT", "X:RaspberryPi_Pico_W_Debug", "X:TPS61023DRLR",
+];
 
 /// Every symbol SourceCraft draws, as a KiCad symbol library.
 pub fn library() -> String {
     let mut s = String::from("(kicad_symbol_lib\n\t(version 20241209)\n\t(generator \"sourcecraft\")\n");
     for n in shapes() {
         s.push_str(&format!("\t{}\n", draw(&n).expect("a shape of the list").write(&n)));
+    }
+    for p in PARTS {
+        s.push_str(&format!("\t{}\n", symbol(p, p.split_once(':').map(|x| x.1).unwrap_or(p)).expect("a part of the list")));
     }
     for n in SUPPLIES {
         s.push_str(&format!("\t{}\n", supply(n).write(n)));
@@ -395,15 +487,33 @@ pub fn library() -> String {
     s
 }
 
-/// SourceCraft's own 3D model for a footprint of KiCad's libraries that comes without one: its file's name
-/// and the STEP (models/make.py, from the makers' measures; each stands where its footprint wants it).
-pub fn model(footprint: &str) -> Option<(&'static str, &'static [u8])> {
-    Some(match footprint {
-        "Button_Switch_SMD:SW_Push_1P1T_XKB_TS-1187A" => ("SW_Push_1P1T_XKB_TS-1187A.step", include_bytes!("../../models/SW_Push_1P1T_XKB_TS-1187A.step")),
-        "Button_Switch_SMD:SW_SPDT_CK_JS102011SAQN" => ("SW_SPDT_CK_JS102011SAQN.step", include_bytes!("../../models/SW_SPDT_CK_JS102011SAQN.step")),
-        "Fuse:Fuse_1812_4532Metric" => ("Fuse_1812_4532Metric.step", include_bytes!("../../models/Fuse_1812_4532Metric.step")),
-        _ => return None,
-    })
+/// SourceCraft's own 3D model by its name (library/make.py): its file's name and the STEP.
+pub fn model(footprint: &str) -> Option<(String, &'static str)> {
+    let n = footprint.split_once(':').map(|x| x.1).unwrap_or(footprint);
+    MODELS.iter().find(|m| m.0 == n).map(|m| (format!("{n}.step"), m.1))
+}
+
+/// SourceCraft's own footprint of that name (whatever library it is asked from), its 3D model named as in `dir`.
+pub fn footprint(id: &str, dir: &str) -> Option<String> {
+    let n = id.split_once(':').map(|x| x.1).unwrap_or(id);
+    FOOTPRINTS.iter().find(|f| f.0 == n).map(|f| f.1.replace("${SOURCECRAFT_3DMODEL_DIR}", dir))
+}
+
+/// Write the whole library: `sourcecraft.kicad_sym`, `sourcecraft.pretty`, `sourcecraft.3dshapes`.
+pub fn write_library(dir: &std::path::Path) -> Result<(usize, usize, usize), String> {
+    let w = |f: std::path::PathBuf, t: &str| std::fs::create_dir_all(f.parent().unwrap_or(dir)).and_then(|_| std::fs::write(&f, t)).map_err(|e| format!("{}: {e}", f.display()));
+    let shapes_dir = dir.join("sourcecraft.3dshapes");
+    let sym = library();
+    w(dir.join("sourcecraft.kicad_sym"), &sym)?;
+    let named = crate::cadlib::named_from_project(&shapes_dir);
+    for (n, t) in FOOTPRINTS {
+        w(dir.join("sourcecraft.pretty").join(format!("{n}.kicad_mod")), &t.replace("${SOURCECRAFT_3DMODEL_DIR}", &named))?;
+    }
+    for (n, t) in MODELS {
+        w(shapes_dir.join(format!("{n}.step")), t)?;
+    }
+    w(dir.join("LICENSE"), include_str!("../../library/LICENSE"))?;
+    Ok((crate::cadlib::items(&sym).into_iter().filter(|i| i.starts_with("(symbol")).count(), FOOTPRINTS.len(), MODELS.len()))
 }
 
 /// The pins of a symbol's text.
@@ -433,7 +543,11 @@ pub fn pins(symbol: &str) -> Vec<Pin> {
 /// Whether one symbol can take another's place with nothing else changed: the same pin numbers in the
 /// same places, of the same kind. What differs in the pins' names is told, not refused.
 pub fn fits(old: &str, new: &str) -> Result<Vec<String>, String> {
-    let (a, b) = (pins(old), pins(new));
+    let (mut a, mut b) = (pins(old), pins(new));
+    for v in [&mut a, &mut b] {
+        // What is common to all units belongs to the only one there is.
+        v.sort_by(|p, q| (p.unit.max(1), &p.number).cmp(&(q.unit.max(1), &q.number)));
+    }
     if a.len() != b.len() {
         return Err(format!("{} pins, the drawing has {}", a.len(), b.len()));
     }
@@ -485,8 +599,25 @@ mod tests {
     #[test]
     fn a_model_of_our_own_is_a_whole_step_file() {
         let (n, b) = model("Fuse:Fuse_1812_4532Metric").unwrap();
-        assert!(n.ends_with(".step") && b.starts_with(b"ISO-10303-21;") && b.ends_with(b"END-ISO-10303-21;\n"));
+        assert!(n.ends_with(".step") && b.starts_with("ISO-10303-21;") && b.ends_with("END-ISO-10303-21;\n"));
         assert!(model("Fuse:Fuse_0402_1005Metric").is_none());
+    }
+
+    #[test]
+    fn every_footprint_names_a_model_there_is() {
+        for (n, t) in FOOTPRINTS {
+            assert_eq!(t.matches('(').count(), t.matches(')').count(), "{n}");
+            assert_eq!(t.contains("(model "), MODELS.iter().any(|m| m.0 == *n), "{n}");
+        }
+        assert!(footprint("Resistor_SMD:R_0603_1608Metric", "D").unwrap().contains("(model \"D/R_0603_1608Metric.step\""));
+    }
+
+    #[test]
+    fn a_module_has_every_pin_once() {
+        let p = pins(&symbol("X:RaspberryPi_Pico_W_Debug", "M").unwrap());
+        let mut n: Vec<&str> = p.iter().map(|x| x.number.as_str()).collect();
+        n.dedup();
+        assert_eq!((p.len(), n.len()), (43, 43));
     }
 
     #[test]

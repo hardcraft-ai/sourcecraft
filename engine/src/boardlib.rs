@@ -193,6 +193,7 @@ pub fn gather(cat: Option<&Catalog>, dir: &Path, name: Option<&str>, write: bool
             }
         }
     }
+    let laid: Vec<String> = on_board.keys().cloned().collect();
     for (_, t) in &sheets {
         for s in items(t).into_iter().filter(|i| i.starts_with("(symbol")) {
             if let Some(f) = quoted_after(s, "(property \"Footprint\" \"").filter(|f| !f.is_empty()) {
@@ -207,6 +208,7 @@ pub fn gather(cat: Option<&Catalog>, dir: &Path, name: Option<&str>, write: bool
     let model_at = |fp: &str| cadlib::model_of(share.as_deref().unwrap_or(&nowhere), Some(dir), fp);
     let mut fps: Vec<Piece> = Vec::new();
     let mut new_fp: BTreeMap<String, String> = BTreeMap::new();
+    let mut said_own: Vec<String> = Vec::new();
     // A 3D model's file as a footprint names it -> its name in the library.
     let mut models: BTreeMap<String, (PathBuf, String)> = BTreeMap::new();
     let mut add_model = |path: &str, f: &Path| -> String {
@@ -225,7 +227,17 @@ pub fn gather(cat: Option<&Catalog>, dir: &Path, name: Option<&str>, write: bool
         let own = id.split_once(':').and_then(|(l, n)| tables.iter().find(|(t, _)| t == l).map(|(_, d)| d.join(format!("{n}.kicad_mod")))).filter(|f| f.is_file());
         let kept = || cat.and_then(|c| c.doc(&cadlib::doc_name("fp", id)));
         let kicad = || share.as_ref().filter(|_| id.contains(':')).and_then(|s| cadlib::footprint_file(s, id));
-        let found = if let Some(f) = own {
+        // Not on the board yet, no copper is made for its pads: SourceCraft's own, when it has one with the same pads.
+        let pads = |t: &str| {
+            let mut v = cadlib::numbers_after(t, "(pad \"");
+            v.sort();
+            v
+        };
+        let ours = || crate::symlib::footprint(id, "${SOURCECRAFT_3DMODEL_DIR}").filter(|t| kicad().and_then(|(_, f)| std::fs::read_to_string(f).ok()).is_none_or(|k| pads(&k) == pads(t)));
+        let fresh = if own.is_none() && !laid.contains(id) { ours() } else { None };
+        let found = if let Some(t) = fresh {
+            Some((t, OWN.to_string()))
+        } else if let Some(f) = own {
             std::fs::read_to_string(&f).ok().map(|t| (t, told.map(|t| t.1).unwrap_or_else(|| "the project's own library".into())))
         } else if let Some(d) = kept() {
             Some((text(&d, "kicad_mod"), format!("the catalogue, rev {}: {}", d.get("rev").and_then(|r| r.as_f64()).unwrap_or(1.0), text(&d, "source"))))
@@ -256,10 +268,10 @@ pub fn gather(cat: Option<&Catalog>, dir: &Path, name: Option<&str>, write: bool
             let own = || {
                 let (n, b) = crate::symlib::model(&was)?;
                 let d = std::env::temp_dir().join(format!("sourcecraft-models-{}", std::process::id()));
-                let f = d.join(n);
+                let f = d.join(&n);
                 std::fs::create_dir_all(&d).and_then(|_| std::fs::write(&f, b)).ok()?;
-                said.push(format!("info: {was}: SourceCraft's own 3D model"));
-                Some((n.to_string(), f))
+                said_own.push(was.clone());
+                Some((n, f))
             };
             match model_at(&body).or_else(own) {
                 Some((_, f)) => {
@@ -296,6 +308,8 @@ pub fn gather(cat: Option<&Catalog>, dir: &Path, name: Option<&str>, write: bool
         new_fp.insert(id.clone(), format!("{nick}:{name}"));
         fps.push(Piece { was, name, body, source, model });
     }
+
+    said.extend(said_own.iter().map(|w| format!("info: {w}: SourceCraft's own 3D model")));
 
     // The footprint a symbol comes with is one of this library's, or none.
     for p in syms.iter_mut() {

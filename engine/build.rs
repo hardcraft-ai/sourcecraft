@@ -13,8 +13,27 @@ use std::{env, fs};
 
 const REPO: &str = "https://github.com/hardcraft-ai/formcraft/releases/download";
 
+/// The footprints and 3D models of library/ go into the command: OUT_DIR/library.rs lists them.
+fn library(root: &Path) {
+    let mut s = String::new();
+    for (list, dir, ending) in [("FOOTPRINTS", "sourcecraft.pretty", "kicad_mod"), ("MODELS", "sourcecraft.3dshapes", "step")] {
+        let dir = root.join("library").join(dir);
+        println!("cargo:rerun-if-changed={}", dir.display());
+        let mut files: Vec<PathBuf> = fs::read_dir(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())).map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == ending)).collect();
+        files.sort();
+        s.push_str(&format!("pub static {list}: &[(&str, &str)] = &[\n"));
+        for f in files {
+            println!("cargo:rerun-if-changed={}", f.display());
+            s.push_str(&format!("    ({:?}, include_str!({:?})),\n", f.file_stem().unwrap().to_str().unwrap(), fs::canonicalize(&f).unwrap().to_str().unwrap()));
+        }
+        s.push_str("];\n");
+    }
+    fs::write(PathBuf::from(env::var("OUT_DIR").unwrap()).join("library.rs"), s).unwrap();
+}
+
 fn main() {
     let root = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("..");
+    library(&root);
     let pin_path = root.join("web/formcraft.pin");
     println!("cargo:rerun-if-changed={}", pin_path.display());
     println!("cargo:rerun-if-env-changed=FORMCRAFT_TABLE_DIR");

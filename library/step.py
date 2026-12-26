@@ -38,6 +38,10 @@ LETTERS = {
 }
 
 
+# The same for a mark too small for its corners to be seen.
+PLAIN = {"S": [(2, 4, 0, 4), (0, 4, 0, 2), (0, 2, 2, 2), (2, 2, 2, 0), (2, 0, 0, 0)], "C": [(2, 4, 0, 4), (0, 4, 0, 0), (0, 0, 2, 0)]}
+
+
 def mark(col, x, y, z, high, text="SC", thick=0.02):
     """The small mark of a model of our own: `text` lying on a top face at z, its middle at x, y, `high` mm
     high. It stands out by `thick`, 0.02 mm: seen, and too thin to matter to a height."""
@@ -45,7 +49,7 @@ def mark(col, x, y, z, high, text="SC", thick=0.02):
     x0, y0, w = x - ((len(text) - 1) * wide + 2) * s / 2, y - high / 2, 0.16 * high / 2
     out = []
     for k, c in enumerate(text):
-        for a, b, c2, d in LETTERS[c]:
+        for a, b, c2, d in (PLAIN if high < 1 and c in PLAIN else LETTERS)[c]:
             p, q = (x0 + (k * wide + a) * s, y0 + b * s), (x0 + (k * wide + c2) * s, y0 + d * s)
             l = math.hypot(q[0] - p[0], q[1] - p[1])
             ux, uy = (q[0] - p[0]) / l * w, (q[1] - p[1]) / l * w
@@ -56,14 +60,20 @@ def mark(col, x, y, z, high, text="SC", thick=0.02):
 
 def write(path, name, what, solids, colours):
     """Write the solids as one STEP part (AP214), each in its colour {name: (r, g, b)}."""
-    L = []
+    L, same = [], {}
 
     def e(s):
+        # Directions repeat endlessly in boxes: each is written once.
+        if s.startswith(("DIRECTION", "VECTOR")):
+            if s not in same:
+                L.append(s)
+                same[s] = f"#{len(L)}"
+            return same[s]
         L.append(s)
         return f"#{len(L)}"
 
-    def pt(p): return e("CARTESIAN_POINT('',(%s))" % ",".join(f"{c:.5f}" for c in p))
-    def dr(v): return e("DIRECTION('',(%s))" % ",".join(f"{c:.6f}" for c in v))
+    def pt(p): return e("CARTESIAN_POINT('',(%s))" % ",".join(f"{c + 0:.4f}" for c in p))
+    def dr(v): return e("DIRECTION('',(%s))" % ",".join(f"{c + 0:.4f}" if abs(c) > 1e-9 else "0." for c in v))
     def sub(a, b): return [p - q for p, q in zip(a, b)]
     def cross(a, b): return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]
     def unit(a):
