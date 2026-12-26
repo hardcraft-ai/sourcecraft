@@ -165,7 +165,8 @@ A part looked up once (before a symbol, a footprint or a datasheet is searched f
   sourcecraft parts find WORD.. [--json]       its parts by name, number, maker or footprint
   sourcecraft parts add DIR NUMBER.. [--maker M] [--name LIB]  their symbols, footprints and 3D models into the KiCad project
                                                DIR, in its own library DIR/lib; schematics and board are not touched
-  sourcecraft parts add DIR --product ID       the same for every part of the product's bill the library has
+  sourcecraft parts add DIR --product ID       the same for every part of the product's bill the library has;
+                                               a chip resistor or the like is drawn as the library's R_0603
   sourcecraft parts update DIR [--write]       which of them the library has drawn anew since, or the maker has ended;
                                                --write takes the new drawings into DIR/lib
   sourcecraft cad library DIR                  SourceCraft's own library (CC0): symbols, footprints and 3D models of the basic parts
@@ -1435,7 +1436,15 @@ fn parts_cmd(argv: &[String]) -> Result<bool, String> {
                 for p in cat.parts().iter().filter(|p| ids.contains(&text(p, "id"))) {
                     match partslib::find(&i, &text(p, "mpn"), Some(&text(p, "maker"))).filter(|_| !text(p, "mpn").is_empty()) {
                         Some(q) => take.push(q),
-                        None => not.push(format!("{} {}", text(p, "id"), text(p, "mpn"))),
+                        None => match partslib::common(&i, p) {
+                            Some(q) => {
+                                println!("{} {}: drawn as {}", text(p, "id"), text(p, "mpn"), text(q, "id"));
+                                if !take.iter().any(|t| text(t, "id") == text(q, "id")) {
+                                    take.push(q);
+                                }
+                            }
+                            None => not.push(format!("{} {}", text(p, "id"), text(p, "mpn"))),
+                        },
                     }
                 }
             } else if a.pos.len() < 3 {

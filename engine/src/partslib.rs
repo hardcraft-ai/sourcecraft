@@ -150,6 +150,37 @@ pub fn find<'a>(index: &'a Json, number: &str, maker: Option<&str>) -> Option<&'
         .or_else(|| all.iter().find(|p| maker.is_empty() && text(p, "id").eq_ignore_ascii_case(number.trim())))
 }
 
+/// The library's part of no one maker that draws this part of the catalogue: a chip resistor, capacitor, inductor,
+/// ferrite bead or LED by the footprint it is made on, a common part (BAV99,215) by its number and the footprint.
+/// Both must be told by the catalogue: nothing is guessed from the number alone, and a diode is not taken for another kind.
+pub fn common<'a>(index: &'a Json, part: &Json) -> Option<&'a Json> {
+    let foot = match part.path(&["view", "footprint"]).and_then(|f| f.as_str()) {
+        Some(f) if !f.is_empty() => f.to_string(),
+        _ => text(part, "package"),
+    };
+    let foot = foot.rsplit(':').next().unwrap_or("");
+    let mpn = text(part, "mpn");
+    let number = mpn.split(',').next().unwrap_or("").trim();
+    let told = format!("{} {}", text(part, "category"), text(part, "description")).to_lowercase();
+    let chip = foot.split_once('_').filter(|(_, size)| size.ends_with("Metric")).and_then(|(kind, _)| match kind {
+        "L" if told.contains("ferrite") => Some("FB_"),
+        "FB" => Some("FB_"),
+        "R" => Some("R_"),
+        "C" => Some("C_"),
+        "L" => Some("L_"),
+        "LED" => Some("LED_"),
+        _ => None,
+    });
+    index.get("parts").map(|p| p.as_arr()).unwrap_or(&[]).iter().filter(|p| text(p, "mpn").is_empty() && !foot.is_empty()).find(|p| {
+        let (id, drawn) = (text(p, "id"), text(p, "footprint"));
+        match chip {
+            // KiCad has the beads on the inductors' lands: the size is what must agree.
+            Some(k) => id.starts_with(k) && drawn.split_once('_').map(|d| d.1) == foot.split_once('_').map(|d| d.1),
+            None => drawn == foot && !number.is_empty() && id.eq_ignore_ascii_case(number),
+        }
+    })
+}
+
 /// Parts with every one of the words in their name, number, maker or footprint.
 pub fn search<'a>(index: &'a Json, words: &[String]) -> Vec<&'a Json> {
     let words: Vec<String> = words.iter().flat_map(|w| w.split_whitespace()).map(|w| w.to_lowercase()).collect();
@@ -393,6 +424,20 @@ mod tests {
         assert!(find(&i, "REG33/NOPB", Some("Acme")).is_none() && find(&i, "REG33", None).is_none() && find(&i, "", None).is_none());
         assert!(find(&i, "r_0603", None).is_some() && find(&i, "R_0603", Some("Yageo")).is_none());
         assert_eq!(search(&i, &["resistor 0603".into()]).len(), 1);
+    }
+
+    #[test]
+    fn a_common_part_is_drawn_by_the_library_part_of_no_maker() {
+        let i = Json::parse(r#"{"parts":[{"id":"R_0603","footprint":"R_0603_1608Metric"},{"id":"L_0603","footprint":"L_0603_1608Metric"},{"id":"FB_0603","footprint":"FB_0603_1608Metric"},{"id":"D_SOD-123","footprint":"D_SOD-123"},{"id":"BAV99","footprint":"SOT-23"},{"id":"X1","mpn":"X1","maker":"Acme","footprint":"SOT-23"}]}"#).unwrap();
+        let is = |t: &str| common(&i, &Json::parse(t).unwrap()).map(|p| text(p, "id")).unwrap_or_default();
+        assert_eq!(is(r#"{"mpn":"0603WAF1002T5E","view":{"footprint":"Resistor_SMD:R_0603_1608Metric"}}"#), "R_0603");
+        assert_eq!(is(r#"{"mpn":"A","package":"R_0603_1608Metric"}"#), "R_0603");
+        assert_eq!(is(r#"{"mpn":"A","view":{"footprint":"Inductor_SMD:L_0603_1608Metric"}}"#), "L_0603");
+        assert_eq!(is(r#"{"mpn":"A","category":"Ferrite Beads","view":{"footprint":"Inductor_SMD:L_0603_1608Metric"}}"#), "FB_0603");
+        assert_eq!(is(r#"{"mpn":"BAV99,215","package":"SOT-23"}"#), "BAV99");
+        for no in [r#"{"mpn":"BAV99,215","package":"SOT-323"}"#, r#"{"mpn":"BZT52C15","package":"D_SOD-123"}"#, r#"{"mpn":"A","package":"R_0805_2012Metric"}"#, r#"{"mpn":"X1","package":"SOT-23"}"#, r#"{"mpn":"A","package":"0603"}"#, r#"{"mpn":"A"}"#] {
+            assert_eq!(is(no), "", "{no}");
+        }
     }
 
     #[test]
