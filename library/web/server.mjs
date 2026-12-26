@@ -1,6 +1,6 @@
 // The parts library's page, straight from its database: node server.mjs
 // PARTS_DB (a connection address; the role needs only to read), PARTS_PORT 8795, PARTS_HOST 127.0.0.1, PARTS_URL the
-// public address, PARTS_HEAD a file with what the place it runs in adds to <head>.
+// public address, PARTS_HEAD a file with what the place it runs in adds to <head>, PARTS_WISH where the form for missing parts is sent.
 import http from "node:http";
 import fs from "node:fs";
 import zlib from "node:zlib";
@@ -11,6 +11,7 @@ const env = process.env, here = new URL(".", import.meta.url), HOME = env.PARTS_
 const db = new pg.Pool({ connectionString: env.PARTS_DB, max: 5, statement_timeout: 8000, connectionTimeoutMillis: 5000 });
 db.on("error", e => console.error("database:", e.message));
 const page = fs.readFileSync(new URL("page.html", here), "utf8"), license = fs.readFileSync(new URL("../LICENSE", here), "utf8");
+const WISH = env.PARTS_WISH || "";       // without it the page has no form
 const head = env.PARTS_HEAD ? fs.readFileSync(env.PARTS_HEAD, "utf8") : "";
 const h = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const PER = 48, MOST = 2000, ISSUE = "https://github.com/hardcraft-ai/sourcecraft/issues/new?template=works-on-a-board.yml";
@@ -102,7 +103,8 @@ function card(p) {
 <h2><a href="/part/${encodeURIComponent(p.id)}">${h(p.title)}</a></h2><code>${h(p.footprint)}</code>${facts(p)}<button type="button" class="put">Put in the basket</button></li>`;
 }
 
-const fill = o => page.replace(/@@([A-Z]+)@@/g, (m, k) => o[k] ?? "");
+const asked = WISH ? page : page.replace(/<!--wish-->[^]*<!--\/wish-->\n/, "");
+const fill = o => asked.replace(/@@([A-Z]+)@@/g, (m, k) => ({ WISH, ASK: WISH && ' <a href="#wish">Ask for it</a>.', ...o })[k] ?? "");
 
 async function home(q) {
   const [l, g, n] = await Promise.all([list(q), db.query("select grp, min(pos) from part group by grp order by 2"),

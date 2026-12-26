@@ -63,6 +63,16 @@ a.chip { border:1px solid var(--line); border-radius:8px; background:var(--panel
 .go:hover { filter:brightness(1.1); }
 .go { width:100%; }
 .go:disabled { opacity:.45; cursor:default; filter:none; }
+.wish { margin:2.2rem 0 0; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:1.1rem; max-width:52rem; }
+.wish h2 { margin:0 0 .3rem; font-size:1.2rem; }
+.wish p { margin:0 0 .8rem; color:var(--dim); font-size:.92rem; }
+.wish form { display:grid; grid-template-columns:1fr 1fr; gap:.7rem .8rem; }
+.wish label { font-size:.86rem; display:grid; gap:.2rem; align-content:start; }
+.wish input { font:inherit; font-size:max(16px,1rem); min-width:0; padding:.5rem .7rem; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); }
+.wish .all { grid-column:1/-1; }
+.wish .hp { position:absolute; left:-10000px; width:1px; height:1px; overflow:hidden; }
+.wish [role=status] { margin:0; }
+altcha-widget { --altcha-color-base:var(--bg); --altcha-color-text:var(--ink); --altcha-color-border:var(--line); --altcha-border-radius:8px; }
 .how { margin:2.6rem 0 1.4rem; max-width:52rem; }
 .how h2 { font-size:1.3rem; margin:1.6rem 0 .4rem; }
 .how li { margin:.25rem 0; }
@@ -70,6 +80,7 @@ footer { border-top:1px solid var(--line); padding-top:1.2rem; padding-bottom:2.
 details pre { white-space:pre-wrap; font:.72rem/1.45 var(--mono); }
 @media (max-width:56rem) {
   main { grid-template-columns:minmax(0,1fr); padding-bottom:7rem; }
+  .wish form { grid-template-columns:minmax(0,1fr); }
   .basket { position:fixed; left:0; right:0; bottom:0; top:auto; z-index:5; border-radius:14px 14px 0 0; padding:.7rem var(--edge); max-height:60vh; }
   .basket ul, .basket p { display:none; }
 }
@@ -90,8 +101,25 @@ details pre { white-space:pre-wrap; font:.72rem/1.45 var(--mono); }
     <ul class="shelf" id="shelf" data-total="@@TOTAL@@" data-shown="@@SHOWN@@">
 @@CARDS@@
     </ul>
-    <p id="none" hidden>Nothing by that name yet.</p>
+    <p id="none" hidden>Nothing by that name yet.@@ASK@@</p>
     <button type="button" id="more" hidden>Show more</button>
+<!--wish-->
+    <section class="wish" id="wish">
+      <h2>Missing a part? Ask for it</h2>
+      <p>Give the maker and the exact number to order. We read its datasheet and draw it, if the maker gives one.</p>
+      <form action="@@WISH@@" method="post" id="ask">
+        <label>Maker <input name="maker" required minlength="2" maxlength="80" placeholder="Texas Instruments" autocomplete="off"></label>
+        <label>Maker's part number <input name="mpn" required minlength="3" maxlength="80" placeholder="TPS62130RGTR" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+        <label class="all">Link to the maker's datasheet, if you have it <input name="datasheet" type="url" maxlength="400" placeholder="https://" autocomplete="off"></label>
+        <label class="all">Email, if you want to hear when it is here: one message, nothing else <input name="email" type="email" maxlength="120" placeholder="you@example.com" autocomplete="email"></label>
+        <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
+        <altcha-widget class="all" challenge="@@WISH@@/challenge" name="altcha" auto="onfocus"></altcha-widget>
+        <button class="go all" data-umami-event="library-wish">Ask for this part</button>
+        <p class="all" id="told" role="status"></p>
+      </form>
+      <script async defer src="/api/forms/altcha.js" type="module"></script>
+    </section>
+<!--/wish-->
   </div>
   <aside class="basket" aria-label="Basket">
     <h2 id="sum" aria-live="polite">Basket is empty</h2>
@@ -167,6 +195,30 @@ details pre { white-space:pre-wrap; font:.72rem/1.45 var(--mono); }
   $("more").onclick = () => load(+shelf.dataset.shown);
   $("empty").onclick = () => { basket = {}; show(); };
   $("take").onsubmit = () => { $("note").textContent = "Unzip it into your project's folder; README.txt inside tells the rest."; };
+  const ask = $("ask"), told = $("told"), same = s => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (ask) {
+    const say = (text, id) => { told.replaceChildren(text); if (id) told.append(" ", el("a", id, { href: "/part/" + encodeURIComponent(id) })); };
+    const why = { nopea: "That was quick. Wait a few seconds and press again.", raja: "That is many parts in an hour. Come back a little later.", toisto: "The browser check was used already. Tick it again.", altcha: "The browser check ran out. Tick it again." };
+    const back = new URLSearchParams(location.search);
+    if (back.get("wish") === "sent") say("Thank you. It is on the list.");
+    if (back.get("wish") === "error") say(why[back.get("koodi")] || "That did not go through. Try again.");
+    ask.onsubmit = async e => {
+      e.preventDefault();
+      const d = new FormData(ask), mpn = d.get("mpn").trim(), go = ask.querySelector("button.go");
+      go.disabled = true;
+      try {
+        const have = await fetch("/api/parts?q=" + encodeURIComponent(mpn)).then(r => r.json()).then(j => j.parts.find(p => same(p.mpn || p.id) === same(mpn))).catch(() => null);
+        if (have) return say("It is here already:", have.id);
+        if (!d.get("altcha")) return say("One moment, the browser check is still running. Press again when it is ticked.");
+        say("Sending …");
+        const j = await fetch(ask.action, { method: "POST", headers: { Accept: "application/json" }, body: new URLSearchParams(d) }).then(r => r.json());
+        if (!j.ok) { ask.querySelector("altcha-widget").reset?.(); return say(why[j.koodi] || "That did not go through. Look at the fields and try again."); }
+        for (const n of ["mpn", "datasheet"]) ask.elements[n].value = "";      // maker and email stay for the next one
+        ask.querySelector("altcha-widget").reset?.();
+        say(`Thank you. ${mpn} is on the list.${d.get("email") ? " We write when it is here." : ""}`);
+      } catch (x) { say("No answer. Try again in a moment."); } finally { go.disabled = false; }
+    };
+  }
   show();
 })();
 </script>
