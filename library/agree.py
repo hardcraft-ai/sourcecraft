@@ -13,7 +13,7 @@ import re
 import sys
 
 MEASURES = ("pitch", "body_along", "body_across", "span_across", "lead_width", "foot_length", "height_max", "exposed_pad")
-MAY = ("sides", "lead_form", "row_spacing", "span_along", "other_leads")
+MAY = ("sides", "lead_form", "lead_end", "row_spacing", "span_along", "other_leads")
 # Kinds two careful readers may give the same pin, and the one that is right for both. Any other pair is a difference.
 KINDS = {("input", "passive"): "passive", ("output", "power_out"): "power_out", ("output", "tri_state"): "tri_state", ("open_collector", "output"): "open_collector",
          ("passive", "power_out"): "passive", ("output", "passive"): "passive", ("input", "power_in"): "power_in", ("bidirectional", "input"): "bidirectional",
@@ -79,6 +79,9 @@ def agree(a, b):
     # Attributes stop nothing: those both readers got alike go on, the others are left out.
     alike = lambda x: re.sub(r"[^a-z0-9.+-]", "", str(x).lower())
     one["attributes"] = {k: v for k, v in (a.get("attributes") or {}).items() if k in (b.get("attributes") or {}) and alike(v["value"]) == alike(b["attributes"][k]["value"])}
+    m, n = a.get("land_pattern"), b.get("land_pattern")
+    if m and n and close(m["pad"], n["pad"]) and close(m["centre_across"], n["centre_across"]):
+        one["land_pattern"] = {k: v for k, v in m.items() if v is not None and (v == n.get(k) or k in ("pad", "centre_across"))}
     if not one["pin_page"] or not one["package_page"]:
         why.append("a page is not told")
     return one, why

@@ -19,7 +19,8 @@ from make import FLAT, GULL, Foot, f, ipc
 from step import box, disc, mark, plate
 
 LEADLESS = (.30, 0, -.04)                       # IPC-7351B, no-lead packages: toe, heel, side
-FINE = (.35, .35, -.02)                         # gull wings closer than 0.65 mm
+FINE = (.35, .35, -.02)                         # gull wings at 0.625 mm or closer
+HEEL = .05                                      # the most a no-lead pad reaches in past the longest terminal; makers draw none
 GAP = .15                                       # the least copper to copper between two pads of a part
 
 
@@ -120,6 +121,34 @@ def title(p):
     return s + (f"_EP{f(p['exposed_pad'][1])}x{f(p['exposed_pad'][0])}mm" if p.get("exposed_pad") else "")
 
 
+def apart(a, b):
+    """Copper to copper between two pads (number, x, y, w, h), along the wider of the two ways."""
+    return max(abs(a[1] - b[1]) - (a[3] + b[3]) / 2, abs(a[2] - b[2]) - (a[4] + b[4]) / 2)
+
+
+def shorter(pad, side, by=.01):
+    """The pad with its heel, the end towards the middle, cut back."""
+    k, x, y, w, h = pad
+    w, h = (w - by, h) if side in (0, 2) else (w, h - by)
+    if min(w, h) < .12 or max(w, h) < .25:
+        raise No("no room for the pads round a corner")
+    dx, dy = turn(side, by / 2, 0)
+    return (k, x + dx, y + dy, w, h)
+
+
+def windows(ep, kind):
+    """The paste on an exposed pad: (how many across, along, their size). No-lead packages stand on it, so less for a larger
+    pad and room for the gas between; a gull wing's pad hangs above the board and gets it whole (0.125 mm stencil)."""
+    if kind != "leadless":
+        return 1, 1, ep[1], ep[0]
+    share = .80 if min(ep) < 2 else .72 if min(ep) <= 4 else .65
+    out = []
+    for v in (ep[1], ep[0]):
+        n = 1 if v < 2 else max(2, round(v / 1.35))
+        out.append((n, round(v / n - max(.2 if n > 1 else 0, v / n * (1 - share ** .5)), 3)))
+    return out[0][0], out[1][0], out[0][1], out[1][1]
+
+
 def footprint(p, pretty, shapes, seen):
     """Draw the package; the same pads drawn before are used again. Returns the footprint's name."""
     if p["mount"] != "smd":
@@ -128,27 +157,39 @@ def footprint(p, pretty, shapes, seen):
         if not p.get(k):
             raise No(f"{k} is not told")
     kind, ep = form(p), p.get("exposed_pad")
+    if re.search(r"HR\b|HOTROD|FCQFN|X[12]SON", (p["name"] or "").upper()):
+        raise No("its terminals are unlike each other: the maker's own land pattern is needed")
+    if p.get("lead_end") == "set back":
+        raise No("the terminals end before the package's edge: the maker's own land pattern is needed")
     if kind not in ("gull", "leadless", "flat"):
         raise No(f"leads of the form {kind}: not drawn yet")
     pads, L = [], lands(p)
-    fine = p["pitch"] and p["pitch"] < .65
+    fine = p["pitch"] and p["pitch"] <= .625
     for k, side, along, span, width, foot in L:
         c, l, w = ipc(span, foot, width, *(LEADLESS if kind == "leadless" else FLAT if kind == "flat" else FINE if fine else GULL))
         if width is p["lead_width"] and p["pitch"]:
-            w = min(w, round((p["pitch"] - max(GAP, .2 if p["pitch"] >= .5 else GAP)) * 100) / 100)
-        if ep:                                   # the heel keeps clear of the exposed pad
-            inner = (ep[1] if side in (0, 2) else ep[0]) / 2 + .2
-            if c - l / 2 < inner:
-                l, c = c + l / 2 - inner, (c + l / 2 + inner) / 2
+            w = min(w, round((p["pitch"] - .2 if p["pitch"] >= .4 else GAP) * 100) / 100)
+        # The heel gives way: to the exposed pad, to the corner's next side, and in no-lead packages to the terminal's own end.
+        out, inner = c + l / 2, c - l / 2
+        if ep:
+            inner = max(inner, (ep[1] if side in (0, 2) else ep[0]) / 2 + .2)
+        if kind == "leadless":
+            inner = max(inner, sum(span) / 4 - max(foot) - HEEL)
+        l, c = out - inner, (out + inner) / 2
         if l < .2 or w < .12:
             raise No("no room for the pads")
         x, y = turn(side, c, along)
         pads.append((k, x, y, *((l, w) if side in (0, 2) else (w, l))))
+    ends = [i for i, q in enumerate(L) if i in (0, len(L) - 1) or L[i - 1][1] != q[1] or L[i + 1][1] != q[1]]
+    for i in ends:                               # two pads round a corner: both heels give way until they stand apart
+        for j in ends:
+            while i < j and L[i][1] % 2 != L[j][1] % 2 and apart(pads[i], pads[j]) < .2 - 1e-6:
+                pads[i], pads[j] = shorter(pads[i], L[i][1]), shorter(pads[j], L[j][1])
     if ep:
         pads.append((p["leads"] + 1, 0, 0, ep[1], ep[0]))
     for i, a in enumerate(pads):
         for b in pads[i + 1:]:
-            gap = max(abs(a[1] - b[1]) - (a[3] + b[3]) / 2, abs(a[2] - b[2]) - (a[4] + b[4]) / 2)
+            gap = apart(a, b)
             if gap < GAP - .001:
                 raise No(f"pads {a[0]} and {b[0]} would be {gap:.2f} mm apart")
     key = tuple((str(k), *(round(v, 3) for v in r)) for k, *r in pads)
@@ -167,7 +208,7 @@ def footprint(p, pretty, shapes, seen):
     foot = Foot(name, what, "package " + p["name"].split()[0].lower())
     X = max(max(abs(x) + w / 2 for _, x, _, w, _ in pads), bw / 2)
     Y = max(max(abs(y) + h_ / 2 for _, _, y, _, h_ in pads), bl / 2)
-    foot.yard(X + .25, Y + .25)
+    foot.yard(*(v + (.15 if kind == "flat" else .25) for v in (X, Y)))
     cut = min(1, bw / 4, bl / 4)
     foot.path("F.Fab", [(-bw / 2 + cut, -bl / 2), (bw / 2, -bl / 2), (bw / 2, bl / 2), (-bw / 2, bl / 2), (-bw / 2, -bl / 2 + cut)], .1)
     # Silkscreen: the body's corners where no pad is, a dot at pin 1.
@@ -184,10 +225,10 @@ def footprint(p, pretty, shapes, seen):
     for k, x, y, w, h_ in pads:
         if ep and k > p["leads"]:
             foot.pad(k, x, y, w, h_, '"F.Cu" "F.Mask"', "rect")
-            nx, ny = max(1, round(w / 1.3)), max(1, round(h_ / 1.3))
-            for i in range(nx):                  # paste in windows, about 65 % of the pad
+            nx, ny, pw, ph = windows(ep, kind)
+            for i in range(nx):
                 for j in range(ny):
-                    foot.pad("", (i - (nx - 1) / 2) * w / nx, (j - (ny - 1) / 2) * h_ / ny, w / nx * .8, h_ / ny * .8, '"F.Paste"')
+                    foot.pad("", (i - (nx - 1) / 2) * w / nx, (j - (ny - 1) / 2) * h_ / ny, pw, ph, '"F.Paste"')
         else:
             foot.pad(k, x, y, w, h_)
     foot.write(name)
@@ -310,6 +351,18 @@ def symbol(r, shapes):
 
 # ---- all of them ---------------------------------------------------------------------------------------------
 
+def beside(r, path):
+    """How our pads stand beside the maker's own land pattern: None, or what differs by more than makers do among themselves."""
+    m = r.get("land_pattern")
+    if not m:
+        return None
+    x, w, h = next((abs(float(a)), float(b), float(c)) for n, a, b, c in re.findall(r'\(pad "([^"]+)" smd \w+ \(at (\S+) \S+\) \(size (\S+) (\S+)\)', open(path).read()) if n == "1")
+    width, length = m["pad"]
+    out, inside = x + w / 2 - (m["centre_across"] + length) / 2, x - w / 2 - (m["centre_across"] - length) / 2
+    why = [f"{what} {v:+.2f} mm" for what, v, most in (("outer end", out, .31), ("inner end", inside, .31), ("width", h - width, .11)) if abs(v) > most]
+    return f"beside the maker's land pattern (p. {m.get('page')}): {', '.join(why)}" if why else None
+
+
 def main(readings, out, shapes):
     """Draw every reading there is; returns the parts. `shapes` holds SourceCraft's own transistor symbols by name."""
     make.HERE, keep = out, make.HERE
@@ -338,6 +391,9 @@ def main(readings, out, shapes):
             source["note"] = r["note"]
         parts.append({"id": pid, "title": f"{r['mpn'].split(' ')[0]}: {r['description']}", "group": r.get("group") or "Circuits", "words": f"{r['maker']} {r['package']['name']}".lower(),
                       "footprint": fp, "symbol": sym.replace("@@", pid).replace('(property "Footprint" ""', f'(property "Footprint" "sourcecraft:{fp}"', 1), "source": source, "reading": r})
+        far = beside(r, f"{out}/sourcecraft.pretty/{fp}.kicad_mod")
+        if far:
+            no.append(f"{pid}: drawn, but {far}")
     make.HERE = keep
     with open(f"{out}/parts.json", "w") as o:
         json.dump(parts, o, indent=1, ensure_ascii=False)
@@ -352,4 +408,4 @@ if __name__ == "__main__":
     subprocess.run([os.environ.get("SOURCECRAFT", "sourcecraft"), "cad", "library", t], check=True, stdout=subprocess.DEVNULL)
     done, refused = main(sys.argv[1], sys.argv[2], load.blocks(open(f"{t}/sourcecraft.kicad_sym").read()))
     print("\n".join(refused))
-    print(f"{len(done)} parts drawn, {len(refused)} refused")
+    print(f"{len(done)} parts drawn, {sum(': drawn, but' not in w for w in refused)} refused")

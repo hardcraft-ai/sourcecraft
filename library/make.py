@@ -74,7 +74,7 @@ def ipc(L, T, W, toe, heel, side, fab=.1, place=.05):
 
 # Solder fillets (toe, heel, side): chips, small chips, gull wings, flat leads; leads bent in under the body have
 # theirs the other way round, the long one inside; small diodes get a short heel and a wider side to hold them straight.
-CHIP, SMALL, GULL, FLAT, INWARD, DIODE = (.35, -.05, 0), (.2, -.05, 0), (.35, .35, .03), (.2, .2, .0), (.25, .40, .01), (.30, .10, .10)
+CHIP, SMALL, GULL, FLAT, INWARD, DIODE = (.35, -.05, 0), (.2, -.05, 0), (.35, .35, .03), (.2, 0, 0), (.25, .40, .01), (.30, .10, .10)
 
 # size: L, W, T of resistors and of ceramic capacitors, heights
 CHIPS = {
@@ -84,12 +84,13 @@ CHIPS = {
     "1206_3216Metric": (((3.00, 3.20), (1.45, 1.70), (.25, .70), .55), ((3.00, 3.40), (1.40, 1.80), (.30, .80), 1.75), CHIP),
     "1210_3225Metric": (((3.00, 3.20), (2.35, 2.65), (.25, .70), .55), ((2.90, 3.50), (2.20, 2.80), (.30, .80), 2.70), CHIP),
 }
+# (SOT-563 as TI draws it, DRL: makers differ in the foot)
 # name: overall, lead width, foot, body (w, l), height, pitch, pads a side (left, right), fillets
 LEADED = {
     "SOT-23": ((2.10, 2.64), (.30, .50), (.40, .60), (1.30, 2.90), 1.12, .95, ([-1, 1], [0]), GULL),
     "SOT-23-5": ((2.60, 3.00), (.30, .50), (.30, .60), (1.60, 2.90), 1.45, .95, ([-1, 0, 1], [1, -1]), GULL),
     "SOT-23-6": ((2.60, 3.00), (.30, .50), (.30, .60), (1.60, 2.90), 1.45, .95, ([-1, 0, 1], [1, 0, -1]), GULL),
-    "SOT-563": ((1.50, 1.70), (.15, .30), (.10, .30), (1.20, 1.60), .60, .50, ([-1, 0, 1], [1, 0, -1]), FLAT),
+    "SOT-563": ((1.50, 1.70), (.15, .27), (.20, .40), (1.20, 1.60), .60, .50, ([-1, 0, 1], [1, 0, -1]), FLAT),
     "SOIC-8_3.9x4.9mm_P1.27mm": ((5.80, 6.20), (.31, .51), (.40, 1.27), (3.90, 4.90), 1.75, 1.27, ([-1.5, -.5, .5, 1.5], [1.5, .5, -.5, -1.5]), GULL),
 }
 # diodes, cathode on pad 1: overall, lead width, foot, body, height
