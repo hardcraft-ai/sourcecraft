@@ -5,6 +5,15 @@
 
 KiCad draws the previews (kicad-cli: KICAD_CLI, or where it is on a Mac). The page asks no server for anything: the
 symbols, footprints and 3D models are inside it, packed.
+
+Two files beside this one say how far a part can be trusted; neither is ever filled in from memory or by guess:
+
+sources.json: {part id: {"maker", "url", "revision", "pins_page", "package_page", "reads"}}, the maker's datasheet the
+facts were read from, the PDF pages, and how many readers working apart got the same (1 or 2).
+
+proven.json: [{"part", "footprint", "by", "board", "date", "link"}], boards that were made, soldered and work.
+"footprint" is "this" when the board carried the footprint given here, "other" when it had one of its own: that proves
+the part and its pins, not our pads. "by" and "board" are published: only what whoever reports it wishes to be shown.
 """
 import base64
 import concurrent.futures as cf
@@ -56,6 +65,30 @@ def parts():
     return P
 
 
+def basis(pid):
+    """What a part without a datasheet of its own is drawn from."""
+    for start, what in (("R_", "EIA chip size"), ("C_", "EIA chip size"), ("L_", "EIA chip size"), ("FB_", "EIA chip size"), ("LED_", "EIA chip size"), ("D_", "the package's common outline"),
+                        ("Header_", "2.54 mm grid, 0.64 mm pins, 1.0 mm holes"), ("TestPoint_", "a bare pad"), ("MountingHole_", "ISO metric screw sizes"), ("Fiducial", "1 mm copper in a 2 mm opening")):
+        if pid.startswith(start):
+            return what
+    return ""
+
+
+def trust(ids):
+    """sources.json and proven.json, refused when they say something the page could not stand behind."""
+    src, seen = (json.load(open(f"{HERE}/{n}.json")) for n in ("sources", "proven"))
+    page = lambda v: isinstance(v, int) and v > 0
+    for pid, s in src.items():
+        if pid not in ids or not s.get("maker") or not s.get("revision") or not str(s.get("url", "")).startswith("https://") or not page(s.get("pins_page")) or not page(s.get("package_page")) or s.get("reads") not in (1, 2):
+            sys.exit(f"sources.json: {pid}: a part of the page, maker, revision, https url, pins_page, package_page and reads (1 or 2) are all needed")
+    out = {}
+    for b in seen:
+        if b.get("part") not in ids or b.get("footprint") not in ("this", "other") or not b.get("by") or not b.get("board") or not re.fullmatch(r"\d{4}-\d\d-\d\d", b.get("date", "")) or not str(b.get("link") or "https://").startswith("https://"):
+            sys.exit(f"proven.json: {b}: part, footprint (this or other), by, board and date (YYYY-MM-DD) are needed, link is https")
+        out.setdefault(b["part"], []).append({k: b[k] for k in ("footprint", "by", "board", "date", "link") if b.get(k)})
+    return src, out
+
+
 def blocks(t):
     """The top-level symbols of a library, by name."""
     out, depth, start, q, i = {}, 0, 0, False, 0
@@ -77,10 +110,11 @@ def blocks(t):
     return out
 
 
-def for_part(block, sym, name, foot):
-    """The symbol as this part's: under its name, with its footprint filled in."""
+def for_part(block, sym, name, foot, sheet=""):
+    """The symbol as this part's: under its name, with its footprint and datasheet filled in."""
     b = block.replace(f'(symbol "{sym}"', f'(symbol "{name}"', 1).replace(f'(symbol "{sym}_', f'(symbol "{name}_')
     b = b.replace(f'(property "Value" "{sym}"', f'(property "Value" "{name}"', 1)
+    b = b.replace('(property "Datasheet" ""', f'(property "Datasheet" "{sheet}"', 1)
     return b.replace('(property "Footprint" ""', f'(property "Footprint" "sourcecraft:{foot}"', 1)
 
 
@@ -100,6 +134,7 @@ def main():
     lib, out = sys.argv[1], sys.argv[2]
     syms = blocks(open(f"{lib}/sourcecraft.kicad_sym").read())
     P = parts()
+    sources, proven = trust({p[0] for p in P})
     tmp = tempfile.mkdtemp()
     feet = sorted({p[4] for p in P})
     os.makedirs(f"{tmp}/p.pretty"), os.makedirs(f"{tmp}/s"), os.makedirs(f"{tmp}/f")
@@ -127,9 +162,9 @@ def main():
     b64 = lambda b: base64.b64encode(b).decode()
     data = {"parts": [], "sym": {}, "foot": {}, "symsvg": {}, "footsvg": {}, "png": {}}
     for pid, title, group, sym, fp, words in P:
-        data["parts"].append({"id": pid, "t": title, "g": group, "s": sym, "f": fp, "w": words, "m": fp in models})
+        data["parts"].append({"id": pid, "t": title, "g": group, "s": sym, "f": fp, "w": words, "m": fp in models, "src": sources.get(pid), "basis": basis(pid), "ok": proven.get(pid, [])})
         if sym:
-            data["sym"][pid] = for_part(syms[sym], sym, pid, fp)
+            data["sym"][pid] = for_part(syms[sym], sym, pid, fp, sources.get(pid, {}).get("url", ""))
             data["symsvg"].setdefault(sym, svg(f"{tmp}/s/{sym}_unit1.svg", 4.2))
     for n in feet:
         data["foot"][n] = foot[n]
@@ -143,7 +178,7 @@ def main():
     page = page.replace("@@COUNT@@", str(len(P))).replace("@@DATA@@", pack(data)).replace("@@STEP@@", pack(step)).replace("@@LICENSE@@", html.escape(open(f"{HERE}/LICENSE").read()))
     page = page.replace("@@LIST@@", "".join(f"<li>{html.escape(p[1])}</li>" for p in P))
     open(out, "w").write(page)
-    print(f"{out}: {len(P)} parts, {len(feet)} footprints, {len(models)} models, {len(page) / 1e6:.2f} MB")
+    print(f"{out}: {len(P)} parts, {len(feet)} footprints, {len(models)} models, {len(sources)} with a source, {len(proven)} proven, {len(page) / 1e6:.2f} MB")
 
 
 main()

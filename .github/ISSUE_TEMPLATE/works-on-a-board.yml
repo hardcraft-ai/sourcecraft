@@ -1,0 +1,28 @@
+name: A part works on my board
+description: You made a board with a part of the SourceCraft library, soldered it, and it works
+title: "Works on a board: "
+labels: [works-on-a-board]
+body:
+  - type: input
+    id: part
+    attributes: {label: Part, description: Its name on the parts page}
+    validations: {required: true}
+  - type: dropdown
+    id: footprint
+    attributes: {label: Footprint, options: [The one from SourceCraft, Another one]}
+    validations: {required: true}
+  - type: input
+    id: board
+    attributes: {label: Board, description: What to call it on the page; add a link if it is public}
+    validations: {required: true}
+  - type: input
+    id: by
+    attributes: {label: Name or nickname to show}
+    validations: {required: true}
+  - type: input
+    id: date
+    attributes: {label: When it worked, placeholder: YYYY-MM-DD}
+    validations: {required: true}
+  - type: textarea
+    id: notes
+    attributes: {label: Anything others should know, description: How it was soldered, what you would change}
