@@ -61,7 +61,7 @@ def sides(p):
 def lands(p):
     """Every lead: (its place in order, side 0-3, distance along that side, reach (half the span), width, foot)."""
     left, bottom, right, top = sides(p)
-    e = p["pitch"]
+    e = p.get("pitch") or 0
     if not e and p["leads"] > 2:
         raise No("no pitch")
     even = lambda n: [k - (n - 1) / 2 for k in range(n)]
@@ -100,6 +100,8 @@ def square(p):
 
 
 def form(p):
+    if p.get("lead_form") == "other" and p["leads"] == 2 and re.match(r"SM[ABC]|DO-?21[45]", (p["name"] or "").upper()):
+        return "folded"                          # DO-214: the leads go down the ends and in under the body
     if p.get("lead_form"):
         return p["lead_form"]
     return "leadless" if sum(p["span_across"]) - sum(p["body_across"]) < .3 else "gull"
@@ -117,9 +119,9 @@ def title(p):
     base = re.split(r"[\s(,]", p["name"].strip())[0].upper()
     base = re.sub(r"^SOT-?23(-3)?$|^TO-236.*", "SOT-23", re.sub(r"^SOT-?23-?6L?$|^TSOT-?26$", "SOT-23-6", re.sub(r"^SOT-?25$", "SOT-23-5", base)))
     base = re.sub(r"^([A-Z]+)(\d+)$", r"\1-\2", base) if not base.startswith("SOT") else base
-    if not re.search(r"-\d+$", base) and not base.startswith("SOT"):
+    if not re.search(r"-\d+$", base) and not base.startswith("SOT") and p["leads"] > 2:
         base += f"-{p['leads']}"
-    s = f"{re.sub(r'[^A-Z0-9.-]', '', base)}_{n(p['body_across'])}x{n(p['body_along'])}mm_P{f(p['pitch'])}mm"
+    s = f"{re.sub(r'[^A-Z0-9.-]', '', base)}_{n(p['body_across'])}x{n(p['body_along'])}mm" + (f"_P{f(p['pitch'])}mm" if p.get("pitch") else "")
     return s + (f"_EP{f(p['exposed_pad'][1])}x{f(p['exposed_pad'][0])}mm" if p.get("exposed_pad") else "")
 
 
@@ -188,8 +190,9 @@ def windows(ep, kind, share=None):
     return out[0][0], out[1][0], out[0][1], out[1][1]
 
 
-def footprint(p, pretty, shapes, seen, land=None):
-    """Draw the package; the same pads drawn before are used again. Returns the footprint's name."""
+def footprint(p, pretty, shapes, seen, land=None, bar=None):
+    """Draw the package; the same pads drawn before are used again. Returns the footprint's name. `bar`: the lead a diode's
+    cathode bar stands by, 0 when it works both ways and has none; None for all else, which gets a dot at pin 1."""
     if p["mount"] != "smd":
         raise No("through-hole: not drawn yet")
     for k in ("body_along", "body_across", "span_across", "lead_width", "foot_length", "height_max"):
@@ -200,21 +203,23 @@ def footprint(p, pretty, shapes, seen, land=None):
         raise No("its terminals are unlike each other: the maker's own land pattern is needed")
     if not m and p.get("lead_end") == "set back":
         raise No("the terminals end before the package's edge: the maker's own land pattern is needed")
-    if kind not in ("gull", "leadless", "flat"):
+    if kind not in ("gull", "leadless", "flat", "folded"):
         raise No(f"leads of the form {kind}: not drawn yet")
+    if kind == "folded" and not m:
+        raise No("leads folded in under the body: the maker's own land pattern is needed")
     pads, L = by_maker(p, m) if m else ([], lands(p))
     if m and L:
         on_pads(pads, L)
-    fine = p["pitch"] and p["pitch"] <= .625
+    fine = p.get("pitch") and p["pitch"] <= .625
     for k, side, along, span, width, foot in [] if m else L:
         c, l, w = ipc(span, foot, width, *(LEADLESS if kind == "leadless" else FLAT if kind == "flat" else FINE if fine else GULL))
-        if width is p["lead_width"] and p["pitch"]:
+        if width is p["lead_width"] and p.get("pitch"):
             w = min(w, round((p["pitch"] - (.2 if p["pitch"] >= .4 else GAP)) * 100) / 100)
         # The heel gives way: to the exposed pad, to the corner's next side, and in no-lead packages to the terminal's own end.
         out, inner = c + l / 2, c - l / 2
         if ep:
             inner = max(inner, (ep[1] if side in (0, 2) else ep[0]) / 2 + .2)
-        if kind == "gull" and p["pitch"] and p["pitch"] <= .65 and min(span) - 2 * max(foot) < 1.2:
+        if kind == "gull" and p.get("pitch") and p["pitch"] <= .65 and min(span) - 2 * max(foot) < 1.2:
             inner = max(inner, sum(span) / 4 - max(foot) - .15)      # SC-70 and its kin: the rows stand so close that a full heel nearly meets under the body
         if kind == "leadless":
             inner = max(inner, sum(span) / 4 - max(foot) - HEEL)
@@ -239,22 +244,23 @@ def footprint(p, pretty, shapes, seen, land=None):
     key = tuple((str(k), *(round(v, 3) for v in r)) for k, *r in pads)
     bw, bl, h = sum(p["body_across"]) / 2, sum(p["body_along"]) / 2, p["height_max"]
     body = (round(bw, 1), round(bl, 1), round(h, 1))
-    if (key, body) in seen:
-        return seen[(key, body)]
+    if (key, body, bar) in seen:
+        return seen[(key, body, bar)]
     name = base = title(p)
     n = 1
     while name in seen.values():
         n += 1
         name = f"{base}_{n}"
-    seen[(key, body)] = name
+    seen[(key, body, bar)] = name
 
-    what = f"{p['name']}, {p['leads']} leads at {f(p['pitch'])} mm, body {f(bw)} x {f(bl)} mm, {"pads as in the maker's land pattern" if m else "pads by IPC-7351B nominal"}"
+    what = f"{p['name']}, {p['leads']} leads{f" at {f(p['pitch'])} mm" if p.get("pitch") else ""}, body {f(bw)} x {f(bl)} mm, {"pads as in the maker's land pattern" if m else "pads by IPC-7351B nominal"}"
     foot = Foot(name, what, "package " + p["name"].split()[0].lower())
     X = max(max(abs(x) + w / 2 for _, x, _, w, _ in pads), bw / 2)
+    X += .15 if bar else 0                       # room for the cathode bar
     Y = max(max(abs(y) + h_ / 2 for _, _, y, _, h_ in pads), bl / 2)
     foot.yard(*(v + (.15 if kind == "flat" else .25) for v in (X, Y)))
     cut = min(1, bw / 4, bl / 4)
-    foot.path("F.Fab", [(-bw / 2 + cut, -bl / 2), (bw / 2, -bl / 2), (bw / 2, bl / 2), (-bw / 2, bl / 2), (-bw / 2, -bl / 2 + cut)], .1)
+    foot.path("F.Fab", [(-bw / 2 + cut, -bl / 2), (bw / 2, -bl / 2), (bw / 2, bl / 2), (-bw / 2, bl / 2), (-bw / 2, -bl / 2 + cut)] if bar is None else [(-bw / 2, -bl / 2), (bw / 2, -bl / 2), (bw / 2, bl / 2), (-bw / 2, bl / 2)], .1)
     # Silkscreen: the body's corners where no pad is, a dot at pin 1.
     sx, sy = bw / 2 + .11, bl / 2 + .11
     free = lambda x, y: all(abs(x - q[1]) > q[3] / 2 + .2 or abs(y - q[2]) > q[4] / 2 + .2 for q in pads)
@@ -264,8 +270,13 @@ def footprint(p, pretty, shapes, seen, land=None):
     for x in (-sx, sx):
         run = [i / 20 for i in range(int(-sy * 20), int(sy * 20) + 1) if free(x, i / 20)]
         strokes(foot, run, lambda v, x=x: (x, v))
-    _, x1, y1, w1, h1 = pads[0]
-    foot.circle("F.SilkS", (x1 - (w1 / 2 - .1 if y1 - h1 / 2 - .35 < -bl / 2 + .3 or not L or L[0][1] == 0 else 0), y1 - h1 / 2 - .35), .1, .12, "yes")
+    _, x1, y1, w1, h1 = pads[bar - 1 if bar else 0]
+    if bar:
+        x = x1 + math.copysign(w1 / 2 + .22, x1)
+        foot.line("F.SilkS", (x, -h1 / 2), (x, h1 / 2), .12)
+        foot.line("F.Fab", (math.copysign(bw / 2 - bw * .15, x1), -bl / 2), (math.copysign(bw / 2 - bw * .15, x1), bl / 2), .1)
+    if bar is None:
+        foot.circle("F.SilkS", (x1 - (w1 / 2 - .1 if y1 - h1 / 2 - .35 < -bl / 2 + .3 or not L or L[0][1] == 0 else 0), y1 - h1 / 2 - .35), .1, .12, "yes")
     for k, x, y, w, h_ in pads:
         if ep and k > p["leads"]:
             foot.pad(k, x, y, w, h_, '"F.Cu" "F.Mask"', "rect", more="(property pad_prop_heatsink) (zone_connect 2)")
@@ -290,6 +301,9 @@ def footprint(p, pretty, shapes, seen, land=None):
             parts, bend, z = [], max(half - t, edge + .16), h * .5
             for a, c, z0, z1 in ((bend, half, 0, .15), (bend - .15, bend, 0, z), (edge - .01, bend - .149, z - .15, z)):
                 parts.append((a, c, z0, z1))
+        elif kind == "folded":
+            z = h * .55
+            parts = [(half - t, half, 0, .15), (half - .15, half, .149, z), (edge - .01, half - .149, z - .15, z)]
         else:
             parts = [(half - t, half + (.001 if kind == "leadless" else 0), 0, .2)]
         for a, c, z0, z1 in parts:
@@ -298,7 +312,11 @@ def footprint(p, pretty, shapes, seen, land=None):
     if ep:
         solids.append(box("tin", -ep[1] / 2, ep[1] / 2, -ep[0] / 2, ep[0] / 2, 0, .03))
     r = min(bw, bl) * .05
-    solids.append(plate("mark", [(x - bw / 2 + r * 3, y + bl / 2 - r * 3) for x, y in disc(r, 16)], h, h + .01))
+    if bar:
+        x = math.copysign(bw / 2 - bw * .15, pads[bar - 1][1])
+        solids.append(box("mark", x - bw * .05, x + bw * .05, -bl / 2 + .02, bl / 2 - .02, h, h + .01))
+    if bar is None:
+        solids.append(plate("mark", [(x - bw / 2 + r * 3, y + bl / 2 - r * 3) for x, y in disc(r, 16)], h, h + .01))
     make.save(name, what, solids + mark("mark", 0, 0, h, min(bw * .3, bl * .5, 3)))
     return name
 
@@ -336,9 +354,47 @@ def transistor(r, shapes):
     return None
 
 
+def cathode(r):
+    """The lead a two-lead diode's cathode is on, 0 when it works both ways, None when the part is no such diode."""
+    if len(r["pins"]) != 2 or r["package"]["leads"] != 2 or not (r.get("group") or "").startswith("Diodes"):
+        return None
+    n = {re.sub(r"\d", "", p["name"].strip().upper()): int(p["num"]) for p in r["pins"]}
+    n = {agree.SAME.get(k, k): v for k, v in n.items()}
+    return 0 if set(n) == {"A"} else n["K"] if set(n) == {"A", "K"} else None
+
+
+def diode(r, shapes):
+    """A diode's own shape, or a pair's in three leads, its pins numbered as the datasheet has them."""
+    if not (r.get("group") or "").startswith("Diodes"):
+        return None
+    d, k = r["description"].lower(), cathode(r)
+    if k is not None:
+        shape = "D_TVS" if k == 0 else "D_Schottky" if "schottky" in d else "D_Zener" if re.search(r"zener|transient|tvs|esd", d) else "D"
+        body = shapes[shape]
+        if k == 2:                               # the shape has its cathode on 1
+            body = re.sub(r'\(number "([12])"', lambda m: f'(number "{3 - int(m[1])}"', body)
+    else:
+        n = {p["num"]: agree.names(p["name"]) for p in r["pins"]}
+        if set(n) != {"1", "2", "3"}:
+            return None
+        first = lambda q: {x.rstrip("0123456789") for x in n[q]}
+        if "series" in d and first("1") == {"A"} and first("2") == {"K"} and {"A", "K"} <= first("3"):
+            shape, body = "BAV99", shapes["BAV99"]
+            if "schottky" in d:
+                for x in ("-1.524", "3.556"):
+                    v = float(x)
+                    body = body.replace(f"(xy {x} 1.27) (xy {x} -1.27)", f"(xy {f(v + .508)} 0.762) (xy {f(v + .508)} 1.27) (xy {x} 1.27) (xy {x} -1.27) (xy {f(v - .508)} -1.27) (xy {f(v - .508)} -0.762)")
+        elif re.search(r"bidirectional|both directions", d) and re.search(r"tvs|esd|transient|suppress|protect", d):
+            shape, body = "NUP2105L", shapes["NUP2105L"]
+        else:
+            return None
+    body = re.sub(r'(\(property "Description" ")[^"]*', lambda m: m[1] + r["description"].replace('"', "'"), body)
+    return re.sub(rf'(\(symbol |"Value" )"{shape}(_\d_\d)?"', lambda m: f'{m[1]}"@@{m[2] or ""}"', body)
+
+
 def symbol(r, shapes):
     """A KiCad symbol named @@: inputs left, outputs right, supplies on top, grounds at the bottom."""
-    own = transistor(r, shapes)
+    own = transistor(r, shapes) or diode(r, shapes)
     if own:
         return own
     G = 2.54
@@ -392,7 +448,7 @@ def symbol(r, shapes):
     prop = lambda k, v, x, y, hide="", just="": f'\t\t(property "{k}" "{text(v)}" (at {w(x)} {w(y)} 0){hide} (effects (font (size 1.27 1.27)){just}))'
     return "\n".join([
         '(symbol "@@"', "\t\t(exclude_from_sim no)", "\t\t(in_bom yes)", "\t\t(on_board yes)",
-        prop("Reference", "U", min(side, X), y_top + 1.27, just=" (justify left)"), prop("Value", "@@", min(side, X), y_low - 1.27, just=" (justify left)"),
+        prop("Reference", "D" if (r.get("group") or "").startswith("Diodes") else "U", min(side, X), y_top + 1.27, just=" (justify left)"), prop("Value", "@@", min(side, X), y_low - 1.27, just=" (justify left)"),
         prop("Footprint", "", 0, 0, " (hide yes)"), prop("Datasheet", "", 0, 0, " (hide yes)"), prop("Description", r["description"], 0, 0, " (hide yes)"),
         '\t\t(symbol "@@_0_1"', f"\t\t\t(rectangle (start {w(-X)} {w(y_top)}) (end {w(X)} {w(y_low)}) (stroke (width 0.254) (type default)) (fill (type background)))", "\t\t)",
         '\t\t(symbol "@@_1_1"', *out, "\t\t)", "\t\t(embedded_fonts no)", "\t)"])
@@ -414,7 +470,7 @@ def main(readings, out, shapes):
             p["num"] = str(r["package"]["leads"] + 1) if p["ep"] else p["num"]
         pid = re.sub(r"[^A-Za-z0-9_.+-]+", "-", r["mpn"].split(" ")[0]).strip("-")
         try:
-            fp = footprint(r["package"], f"{out}/sourcecraft.pretty", f"{out}/sourcecraft.3dshapes", seen, r.get("land_pattern"))
+            fp = footprint(r["package"], f"{out}/sourcecraft.pretty", f"{out}/sourcecraft.3dshapes", seen, r.get("land_pattern"), cathode(r))
             sym = symbol(r, shapes)
         except No as e:
             no.append(f"{pid}: {e}")

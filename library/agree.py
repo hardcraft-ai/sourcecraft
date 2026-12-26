@@ -28,10 +28,20 @@ def each_pad(land):
     return {str(n): [*o["at"], *o["size"]] for o in land.get("other_pads") or [] for n in o["pins"]}
 
 
+# What the makers call the same terminal, long and short; and names that only say that the pin is there.
+SAME = {"GATE": "G", "SOURCE": "S", "DRAIN": "D", "BASE": "B", "EMITTER": "E", "COLLECTOR": "C", "ANODE": "A", "CATHODE": "K"}
+PAD = re.compile(r"^(EP|EPAD|(EXPOSED|CENTRAL|CENTER|CENTRE|THERMAL)([ -]?(DIE|THERMAL))?([ -]?(PAD|PADDLE))?)$", re.I)
+
+
+def unnamed(p):
+    """The maker gives the pin no name: the reader wrote its number, or only that it is the pad below."""
+    return p["name"].strip().upper() in (str(p["num"]), f"PIN {p['num']}") or p["num"] == "EP" and bool(PAD.match(p["name"].strip()))
+
+
 def names(s):
     s = re.sub(r"~\{([^}]*)\}", r"\1", s.upper()).replace("\u2212", "-").replace("\u2013", "-")
     plain = lambda x: re.sub(r"[^A-Z0-9+]", "", re.sub(r"(?<=.)[#*]", "", x).replace("-", "M"))
-    return {plain(x) for x in re.split(r"[/,(\s]+", s) if plain(x)} | {plain(s)}
+    return {SAME.get(plain(x), plain(x)) for x in [*re.split(r"[/,(\s]+", s), s] if plain(x)}
 
 
 def bars(s):
@@ -57,9 +67,11 @@ def agree(a, b):
         q = B.get(p["num"])
         if not q:
             continue
-        if not names(p["name"]) & names(q["name"]):
+        if unnamed(p) and not unnamed(q):
+            p = {**p, "name": q["name"]}
+        elif not unnamed(p) and not unnamed(q) and not names(p["name"]) & names(q["name"]):
             why.append(f"pin {p['num']}: {p['name']} or {q['name']}")
-        elif bars(p["name"]) != bars(q["name"]):
+        elif not unnamed(q) and bars(p["name"]) != bars(q["name"]):
             why.append(f"pin {p['num']}: active low or not, {p['name']} or {q['name']}")
         kind = p["type"] if p["type"] == q["type"] else KINDS.get(tuple(sorted((p["type"], q["type"]))))
         if not kind:
@@ -73,6 +85,9 @@ def agree(a, b):
         u, v = pa.get(k), pb.get(k)
         if u is None and v is None:
             continue
+        # Two leads against one: the sheet may give the pitch between the two, or half of it, to the one across.
+        if k == "pitch" and pa["leads"] == pb["leads"] == 3 and u and v and (close(u, 2 * v) or close(v, 2 * u)):
+            u = v = min(u, v)
         if not close(u, v):
             why.append(f"{k}: {u} or {v}")
         package[k] = u
@@ -90,7 +105,9 @@ def agree(a, b):
     # The maker's land pattern is the copper itself, so both must have it alike. Found by one reader only, it waits for a third look.
     m, n = a.get("land_pattern"), b.get("land_pattern")
     if m and n:
-        off = [k for k in LAND if (m.get(k) is not None or n.get(k) is not None) and not close(m.get(k), n.get(k))]
+        every = lambda d: all(str(p["num"]) in each_pad(d) for p in A if p["num"] != "EP")
+        ask = ("ep_land",) if every(m) and every(n) else LAND       # each pad told by itself: the short way of telling it adds nothing
+        off = [k for k in ask if (m.get(k) is not None or n.get(k) is not None) and not close(m.get(k), n.get(k))]
         u, v = each_pad(m), each_pad(n)
         off += [f"pad {k}" for k in sorted(set(u) | set(v)) if k not in u or k not in v or not close(u[k], v[k])]
         if m.get("odd_shapes") or n.get("odd_shapes"):

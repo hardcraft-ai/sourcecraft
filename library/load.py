@@ -202,6 +202,7 @@ def settle(root, P):
     one never takes the name of another that parts stand on. Returns the footprints to load."""
     have = json.loads(psql("select coalesce(json_agg(json_build_array(f.name, f.body, coalesce(m.step, ''), array(select id from part where footprint = f.name))), '[]') from footprint f left join model m on m.footprint = f.name;") or "[]")
     there, ours, load = {n: (shape(b, s), set(u)) for n, b, s, u in have}, {p["id"] for p in P}, []
+    given, shapes = {}, {}
     for n in sorted({p["footprint"] for p in P}):
         files = f"{root}/sourcecraft.pretty/{n}.kicad_mod", f"{root}/sourcecraft.3dshapes/{n}.step"
         body, step = (open(x).read() for x in files)
@@ -213,9 +214,16 @@ def settle(root, P):
             name = next(free)
             load.append((name, body.replace(n, name), step.replace(n, name)))
             there[name] = (mine, set())
+        else:
+            there[name] = (there[name][0], set())      # taken for this one: no other drawing may have the name
+        given[n] = name
         for p in P:
             if p["footprint"] == n and "settled" not in p:
                 p.update(footprint=name, settled=True, symbol=p["symbol"].replace(f'"sourcecraft:{n}"', f'"sourcecraft:{name}"'))
+        shapes[n] = mine
+    wrong = [n for n, name in given.items() if not alike(shapes[n], there[name][0])]
+    if wrong:
+        sys.exit(f"these footprints would get the pads of another: {', '.join(wrong)}")
     out = tempfile.mkdtemp()
     os.makedirs(f"{out}/sourcecraft.pretty"), os.makedirs(f"{out}/sourcecraft.3dshapes")
     for name, body, step in load:
