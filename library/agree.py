@@ -40,7 +40,7 @@ def agree(a, b):
     """(the one reading, reasons why not)"""
     if a.get("not_found") or b.get("not_found"):
         return None, ["no datasheet: " + (a.get("not_found") or b.get("not_found"))]
-    why, pins = [], []
+    why, pins = [d["blocker"] for d in (a, b) if d.get("blocker")], []
     ep = lambda d: [{**p, "num": "EP"} if d["package"].get("exposed_pad") and p is d["pins"][-1] else {**p, "num": str(p["num"])} for p in d["pins"]]
     A, B = ep(a), {p["num"]: p for p in ep(b)}
     if {p["num"] for p in A} != set(B):
@@ -76,6 +76,9 @@ def agree(a, b):
             package[k] = u
     one = {"mpn": a["mpn"], "maker": a["maker"], "description": a["description"], "group": a.get("group"), "datasheet": a["datasheet"], "pin_page": a["pin_page"],
            "package_page": pa.get("page") or pb.get("page"), "package_url": a.get("package_url") or b.get("package_url"), "package": package, "pins": pins}
+    # Attributes stop nothing: those both readers got alike go on, the others are left out.
+    alike = lambda x: re.sub(r"[^a-z0-9.+-]", "", str(x).lower())
+    one["attributes"] = {k: v for k, v in (a.get("attributes") or {}).items() if k in (b.get("attributes") or {}) and alike(v["value"]) == alike(b["attributes"][k]["value"])}
     if not one["pin_page"] or not one["package_page"]:
         why.append("a page is not told")
     return one, why

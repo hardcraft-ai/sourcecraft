@@ -331,6 +331,7 @@ def main(readings, out, shapes):
             continue
         s = r["datasheet"]
         source = {"part": pid, "maker": r["maker"], "url": s["url"], "revision": s["revision"], "pins_page": r["pin_page"], "package_page": r["package_page"], "reads": 2}
+        source.update({k: s[k] for k in ("fetched", "sha256") if s.get(k)}, **({"checked": s["fetched"]} if s.get("fetched") else {}))
         if r.get("package_url"):
             source["package_url"] = r["package_url"]
         if r.get("note"):

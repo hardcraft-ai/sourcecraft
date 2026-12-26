@@ -23,6 +23,10 @@ create table if not exists source (
   package_url text check (package_url like 'https://%'),     -- when the maker draws the package on a sheet of its own
   reads int not null check (reads in (1, 2)),                -- readers working apart who got the same
   note text);
+-- When the maker's document was fetched, when it was last seen to say the same (library/refresh.py), and its fingerprint.
+alter table source add column if not exists fetched date;
+alter table source add column if not exists checked date;
+alter table source add column if not exists sha256 text;
 -- Boards that were made, soldered and work. same_footprint: the board carried the footprint given here; without it the
 -- board proves the part and its pins, not our pads. What stands here is published: only what the reporter wishes shown.
 create table if not exists proven (

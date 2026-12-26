@@ -4,7 +4,8 @@
     sourcecraft cad library DIR && python3 library/load.py DIR        every part: symbol, footprint, 3D model, previews
     python3 library/load.py --drawn DIR                               parts drawn from readings (library/draw.py), added to what is there
     python3 library/load.py --source FILE.json                        [{"part", "maker", "url", "revision", "pins_page",
-                                                                      "package_page", "reads", "package_url"?, "note"?}]
+                                                                      "package_page", "reads", "package_url"?, "note"?,
+                                                                      "fetched"?, "checked"?, "sha256"?}]
     python3 library/load.py --proven FILE.json                        [{"part", "same_footprint", "who", "board", "day", "link"?}]
 
 PARTS_DB is the database (an address psql takes; the password in PGPASSWORD). KiCad draws the previews (kicad-cli: KICAD_CLI,
@@ -260,7 +261,7 @@ def psql(sql):
     return r.stdout.strip()
 
 
-SOURCE = ("part", "maker", "url", "revision", "pins_page", "package_page", "reads", "package_url", "note")
+SOURCE = ("part", "maker", "url", "revision", "pins_page", "package_page", "reads", "package_url", "note", "fetched", "checked", "sha256")
 PROVEN = ("part", "same_footprint", "who", "board", "day", "link")
 
 

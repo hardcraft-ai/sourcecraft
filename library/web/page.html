@@ -11,7 +11,7 @@
 <meta property="og:title" content="@@TITLE@@">
 <meta property="og:description" content="@@DESC@@">
 @@HEAD@@<style>
-:root { --bg:#eae1cd; --panel:#f4eddc; --ink:#2a241b; --dim:#6a6050; --line:#d2c7ae; --go:#176f41; --dot:#1f9d5c;
+:root { --bg:#eae1cd; --panel:#f4eddc; --ink:#2a241b; --dim:#6a6050; --line:#d2c7ae; --go:#176f41; --stop:#a3271b; --dot:#1f9d5c;
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace; --edge:clamp(16px,3.4vw,5rem); color-scheme:light; }
 * { box-sizing:border-box; }
 html { font-size:clamp(1rem,.75rem + .4vw,1.3rem); }
@@ -50,6 +50,7 @@ a.chip { border:1px solid var(--line); border-radius:8px; background:var(--panel
 .card code { font:.74rem/1.35 var(--mono); color:var(--dim); overflow-wrap:anywhere; }
 .facts { margin:0; padding:0; list-style:none; font-size:.8rem; line-height:1.45; color:var(--dim); }
 .facts .yes { color:var(--go); font-weight:600; }
+.facts .no { color:var(--stop); font-weight:600; }
 .card button { margin-top:auto; }
 .card.in button { background:transparent; color:var(--go); border-color:var(--dot); }
 .basket { position:sticky; top:.8rem; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:1rem; max-height:calc(100vh - 1.6rem); display:flex; flex-direction:column; gap:.7rem; }
