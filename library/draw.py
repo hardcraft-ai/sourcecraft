@@ -1,0 +1,349 @@
+#!/usr/bin/env python3
+"""Draw parts from what was read in their datasheets: python3 library/draw.py READINGS_DIR OUT_DIR
+
+A reading that two readers agree on (library/agree.py) becomes a symbol, a footprint (pads by IPC-7351B from the package's
+measures) and a 3D model from the same measures. A package this cannot draw rightly is refused with the reason, never
+guessed. OUT_DIR gets sourcecraft.pretty, sourcecraft.3dshapes and parts.json ([{id, title, group, words, footprint, symbol,
+source}]), which library/load.py takes in.
+"""
+import glob
+import json
+import math
+import os
+import re
+import sys
+
+import make
+import step
+from make import FLAT, GULL, Foot, f, ipc
+from step import box, disc, mark, plate
+
+LEADLESS = (.30, 0, -.04)                       # IPC-7351B, no-lead packages: toe, heel, side
+FINE = (.35, .35, -.02)                         # gull wings closer than 0.65 mm
+GAP = .15                                       # the least copper to copper between two pads of a part
+
+
+MAKERS = {"TI": "Texas Instruments", "ST": "STMicroelectronics", "Diodes Inc": "Diodes Incorporated", "Diodes Inc.": "Diodes Incorporated", "NXP": "NXP Semiconductors", "Microchip Technology": "Microchip"}
+
+
+class No(Exception):
+    """This cannot be drawn from what was read."""
+
+
+# ---- where the leads stand -----------------------------------------------------------------------------------
+
+# Leads on each side when a small package leaves places empty: (left, right) -> places, in pitches from the middle.
+SPARSE = {(2, 1): ([-1, 1], [0]), (3, 2): ([-1, 0, 1], [1, -1]), (3, 1): ([-1, 0, 1], [0])}
+
+
+def sides(p):
+    """Leads on the left, bottom, right and top side, pin 1 uppermost on the left, counted counter-clockwise."""
+    n = p["leads"]
+    if p.get("sides"):
+        if sum(p["sides"]) != n or len(p["sides"]) != 4:
+            raise No(f"sides {p['sides']} do not make {n} leads")
+        return p["sides"]
+    name = (p["name"] or "").upper()
+    if n in (3, 5):
+        return [2, 0, 1, 0] if n == 3 else [3, 0, 2, 0]
+    if re.search(r"QF[NP]", name) and n % 4 == 0 and n >= 16:
+        return [n // 4] * 4
+    if re.search(r"SO|SOT|SSOP|MSOP|SON|DFN|DIP", name) and "LGA" not in name and "HR" not in name and n % 2 == 0:
+        return [n // 2, 0, n // 2, 0]
+    raise No(f"the reading does not say how {n} leads of {p['name']} lie on the sides")
+
+
+def lands(p):
+    """Every lead: (its place in order, side 0-3, distance along that side, reach (half the span), width, foot)."""
+    left, bottom, right, top = sides(p)
+    e = p["pitch"]
+    if not e and p["leads"] > 2:
+        raise No("no pitch")
+    even = lambda n: [k - (n - 1) / 2 for k in range(n)]
+    if not bottom and not top and left != right:
+        if (left, right) not in SPARSE:
+            raise No(f"{left} leads against {right}: their places are not told")
+        a, b = SPARSE[(left, right)]
+        if left == 2 and e > 1.5:                # told between the two leads of a side, not by the grid
+            e /= 2
+        rows = [a, [], b, []]
+    else:
+        rows = [even(left), even(bottom), even(right)[::-1], even(top)[::-1]]
+    other = {}
+    for o in p.get("other_leads") or []:
+        for n in o["pins"]:
+            other[str(n)] = o
+    out, k = [], 0
+    for side, row in enumerate(rows):
+        for v in row:
+            k += 1
+            o = other.get(str(k), {})
+            if o and not (o.get("width") and o.get("length")):
+                raise No(f"lead {k} is unlike the others, and its measures are not told")
+            span = p["span_across"] if side in (0, 2) else p.get("span_along") or (p["span_across"] if square(p) else None)
+            if not span:
+                raise No("no span along the body")
+            out.append((k, side, v * e, span, o.get("width") or p["lead_width"], o.get("length") or p["foot_length"]))
+    return out
+
+
+def square(p):
+    return p["body_along"] and p["body_across"] and abs(sum(p["body_along"]) - sum(p["body_across"])) < .11
+
+
+def form(p):
+    if p.get("lead_form"):
+        return p["lead_form"]
+    return "leadless" if sum(p["span_across"]) - sum(p["body_across"]) < .3 else "gull"
+
+
+def turn(side, out, along):
+    """A place `out` from the middle towards a side and `along` it, in the footprint's x, y (y down)."""
+    return [(-out, along), (along, out), (out, along), (along, -out)][side]
+
+
+# ---- the footprint and the model -----------------------------------------------------------------------------
+
+def title(p):
+    n = lambda v: f(round(sum(v) / 2, 2))
+    base = re.split(r"[\s(,]", p["name"].strip())[0].upper()
+    base = re.sub(r"^SOT-?23(-3)?$|^TO-236.*", "SOT-23", re.sub(r"^SOT-?23-?6L?$|^TSOT-?26$", "SOT-23-6", re.sub(r"^SOT-?25$", "SOT-23-5", base)))
+    base = re.sub(r"^([A-Z]+)(\d+)$", r"\1-\2", base) if not base.startswith("SOT") else base
+    if not re.search(r"-\d+$", base) and not base.startswith("SOT"):
+        base += f"-{p['leads']}"
+    s = f"{re.sub(r'[^A-Z0-9.-]', '', base)}_{n(p['body_across'])}x{n(p['body_along'])}mm_P{f(p['pitch'])}mm"
+    return s + (f"_EP{f(p['exposed_pad'][1])}x{f(p['exposed_pad'][0])}mm" if p.get("exposed_pad") else "")
+
+
+def footprint(p, pretty, shapes, seen):
+    """Draw the package; the same pads drawn before are used again. Returns the footprint's name."""
+    if p["mount"] != "smd":
+        raise No("through-hole: not drawn yet")
+    for k in ("body_along", "body_across", "span_across", "lead_width", "foot_length", "height_max"):
+        if not p.get(k):
+            raise No(f"{k} is not told")
+    kind, ep = form(p), p.get("exposed_pad")
+    if kind not in ("gull", "leadless", "flat"):
+        raise No(f"leads of the form {kind}: not drawn yet")
+    pads, L = [], lands(p)
+    fine = p["pitch"] and p["pitch"] < .65
+    for k, side, along, span, width, foot in L:
+        c, l, w = ipc(span, foot, width, *(LEADLESS if kind == "leadless" else FLAT if kind == "flat" else FINE if fine else GULL))
+        if width is p["lead_width"] and p["pitch"]:
+            w = min(w, round((p["pitch"] - max(GAP, .2 if p["pitch"] >= .5 else GAP)) * 100) / 100)
+        if ep:                                   # the heel keeps clear of the exposed pad
+            inner = (ep[1] if side in (0, 2) else ep[0]) / 2 + .2
+            if c - l / 2 < inner:
+                l, c = c + l / 2 - inner, (c + l / 2 + inner) / 2
+        if l < .2 or w < .12:
+            raise No("no room for the pads")
+        x, y = turn(side, c, along)
+        pads.append((k, x, y, *((l, w) if side in (0, 2) else (w, l))))
+    if ep:
+        pads.append((p["leads"] + 1, 0, 0, ep[1], ep[0]))
+    for i, a in enumerate(pads):
+        for b in pads[i + 1:]:
+            gap = max(abs(a[1] - b[1]) - (a[3] + b[3]) / 2, abs(a[2] - b[2]) - (a[4] + b[4]) / 2)
+            if gap < GAP - .001:
+                raise No(f"pads {a[0]} and {b[0]} would be {gap:.2f} mm apart")
+    key = tuple((str(k), *(round(v, 3) for v in r)) for k, *r in pads)
+    bw, bl, h = sum(p["body_across"]) / 2, sum(p["body_along"]) / 2, p["height_max"]
+    body = (round(bw, 1), round(bl, 1), round(h, 1))
+    if (key, body) in seen:
+        return seen[(key, body)]
+    name = base = title(p)
+    n = 1
+    while name in seen.values():
+        n += 1
+        name = f"{base}_{n}"
+    seen[(key, body)] = name
+
+    what = f"{p['name']}, {p['leads']} leads at {f(p['pitch'])} mm, body {f(bw)} x {f(bl)} mm, pads by IPC-7351B nominal"
+    foot = Foot(name, what, "package " + p["name"].split()[0].lower())
+    X = max(max(abs(x) + w / 2 for _, x, _, w, _ in pads), bw / 2)
+    Y = max(max(abs(y) + h_ / 2 for _, _, y, _, h_ in pads), bl / 2)
+    foot.yard(X + .25, Y + .25)
+    cut = min(1, bw / 4, bl / 4)
+    foot.path("F.Fab", [(-bw / 2 + cut, -bl / 2), (bw / 2, -bl / 2), (bw / 2, bl / 2), (-bw / 2, bl / 2), (-bw / 2, -bl / 2 + cut)], .1)
+    # Silkscreen: the body's corners where no pad is, a dot at pin 1.
+    sx, sy = bw / 2 + .11, bl / 2 + .11
+    free = lambda x, y: all(abs(x - q[1]) > q[3] / 2 + .2 or abs(y - q[2]) > q[4] / 2 + .2 for q in pads)
+    for y in (-sy, sy):
+        run = [i / 20 for i in range(int(-sx * 20), int(sx * 20) + 1) if free(i / 20, y)]
+        strokes(foot, run, lambda v, y=y: (v, y))
+    for x in (-sx, sx):
+        run = [i / 20 for i in range(int(-sy * 20), int(sy * 20) + 1) if free(x, i / 20)]
+        strokes(foot, run, lambda v, x=x: (x, v))
+    _, x1, y1, w1, h1 = pads[0]
+    foot.circle("F.SilkS", (x1 - (w1 / 2 - .1 if y1 - h1 / 2 - .35 < -bl / 2 + .3 or L[0][1] == 0 else 0), y1 - h1 / 2 - .35), .1, .12, "yes")
+    for k, x, y, w, h_ in pads:
+        if ep and k > p["leads"]:
+            foot.pad(k, x, y, w, h_, '"F.Cu" "F.Mask"', "rect")
+            nx, ny = max(1, round(w / 1.3)), max(1, round(h_ / 1.3))
+            for i in range(nx):                  # paste in windows, about 65 % of the pad
+                for j in range(ny):
+                    foot.pad("", (i - (nx - 1) / 2) * w / nx, (j - (ny - 1) / 2) * h_ / ny, w / nx * .8, h_ / ny * .8, '"F.Paste"')
+        else:
+            foot.pad(k, x, y, w, h_)
+    foot.write(name)
+
+    solids = [box("black", -bw / 2, bw / 2, -bl / 2, bl / 2, .02 if kind == "leadless" else .08, h)]
+    for k, side, along, span, width, ft in L:
+        half, b, t = sum(span) / 4, sum(width) / 4, min(sum(ft) / 2, 1.2)
+        edge = (bw if side in (0, 2) else bl) / 2
+        if kind == "gull" and half - edge > .25:
+            parts, bend, z = [], max(half - t, edge + .16), h * .5
+            for a, c, z0, z1 in ((bend, half, 0, .15), (bend - .15, bend, 0, z), (edge - .01, bend - .149, z - .15, z)):
+                parts.append((a, c, z0, z1))
+        else:
+            parts = [(half - t, half + (.001 if kind == "leadless" else 0), 0, .2)]
+        for a, c, z0, z1 in parts:
+            (xa, ya), (xb, yb) = turn(side, a, along - b), turn(side, c, along + b)
+            solids.append(box("tin", *sorted((xa, xb)), *sorted((-ya, -yb)), z0, z1))
+    if ep:
+        solids.append(box("tin", -ep[1] / 2, ep[1] / 2, -ep[0] / 2, ep[0] / 2, 0, .03))
+    r = min(bw, bl) * .05
+    solids.append(plate("mark", [(x - bw / 2 + r * 3, y + bl / 2 - r * 3) for x, y in disc(r, 16)], h, h + .01))
+    make.save(name, what, solids + mark("mark", 0, 0, h, min(bw * .3, bl * .5, 3)))
+    return name
+
+
+def strokes(foot, run, at):
+    """Lines through the places left free, each at least 0.2 mm long."""
+    start = last = None
+    for v in run + [None]:
+        if start is not None and (v is None or v - last > .051):
+            if last - start >= .2:
+                foot.line("F.SilkS", at(start), at(last), .12)
+            start = None
+        if v is not None:
+            start = v if start is None else start
+            last = v
+
+
+# ---- the symbol ----------------------------------------------------------------------------------------------
+
+GROUND = re.compile(r"^(A|D|P|S|R|E|EP|C)?(GND|VSS)[A-Z0-9_]*$|^(GROUND|VEE|V-|VCC-|EP|EPAD|EXPOSED.*|PADDLE|THERMAL.*)$", re.I)
+Q = {("NPN", "BEC"): "Q_NPN_BEC", ("PNP", "BEC"): "Q_PNP_BEC", ("N", "GSD"): "Q_NMOS_GSD", ("P", "GSD"): "Q_PMOS_GSD"}
+
+
+def transistor(r, shapes):
+    """A transistor's own shape, its pins numbered as the datasheet has them."""
+    if len(r["pins"]) != 3:
+        return None
+    first = {p["name"].strip().upper()[:1]: p["num"] for p in r["pins"]}
+    d = r["description"].upper()
+    kind = "NPN" if "NPN" in d else "PNP" if "PNP" in d else "N" if re.search(r"\bN-?CH", d) else "P" if re.search(r"\bP-?CH", d) else None
+    for (k, order), shape in Q.items():
+        if k == kind and set(first) == set(order):
+            body = shapes[shape]
+            return re.sub(r'\(number "([123])"', lambda m: f'(number "{first[order[int(m[1]) - 1]]}"', body).replace(shape, "@@")
+    return None
+
+
+def symbol(r, shapes):
+    """A KiCad symbol named @@: inputs left, outputs right, supplies on top, grounds at the bottom."""
+    own = transistor(r, shapes)
+    if own:
+        return own
+    G = 2.54
+    text = lambda s: s.replace("\\", "").replace('"', "'")
+    groups = {"top": [], "bottom": [], "left": [], "right": [], "any": []}
+    for p in r["pins"]:
+        n, t = p["name"], p["type"]
+        if t == "power_in" and GROUND.match(n) or p.get("ep") and t in ("power_in", "passive"):
+            groups["bottom"].append(p)
+        elif t == "power_in":
+            groups["top"].append(p)
+        else:
+            groups["left" if t == "input" else "right" if t in ("output", "power_out", "open_collector", "open_emitter", "tri_state") else "any"].append(p)
+    # What may go either way fills the sides evenly, whole runs of pins kept together in the order of their names.
+    number = lambda p: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", p["name"]) if x]
+    loose = sorted(groups["any"], key=lambda p: [(isinstance(x, str), x) for x in number(p)] if len(groups["any"]) > 8 else 0)
+    room = max(0, (len(loose) + len(groups["right"]) - len(groups["left"]) + 1) // 2)
+    groups["left"] += loose[:room]
+    groups["right"] += loose[room:]
+    # Pins of the same net on top of each other: the first is seen, the rest lie hidden under it.
+    stack = lambda ps: list({p["name"]: [q for q in ps if q["name"] == p["name"]] for p in ps}.values())
+    top, bottom = stack(groups["top"]), stack(groups["bottom"])
+    left, right = groups["left"], groups["right"]
+    wide = lambda ps: max([len(p["name"]) for p in ps] or [0]) * 1.1
+    tall = lambda st: max([len(s[0]["name"]) for s in st] or [0]) * 1.1
+    up = lambda v: math.ceil(v / G) * G
+    X = max(up((wide(left) + wide(right) + 3.5) / 2), up((max(len(top), len(bottom)) * G) / 2 + 1.3), 2 * G)
+    rows = max(len(left), len(right), 1)
+    above, below = up(tall(top)) if top else 0, up(tall(bottom)) if bottom else 0
+    if X > wide(left) + max(len(top), len(bottom)) * G / 2 + 2 and X > wide(right) + max(len(top), len(bottom)) * G / 2 + 2:
+        above = below = 0                        # the names from above fit between the side ones
+    H = up((rows + 1) * G + above + below)
+    y_top = math.ceil(H / 2 / G) * G
+    y_low = y_top - H
+    out, w = [], (lambda v: f(round(v, 3)))
+    eff = "(effects (font (size 1.27 1.27)))"
+
+    def pin(p, x, y, a, hide=False):
+        kind = "passive" if hide else p["type"]
+        out.append(f'\t\t\t(pin {kind} line (at {w(x)} {w(y)} {a}) (length {G}){" (hide yes)" if hide else ""} (name "{text(p["name"])}" {eff}) (number "{p["num"]}" {eff}))')
+
+    for ps, x, a in ((left, -X - G, 0), (right, X + G, 180)):
+        for k, p in enumerate(ps):
+            pin(p, x, y_top - above - (k + 1) * G, a)
+    for st, y, a in ((top, y_top + G, 270), (bottom, y_low - G, 90)):
+        for k, same in enumerate(st):
+            x = (k - (len(st) - 1) // 2) * G
+            for i, p in enumerate(same):
+                pin(p, x, y, a, i > 0)
+    side = (max(len(top), len(bottom)) // 2 + 1) * G
+    prop = lambda k, v, x, y, hide="", just="": f'\t\t(property "{k}" "{text(v)}" (at {w(x)} {w(y)} 0){hide} (effects (font (size 1.27 1.27)){just}))'
+    return "\n".join([
+        '(symbol "@@"', "\t\t(exclude_from_sim no)", "\t\t(in_bom yes)", "\t\t(on_board yes)",
+        prop("Reference", "U", min(side, X), y_top + 1.27, just=" (justify left)"), prop("Value", "@@", min(side, X), y_low - 1.27, just=" (justify left)"),
+        prop("Footprint", "", 0, 0, " (hide yes)"), prop("Datasheet", "", 0, 0, " (hide yes)"), prop("Description", r["description"], 0, 0, " (hide yes)"),
+        '\t\t(symbol "@@_0_1"', f"\t\t\t(rectangle (start {w(-X)} {w(y_top)}) (end {w(X)} {w(y_low)}) (stroke (width 0.254) (type default)) (fill (type background)))", "\t\t)",
+        '\t\t(symbol "@@_1_1"', *out, "\t\t)", "\t\t(embedded_fonts no)", "\t)"])
+
+
+# ---- all of them ---------------------------------------------------------------------------------------------
+
+def main(readings, out, shapes):
+    """Draw every reading there is; returns the parts. `shapes` holds SourceCraft's own transistor symbols by name."""
+    make.HERE, keep = out, make.HERE
+    for d in ("sourcecraft.pretty", "sourcecraft.3dshapes"):
+        os.makedirs(f"{out}/{d}", exist_ok=True)
+    parts, seen, no = [], {}, []
+    for path in sorted(glob.glob(f"{readings}/*.json")):
+        r = json.load(open(path))
+        r["maker"] = MAKERS.get(r["maker"], r["maker"])
+        for p in r["pins"]:                      # the exposed pad goes by the number after the last lead's, as is the custom
+            p["ep"] = p["num"] == "EP"
+            p["num"] = str(r["package"]["leads"] + 1) if p["ep"] else p["num"]
+        pid = re.sub(r"[^A-Za-z0-9_.+-]+", "-", r["mpn"].split(" ")[0]).strip("-")
+        try:
+            fp = footprint(r["package"], f"{out}/sourcecraft.pretty", f"{out}/sourcecraft.3dshapes", seen)
+            sym = symbol(r, shapes)
+        except No as e:
+            no.append(f"{pid}: {e}")
+            continue
+        s = r["datasheet"]
+        source = {"part": pid, "maker": r["maker"], "url": s["url"], "revision": s["revision"], "pins_page": r["pin_page"], "package_page": r["package_page"], "reads": 2}
+        if r.get("package_url"):
+            source["package_url"] = r["package_url"]
+        if r.get("note"):
+            source["note"] = r["note"]
+        parts.append({"id": pid, "title": f"{r['mpn'].split(' ')[0]}: {r['description']}", "group": r.get("group") or "Circuits", "words": f"{r['maker']} {r['package']['name']}".lower(),
+                      "footprint": fp, "symbol": sym.replace("@@", pid).replace('(property "Footprint" ""', f'(property "Footprint" "sourcecraft:{fp}"', 1), "source": source, "reading": r})
+    make.HERE = keep
+    with open(f"{out}/parts.json", "w") as o:
+        json.dump(parts, o, indent=1, ensure_ascii=False)
+    return parts, no
+
+
+if __name__ == "__main__":
+    import load
+    import subprocess
+    import tempfile
+    t = tempfile.mkdtemp()
+    subprocess.run([os.environ.get("SOURCECRAFT", "sourcecraft"), "cad", "library", t], check=True, stdout=subprocess.DEVNULL)
+    done, refused = main(sys.argv[1], sys.argv[2], load.blocks(open(f"{t}/sourcecraft.kicad_sym").read()))
+    print("\n".join(refused))
+    print(f"{len(done)} parts drawn, {len(refused)} refused")

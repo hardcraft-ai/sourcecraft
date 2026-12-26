@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Two readings of a part's datasheet, made apart, into one: python3 library/agree.py A_DIR B_DIR OUT_DIR
+
+A reading (JSON, one file a part) holds plain facts from the maker's datasheet: every pin's number, name and kind, the
+package's measures in mm, and the pages they stand on. Only what both readers got goes on: the same pins with the same
+names, and measures within 0.05 mm. Everything else is told, with the reason, and drawn by nobody until it is settled. A bar over a pin's name is
+written ~{NAME}, as KiCad has it: text taken out of a PDF loses it, so the reader looks at the page.
+"""
+import glob
+import json
+import os
+import re
+import sys
+
+MEASURES = ("pitch", "body_along", "body_across", "span_across", "lead_width", "foot_length", "height_max", "exposed_pad")
+MAY = ("sides", "lead_form", "row_spacing", "span_along", "other_leads")
+# Kinds two careful readers may give the same pin, and the one that is right for both. Any other pair is a difference.
+KINDS = {("input", "passive"): "passive", ("output", "power_out"): "power_out", ("output", "tri_state"): "tri_state", ("open_collector", "output"): "open_collector",
+         ("passive", "power_out"): "passive", ("output", "passive"): "passive", ("input", "power_in"): "power_in", ("bidirectional", "input"): "bidirectional",
+         ("bidirectional", "output"): "bidirectional", ("bidirectional", "passive"): "bidirectional", ("bidirectional", "tri_state"): "bidirectional", ("free", "no_connect"): "no_connect"}
+
+
+def names(s):
+    s = re.sub(r"~\{([^}]*)\}", r"\1", s.upper()).replace("\u2212", "-").replace("\u2013", "-")
+    plain = lambda x: re.sub(r"[^A-Z0-9+]", "", re.sub(r"(?<=.)[#*]", "", x).replace("-", "M"))
+    return {plain(x) for x in re.split(r"[/,(\s]+", s) if plain(x)} | {plain(s)}
+
+
+def bars(s):
+    """The parts of a name printed with a bar over them (~{CS}: active low)."""
+    return {re.sub(r"[^A-Z0-9]", "", x.upper()) for x in re.findall(r"~\{([^}]*)\}", s)}
+
+
+def close(u, v):
+    u, v = (x if isinstance(x, list) else [x] for x in (u, v))
+    return len(u) == len(v) and None not in u + v and all(abs(x - y) <= .051 for x, y in zip(u, v))
+
+
+def agree(a, b):
+    """(the one reading, reasons why not)"""
+    if a.get("not_found") or b.get("not_found"):
+        return None, ["no datasheet: " + (a.get("not_found") or b.get("not_found"))]
+    why, pins = [], []
+    ep = lambda d: [{**p, "num": "EP"} if d["package"].get("exposed_pad") and p is d["pins"][-1] else {**p, "num": str(p["num"])} for p in d["pins"]]
+    A, B = ep(a), {p["num"]: p for p in ep(b)}
+    if {p["num"] for p in A} != set(B):
+        why.append("pin numbers differ: " + ", ".join(sorted({p["num"] for p in A} ^ set(B))[:12]))
+    for p in A:
+        q = B.get(p["num"])
+        if not q:
+            continue
+        if not names(p["name"]) & names(q["name"]):
+            why.append(f"pin {p['num']}: {p['name']} or {q['name']}")
+        elif bars(p["name"]) != bars(q["name"]):
+            why.append(f"pin {p['num']}: active low or not, {p['name']} or {q['name']}")
+        kind = p["type"] if p["type"] == q["type"] else KINDS.get(tuple(sorted((p["type"], q["type"]))))
+        if not kind:
+            why.append(f"pin {p['num']} {p['name']}: {p['type']} or {q['type']}")
+        pins.append({"num": p["num"], "name": p["name"].replace("\u2212", "-").replace("\u2013", "-"), "type": kind})
+    pa, pb = a["package"], b["package"]
+    if pa["leads"] != pb["leads"] or pa["mount"] != pb["mount"]:
+        why.append(f"leads: {pa['leads']} {pa['mount']} or {pb['leads']} {pb['mount']}")
+    package = {k: pa.get(k) for k in ("maker_code", "name", "leads", "mount")}
+    for k in MEASURES:
+        u, v = pa.get(k), pb.get(k)
+        if u is None and v is None:
+            continue
+        if not close(u, v):
+            why.append(f"{k}: {u} or {v}")
+        package[k] = u
+    for k in MAY:
+        u, v = pa.get(k), pb.get(k)
+        if u != v and not (k in ("row_spacing", "span_along") and u is not None and v is not None and close(u, v)):
+            why.append(f"{k}: {u} or {v}")
+        elif u is not None:
+            package[k] = u
+    one = {"mpn": a["mpn"], "maker": a["maker"], "description": a["description"], "group": a.get("group"), "datasheet": a["datasheet"], "pin_page": a["pin_page"],
+           "package_page": pa.get("page") or pb.get("page"), "package_url": a.get("package_url") or b.get("package_url"), "package": package, "pins": pins}
+    if not one["pin_page"] or not one["package_page"]:
+        why.append("a page is not told")
+    return one, why
+
+
+def main():
+    da, db, out = sys.argv[1:4]
+    os.makedirs(out, exist_ok=True)
+    good, left = 0, []
+    for f in sorted(glob.glob(f"{da}/*.json")):
+        n = os.path.basename(f)
+        if not os.path.exists(f"{db}/{n}"):
+            left.append((n, ["read once only"]))
+            continue
+        one, why = agree(json.load(open(f)), json.load(open(f"{db}/{n}")))
+        if why:
+            left.append((n, why))
+            continue
+        good += 1
+        with open(f"{out}/{n}", "w") as o:
+            json.dump(one, o, indent=1, ensure_ascii=False)
+            o.write("\n")
+    for n, why in left:
+        print(f"{n[:-5]}: {'; '.join(why[:6])}")
+    print(f"{good} agree, {len(left)} left to settle")
+
+
+if __name__ == "__main__":
+    main()

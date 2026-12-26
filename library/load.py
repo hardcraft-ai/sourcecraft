@@ -2,14 +2,14 @@
 """Fill the parts library's database, which its page (library/web/) shows:
 
     sourcecraft cad library DIR && python3 library/load.py DIR        every part: symbol, footprint, 3D model, previews
+    python3 library/load.py --drawn DIR                               parts drawn from readings (library/draw.py), added to what is there
     python3 library/load.py --source FILE.json                        [{"part", "maker", "url", "revision", "pins_page",
                                                                       "package_page", "reads", "package_url"?, "note"?}]
     python3 library/load.py --proven FILE.json                        [{"part", "same_footprint", "who", "board", "day", "link"?}]
 
 PARTS_DB is the database (an address psql takes; the password in PGPASSWORD). KiCad draws the previews (kicad-cli: KICAD_CLI,
-or where it is on a Mac). Each run is one transaction. A part that is no longer made here is taken out only when no board
-has proven it; sources and proven boards are never touched by a run that loads parts. Neither is ever filled in from
-memory or by guess: web/schema.sql says what each means.
+or where it is on a Mac) and with that shows that it can open them. Each run is one transaction, and none takes a part
+out. Sources and proven boards are never filled in from memory or by guess: web/schema.sql says what each means.
 """
 import base64
 import concurrent.futures as cf
@@ -108,27 +108,19 @@ def svg(path, scale):
     return re.sub(r"\s+", " ", re.sub(r"(\d\.\d{3})\d+", r"\1", s))
 
 
-def main():
-    lib = sys.argv[1]
-    syms = blocks(open(f"{lib}/sourcecraft.kicad_sym").read())
-    P = parts()
-    tmp = tempfile.mkdtemp()
-    feet = sorted({p[4] for p in P})
+def previews(root, feet, symfile, tmp):
+    """KiCad's pictures of the footprints, the symbols and the parts on a board; returns the footprints with a model."""
     os.makedirs(f"{tmp}/p.pretty"), os.makedirs(f"{tmp}/s"), os.makedirs(f"{tmp}/f")
-    foot = {}
     for n in feet:
-        t = open(f"{HERE}/sourcecraft.pretty/{n}.kicad_mod").read()
-        foot[n] = t.replace("${SOURCECRAFT_3DMODEL_DIR}", "${KIPRJMOD}/sourcecraft/sourcecraft.3dshapes")
-        # The preview without its texts.
-        with open(f"{tmp}/p.pretty/{n}.kicad_mod", "w") as f:
+        t = open(f"{root}/sourcecraft.pretty/{n}.kicad_mod").read()
+        with open(f"{tmp}/p.pretty/{n}.kicad_mod", "w") as f:      # without its texts
             f.write("\n".join(l for l in t.split("\n") if not l.strip().startswith(("(property", "(fp_text", "(model"))))
-    jobs = [("sym", "export", "svg", "-o", f"{tmp}/s", f"{lib}/sourcecraft.kicad_sym"), ("fp", "export", "svg", "-l", "F.Cu,F.Mask,F.SilkS,F.CrtYd,F.Fab", "-o", f"{tmp}/f", f"{tmp}/p.pretty")]
-    models = [n for n in feet if os.path.exists(f"{HERE}/sourcecraft.3dshapes/{n}.step")]
+    jobs = [("sym", "export", "svg", "-o", f"{tmp}/s", symfile), ("fp", "export", "svg", "-l", "F.Cu,F.Mask,F.SilkS,F.CrtYd,F.Fab", "-o", f"{tmp}/f", f"{tmp}/p.pretty")]
+    models = [n for n in feet if os.path.exists(f"{root}/sourcecraft.3dshapes/{n}.step")]
     for n in models:
-        t = open(f"{HERE}/sourcecraft.pretty/{n}.kicad_mod").read().replace("${SOURCECRAFT_3DMODEL_DIR}", f"{HERE}/sourcecraft.3dshapes")
+        t = open(f"{root}/sourcecraft.pretty/{n}.kicad_mod").read().replace("${SOURCECRAFT_3DMODEL_DIR}", f"{root}/sourcecraft.3dshapes")
         t = "\n".join(l for l in t.split("\n") if not l.strip().startswith(("(property", "(fp_text", "(version", "(generator")))
-        xs = [abs(float(v)) for a in re.findall(r"\((?:start|end) ([\d.-]+) ([\d.-]+)\)", t) for v in a]
-        m = max(xs) + .6
+        m = max(abs(float(v)) for a in re.findall(r"\((?:start|end) ([\d.-]+) ([\d.-]+)\)", t) for v in a) + .6
         lo = -m if "PinHeader" not in n else -2.6
         with open(f"{tmp}/{n}.kicad_pcb", "w") as f:
             f.write('(kicad_pcb (version 20241229) (generator "sourcecraft") (general (thickness 1.0)) (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (1 "F.Mask" user) (3 "B.Mask" user) (5 "F.SilkS" user) (13 "F.Paste" user) (31 "F.CrtYd" user) (35 "F.Fab" user) (25 "Edge.Cuts" user)) (setup) (net 0 "")\n'
@@ -136,8 +128,32 @@ def main():
         jobs.append(("pcb", "render", "--side", "top", "--rotate", "-42,0,28", "--perspective", "--zoom", "0.95", "-w", "440", "-h", "330", "--background", "transparent", "--quality", "basic", "-o", f"{tmp}/{n}.png", f"{tmp}/{n}.kicad_pcb"))
     with cf.ThreadPoolExecutor(3) as ex:
         list(ex.map(lambda j: run(*j), jobs))
-    # What goes in is what KiCad can open: every part's symbol, drawn by KiCad from the library the page will hand out.
-    own = {p[0]: for_part(syms[p[3]], p[3], p[0], p[4]) for p in P if p[3]}
+    return models
+
+
+def drawings(root, feet, models, tmp):
+    """The SQL for the footprints and their models."""
+    s = []
+    for n in feet:
+        body = open(f"{root}/sourcecraft.pretty/{n}.kicad_mod").read().replace("${SOURCECRAFT_3DMODEL_DIR}", "${KIPRJMOD}/sourcecraft/sourcecraft.3dshapes")
+        s.append(f"insert into footprint values ({q(n)}, {q(body)}, {q(svg(f'{tmp}/f/{n}.svg', 10))}) on conflict (name) do update set body = excluded.body, svg = excluded.svg;")
+    for n in models:
+        png = base64.b64encode(open(f"{tmp}/{n}.png", "rb").read()).decode()
+        s.append(f"insert into model values ({q(n)}, {q(open(f'{root}/sourcecraft.3dshapes/{n}.step').read())}, decode('{png}', 'base64')) on conflict (footprint) do update set step = excluded.step, png = excluded.png;")
+    return s
+
+
+def part(pid, pos, title, group, words, sym, body, fp, what):
+    """The SQL for a part; `pos` None: after those there are."""
+    at = "(select coalesce(max(pos), 0) + 1 from part)" if pos is None else pos
+    keep = "" if pos is None else "pos = excluded.pos, "
+    return (f"insert into part (id, pos, title, grp, words, symbol, body, footprint, basis) values ({q(pid)}, {at}, {q(title)}, {q(group)}, {q(words)}, {q(sym) if sym else 'null'}, {q(body) if body else 'null'}, {q(fp)}, {q(what) if what else 'null'})"
+            f" on conflict (id) do update set {keep}title = excluded.title, grp = excluded.grp, words = excluded.words, symbol = excluded.symbol, body = excluded.body, footprint = excluded.footprint, basis = excluded.basis,"
+            " changed = case when (part.title, part.body, part.footprint) is distinct from (excluded.title, excluded.body, excluded.footprint) then now() else part.changed end;")
+
+
+def opens(tmp, own):
+    """KiCad draws every one of these symbols, from the library the page will hand out, or nothing goes in."""
     os.makedirs(f"{tmp}/own")
     with open(f"{tmp}/own.kicad_sym", "w") as f:
         f.write('(kicad_symbol_lib (version 20241209) (generator "sourcecraft")\n' + "\n".join(own.values()) + "\n)\n")
@@ -145,25 +161,87 @@ def main():
     gone = [p for p in own if not os.path.exists(f"{tmp}/own/{p}_unit1.svg")]
     if gone:
         sys.exit(f"KiCad does not draw these symbols: {', '.join(gone[:20])}")
-    s = [SCHEMA]
-    for n in feet:
-        s.append(f"insert into footprint values ({q(n)}, {q(foot[n])}, {q(svg(f'{tmp}/f/{n}.svg', 10))}) on conflict (name) do update set body = excluded.body, svg = excluded.svg;")
-    for n in models:
-        png = base64.b64encode(open(f"{tmp}/{n}.png", "rb").read()).decode()
-        s.append(f"insert into model values ({q(n)}, {q(open(f'{HERE}/sourcecraft.3dshapes/{n}.step').read())}, decode('{png}', 'base64')) on conflict (footprint) do update set step = excluded.step, png = excluded.png;")
+
+
+def main(lib):
+    syms = blocks(open(f"{lib}/sourcecraft.kicad_sym").read())
+    P, tmp = parts(), tempfile.mkdtemp()
+    feet = sorted({p[4] for p in P})
+    models = previews(HERE, feet, f"{lib}/sourcecraft.kicad_sym", tmp)
+    own = {p[0]: for_part(syms[p[3]], p[3], p[0], p[4]) for p in P if p[3]}
+    opens(tmp, own)
+    s = [SCHEMA, *drawings(HERE, feet, models, tmp)]
     for n in sorted({p[3] for p in P if p[3]}):
         s.append(f"insert into symbol values ({q(n)}, {q(svg(f'{tmp}/s/{n}_unit1.svg', 4.2))}) on conflict (name) do update set svg = excluded.svg;")
     for i, n in enumerate(("GND", "PWR_FLAG", "+3V3", "+5V", "+12V", "+1V8", "+BATT", "VBUS", "VCC")):
         s.append(f"insert into supply values ({q(n)}, {i}, {q(syms[n])}) on conflict (name) do update set pos = excluded.pos, body = excluded.body;")
     for i, (pid, title, group, sym, fp, words) in enumerate(P):
-        body = q(own[pid]) if sym else "null"
-        s.append(f"insert into part (id, pos, title, grp, words, symbol, body, footprint, basis) values ({q(pid)}, {i}, {q(title)}, {q(group)}, {q(words)}, {q(sym) if sym else 'null'}, {body}, {q(fp)}, {q(basis(pid)) if basis(pid) else 'null'})"
-                 " on conflict (id) do update set pos = excluded.pos, title = excluded.title, grp = excluded.grp, words = excluded.words, symbol = excluded.symbol, body = excluded.body, footprint = excluded.footprint, basis = excluded.basis,"
-                 " changed = case when (part.title, part.body, part.footprint) is distinct from (excluded.title, excluded.body, excluded.footprint) then now() else part.changed end;")
-    ids = ", ".join(q(p[0]) for p in P)
-    s.append(f"delete from part p where id not in ({ids}) and not exists (select from proven v where v.part = p.id);")
+        s.append(part(pid, i, title, group, words, sym, own.get(pid), fp, basis(pid)))
     psql("\n".join(s))
     print(f"{len(P)} parts, {len(feet)} footprints, {len(models)} models")
+
+
+def shape(body, step):
+    """What makes a footprint this one: its pads, the room it takes and the height of its model."""
+    pads = [(n, tuple(float(v) for v in at.split()[:2] + size.split())) for n, at, size in re.findall(r'\(pad "([^"]*)" .*?\(at ([^)]*)\) \(size ([^)]*)\)', body)]
+    yard = [float(v) for l in body.split("\n") if '"F.CrtYd"' in l for a in re.findall(r"\((?:start|end|xy) ([\d. -]+)\)", l) for v in a.split()]
+    high = [float(v) for v in re.findall(r"CARTESIAN_POINT\('[^']*',\([^,]*,[^,]*,([^)]*)\)\)", step)]
+    return sorted(pads), max(map(abs, yard), default=0), max(high, default=0)
+
+
+def alike(a, b):
+    """The same footprint: what differs is less than any board can show."""
+    return ([n for n, _ in a[0]] == [n for n, _ in b[0]] and all(abs(u - v) < .031 for (_, p), (_, r) in zip(a[0], b[0]) for u, v in zip(p, r))
+            and abs(a[1] - b[1]) < .11 and abs(a[2] - b[2]) < .11)
+
+
+def settle(root, P):
+    """The names of the drawn footprints beside those published: one that is there already is used as it is, and a new
+    one never takes the name of another that parts stand on. Returns the footprints to load."""
+    have = json.loads(psql("select coalesce(json_agg(json_build_array(f.name, f.body, coalesce(m.step, ''), array(select id from part where footprint = f.name))), '[]') from footprint f left join model m on m.footprint = f.name;") or "[]")
+    there, ours, load = {n: (shape(b, s), set(u)) for n, b, s, u in have}, {p["id"] for p in P}, []
+    for n in sorted({p["footprint"] for p in P}):
+        files = f"{root}/sourcecraft.pretty/{n}.kicad_mod", f"{root}/sourcecraft.3dshapes/{n}.step"
+        body, step = (open(x).read() for x in files)
+        mine, base = shape(body, step), re.sub(r"(mm)_\d+$", r"\1", n)
+        family = [k for k in there if re.sub(r"(mm)_\d+$", r"\1", k) == base]
+        name = next((k for k in family if alike(mine, there[k][0])), None)
+        if not name:
+            free = (k for k in [base, *(f"{base}_{i}" for i in range(2, 999))] if k not in there or there[k][1] and there[k][1] <= ours)
+            name = next(free)
+            load.append((name, body.replace(n, name), step.replace(n, name)))
+            there[name] = (mine, set())
+        for p in P:
+            if p["footprint"] == n and "settled" not in p:
+                p.update(footprint=name, settled=True, symbol=p["symbol"].replace(f'"sourcecraft:{n}"', f'"sourcecraft:{name}"'))
+    out = tempfile.mkdtemp()
+    os.makedirs(f"{out}/sourcecraft.pretty"), os.makedirs(f"{out}/sourcecraft.3dshapes")
+    for name, body, step in load:
+        open(f"{out}/sourcecraft.pretty/{name}.kicad_mod", "w").write(body)
+        open(f"{out}/sourcecraft.3dshapes/{name}.step", "w").write(step)
+    return out, [name for name, _, _ in load]
+
+
+def drawn(root):
+    base = {p[0] for p in parts()}
+    P, tmp = [p for p in json.load(open(f"{root}/parts.json")) if p["id"] not in base], tempfile.mkdtemp()
+    if not P:
+        sys.exit("nothing new to load")
+    psql(SCHEMA)
+    root, feet = settle(root, P)
+    own = {p["id"]: p["symbol"] for p in P}
+    opens(tmp, own)
+    models = previews(root, feet, f"{tmp}/own.kicad_sym", tmp) if feet else []
+    if set(models) != set(feet):
+        sys.exit(f"no 3D model: {', '.join(sorted(set(feet) - set(models)))}")
+    s = [SCHEMA, *drawings(root, feet, models, tmp)]
+    for p in P:
+        s.append(f"insert into symbol values ({q(p['id'])}, {q(svg(f'{tmp}/own/{p['id']}_unit1.svg', 4.2))}) on conflict (name) do update set svg = excluded.svg;")
+        s.append(part(p["id"], None, p["title"], p["group"], p["words"], p["id"], p["symbol"], p["footprint"], None))
+        s.append(upsert("source", p["source"], SOURCE, ("part",)))
+        s.append(f"insert into reading values ({q(p['id'])}, {q(json.dumps(p['reading'], ensure_ascii=False))}) on conflict (part) do update set facts = excluded.facts;")
+    psql("\n".join(s))
+    print(f"{len(P)} parts drawn from readings, {len(feet)} new footprints: {' '.join(feet)}")
 
 
 SCHEMA = open(f"{HERE}/web/schema.sql").read()
@@ -176,29 +254,39 @@ def q(s):
 
 def psql(sql):
     db = os.environ.get("PARTS_DB") or sys.exit("PARTS_DB names no database")
-    r = subprocess.run([os.environ.get("PSQL", "psql"), "-X", "-q", "-v", "ON_ERROR_STOP=1", "-1", "-d", db, "-f", "-"], input="set client_min_messages = warning;\nset standard_conforming_strings = on;\n" + sql, text=True, capture_output=True, check=False)
+    r = subprocess.run([os.environ.get("PSQL", "psql"), "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-1", "-d", db, "-f", "-"], input="set client_min_messages = warning;\nset standard_conforming_strings = on;\n" + sql, text=True, capture_output=True, check=False)
     if r.returncode:
         sys.exit(r.stderr.strip())
     return r.stdout.strip()
 
 
-def rows(table, path, need, may, key):
-    out = []
-    for o in json.load(open(path)):
-        if set(o) - set(need) - set(may) or any(o.get(k) in (None, "") for k in need):
-            sys.exit(f"{o.get('part')}: needs {', '.join(need)}; may have {', '.join(may)}")
-        cols = [c for c in (*need, *may) if o.get(c) is not None]
-        rest = [c for c in (*need, *may) if c not in key]
-        out.append(f"insert into {table} ({', '.join(cols)}) values ({', '.join(q(o[c]) for c in cols)}) on conflict ({', '.join(key)}) do update set {', '.join(f'{c} = excluded.{c}' for c in rest)};")
-    psql("\n".join(out))
-    print(f"{table}: {len(out)}")
+SOURCE = ("part", "maker", "url", "revision", "pins_page", "package_page", "reads", "package_url", "note")
+PROVEN = ("part", "same_footprint", "who", "board", "day", "link")
 
 
-if sys.argv[1:2] == ["--source"]:
-    rows("source", sys.argv[2], ("part", "maker", "url", "revision", "pins_page", "package_page", "reads"), ("package_url", "note"), ("part",))
-elif sys.argv[1:2] == ["--proven"]:
-    rows("proven", sys.argv[2], ("part", "same_footprint", "who", "board", "day"), ("link",), ("part", "board", "who"))
-elif len(sys.argv) == 2:
-    main()
-else:
-    sys.exit(__doc__)
+def upsert(table, o, cols, key):
+    have = [c for c in cols if o.get(c) is not None]
+    rest = ", ".join(f"{c} = excluded.{c}" for c in cols if c not in key)
+    return f"insert into {table} ({', '.join(have)}) values ({', '.join(q(o[c]) for c in have)}) on conflict ({', '.join(key)}) do update set {rest};"
+
+
+def rows(table, path, cols, key):
+    P = json.load(open(path))
+    for o in P:
+        if set(o) - set(cols):
+            sys.exit(f"{o.get('part')}: does not know {', '.join(set(o) - set(cols))}")
+    psql("\n".join(upsert(table, o, cols, key) for o in P))
+    print(f"{table}: {len(P)}")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--drawn"]:
+        drawn(sys.argv[2])
+    elif sys.argv[1:2] == ["--source"]:
+        rows("source", sys.argv[2], SOURCE, ("part",))
+    elif sys.argv[1:2] == ["--proven"]:
+        rows("proven", sys.argv[2], PROVEN, ("part", "board", "who"))
+    elif len(sys.argv) == 2:
+        main(sys.argv[1])
+    else:
+        sys.exit(__doc__)

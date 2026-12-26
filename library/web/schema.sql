@@ -13,6 +13,8 @@ create table if not exists part (
   basis text,                                 -- what a part without a datasheet of its own is drawn from
   changed timestamptz not null default now(),
   find text generated always as (regexp_replace(lower(title || ' ' || id || ' ' || footprint || ' ' || grp || ' ' || words), '(\d)\s*x\s*(\d)', '\1x\2', 'g')) stored);
+-- What was read in the datasheet of a drawn part, as library/agree.py passed it: enough to draw it again.
+create table if not exists reading (part text primary key references part on delete cascade, facts jsonb not null);
 -- The maker's datasheet the facts were read from. Never filled in from memory or by guess.
 create table if not exists source (
   part text primary key references part on delete cascade,
