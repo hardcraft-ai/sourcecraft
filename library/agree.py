@@ -54,6 +54,15 @@ def close(u, v):
     return len(u) == len(v) and None not in u + v and all(abs(x - y) <= .021 for x, y in zip(u, v))
 
 
+def near(u, v):
+    """The same, measures within 0.02 mm, however deep they lie."""
+    if isinstance(u, dict) and isinstance(v, dict):
+        return all(near(u.get(k), v.get(k)) for k in set(u) | set(v))
+    if isinstance(u, list) and isinstance(v, list):
+        return len(u) == len(v) and all(map(near, u, v))
+    return u == v or isinstance(u, (int, float)) and isinstance(v, (int, float)) and abs(u - v) <= .021
+
+
 def agree(a, b):
     """(the one reading, reasons why not)"""
     if a.get("not_found") or b.get("not_found"):
@@ -93,7 +102,7 @@ def agree(a, b):
         package[k] = u
     for k in MAY:
         u, v = pa.get(k), pb.get(k)
-        if u != v and not (k in ("row_spacing", "span_along") and u is not None and v is not None and close(u, v)):
+        if u != v and not (k in ("places", "radial") and near(u, v)) and not (k in ("row_spacing", "span_along") and u is not None and v is not None and close(u, v)):
             why.append(f"{k}: {u} or {v}")
         elif u is not None or k == "sides" and k in pa and k in pb:      # told, by both: the leads do not lie on the sides
             package[k] = u
@@ -110,11 +119,11 @@ def agree(a, b):
         off = [k for k in ask if (m.get(k) is not None or n.get(k) is not None) and not close(m.get(k), n.get(k))]
         u, v = each_pad(m), each_pad(n)
         off += [f"pad {k}" for k in sorted(set(u) | set(v)) if k not in u or k not in v or not close(u[k], v[k])]
-        if (m.get("odd_shapes") or n.get("odd_shapes")) and not (m.get("shapes") and m.get("shapes") == n.get("shapes")):
+        if (m.get("odd_shapes") or n.get("odd_shapes")) and not (m.get("shapes") and near(m["shapes"], n.get("shapes"))):
             why.append("the maker's land pattern has pads that are not plain rectangles")
         elif off:
             why.append("land pattern: " + ", ".join(f"{k} {m.get(k)} or {n.get(k)}" if k in LAND else k for k in off[:4]))
-        one["land_pattern"] = {k: v for k, v in m.items() if v is not None and (v == n.get(k) or k in LAND or k == "other_pads")}
+        one["land_pattern"] = {k: v for k, v in m.items() if v is not None and (v == n.get(k) or k in LAND or k in ("other_pads", "shapes"))}
     elif m or n:
         why.append(f"land pattern: found by one reader only, p. {(m or n).get('page')}")
     if not one["pin_page"] or not one["package_page"]:
