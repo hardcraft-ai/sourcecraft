@@ -27,9 +27,24 @@ KINDS = {("input", "passive"): "passive", ("output", "power_out"): "power_out", 
 LAND = ("pad", "centre_across", "centre_along", "ep_land")
 
 
+def every_pad(land):
+    """All the pads the maker places one by one, (number, [x, y, width, height]), row by row. Several may bear one number: the
+    ground below a module is often laid in squares."""
+    return sorted(((str(n), [*o["at"], *o["size"]]) for o in land.get("other_pads") or [] for n in o["pins"]), key=lambda q: (round(q[1][1], 1), round(q[1][0], 1)))
+
+
 def each_pad(land):
-    """The pads the maker places one by one: number -> [x, y, width, height]."""
-    return {str(n): [*o["at"], *o["size"]] for o in land.get("other_pads") or [] for n in o["pins"]}
+    """The same by number, the first of each: number -> [x, y, width, height]."""
+    out = {}
+    for n, q in every_pad(land):
+        out.setdefault(n, q)
+    return out
+
+
+def more_pads(land):
+    """Those left when every number has got its first."""
+    seen = set()
+    return [(n, q) for n, q in every_pad(land) if n in seen or seen.add(n)]
 
 
 # What the makers call the same terminal, long and short; and names that only say that the pin is there.
@@ -65,6 +80,49 @@ def near(u, v):
     if isinstance(u, list) and isinstance(v, list):
         return len(u) == len(v) and all(map(near, u, v))
     return u == v or isinstance(u, (int, float)) and isinstance(v, (int, float)) and abs(u - v) <= .021
+
+
+def rows(p, land):
+    """The same as each_pad, those too that the maker's drawing gives by the row: two rows, pin 1 at the upper left."""
+    own, s = each_pad(land), p.get("sides")
+    if s and s[1] == s[3] == 0 and s[0] == s[2] and land.get("pad") and land.get("centre_across") and (p.get("pitch") or s[0] == 1):
+        w, l = land["pad"]
+        for k in range(2 * s[0]):
+            i, right = (k, 0) if k < s[0] else (2 * s[0] - 1 - k, 1)
+            own.setdefault(str(k + 1), [(right - .5) * land["centre_across"], (i - (s[0] - 1) / 2) * (p.get("pitch") or 0), l, w])
+    return own
+
+
+def same_words(a, b):
+    """Two packages told in different words but meaning the same, into the same words. What only shapes the 3D model (how the
+    ends of the leads look, a height within the drawing's tolerance) takes the one that is told, or the larger."""
+    a, b = dict(a), dict(b)
+    for p in (a, b):
+        if p.get("other_leads"):
+            p["other_leads"] = sorted(p["other_leads"], key=lambda o: [str(n) for n in o["pins"]])
+        if p.get("radial"):
+            p["radial"] = {k: v for k, v in p["radial"].items() if v}
+    u, v = a.get("places"), b.get("places")
+    if u and v and set(u) == set(v):
+        a["places"], b["places"] = ({n: {**x[n], **({"tip": y[n]["tip"]} if y[n].get("tip") and not x[n].get("tip") else {})} for n in x} for x, y in ((u, v), (v, u)))
+    h, g = a.get("height_max"), b.get("height_max")
+    if h and g and abs(h - g) <= .151:
+        a["height_max"] = b["height_max"] = max(h, g)
+    return a, b
+
+
+def ends(a, b):
+    """Both have the maker's own pads alike: then the ends of the leads only shape the model, and may be told by one alone."""
+    a, b = dict(a), dict(b)
+    for k in ("lead_width", "foot_length", "span_across", "other_leads"):
+        u, v = a.get(k), b.get(k)
+        if (u is None) != (v is None):
+            a[k] = b[k] = u or v
+        elif u and k != "other_leads" and all(abs(x - y) <= .151 for x, y in zip(u, v)):
+            a[k] = b[k] = [min(u[0], v[0]), max(u[1], v[1])] if not close(u, v) else u
+    if {a.get("lead_end"), b.get("lead_end")} == {"flush", "set back"}:
+        a["lead_end"] = b["lead_end"] = "flush"
+    return a, b
 
 
 def balls(p):
@@ -162,7 +220,7 @@ def lay(d, s):
     over = s.get("pins") or {}
     pins = [{**p, **over.get(str(p["num"]), {})} for p in d["pins"] if str(p["num"]) not in gone]
     newer = {k: s[k] for k in ("datasheet", "pin_page", "package_url", "attributes") if k in s}      # a later issue of the datasheet: its pages with it
-    return {**d, **newer, "blocker": None, "pins": pins, "package": {**d["package"], **(s.get("package") or {})}, "land_pattern": s.get("land_pattern") or d.get("land_pattern"), **({"board_map": s["board_map"]} if s.get("board_map") else {})}
+    return {**d, **newer, "blocker": None, "pins": pins, "package": {**d["package"], **(s.get("package") or {})}, "land_pattern": {**(s.get("land_pattern") or d.get("land_pattern") or {}), "as_printed": True} if s.get("land_as_printed") else s.get("land_pattern") or d.get("land_pattern"), **({"board_map": s["board_map"]} if s.get("board_map") else {})}
 
 
 def agree(a, b, settled=None):
@@ -204,6 +262,13 @@ def agree(a, b, settled=None):
     if placed:                                   # told by the pads themselves
         through = any(q["kind"] == "tht" for q in a["board_map"]["pads"])
         pa, pb = ({**x, "leads": len(A), "mount": "tht" if through else "smd"} for x in (pa, pb))
+    pa, pb = same_words(pa, pb)
+    m, n = a.get("land_pattern"), b.get("land_pattern")
+    if m and n and not placed and not ball:
+        u, v = rows(pa, m), rows(pb, n)
+        if len(u) >= pa["leads"] and set(u) == set(v) and all(close(u[k], v[k]) for k in u):
+            pa, pb = ends(pa, pb)
+            m, n = ({**x, "other_pads": x.get("other_pads") if bool(m.get("other_pads")) == bool(n.get("other_pads")) else None} for x in (m, n))
     if pa["leads"] != pb["leads"] or pa["mount"] != pb["mount"]:
         why.append(f"leads: {pa['leads']} {pa['mount']} or {pb['leads']} {pb['mount']}")
     package = {k: pa.get(k) for k in ("maker_code", "name", "leads", "mount")}
@@ -227,7 +292,7 @@ def agree(a, b, settled=None):
         package.update(grid=ga, pitch=min(v for v in ga["pitch"] if v), balls={p["num"]: [round(x, 4) for x in u(p["num"])] for p in A if p["num"] not in lost})
     for k in ("lead_form",) if placed or ball else MAY:
         u, v = pa.get(k), pb.get(k)
-        if u != v and not (k in ("places", "radial") and near(u, v)) and not (k in ("row_spacing", "span_along") and u is not None and v is not None and close(u, v)):
+        if u != v and not (k in ("places", "radial", "other_leads") and u and v and near(u, v)) and not (k in ("row_spacing", "span_along") and u is not None and v is not None and close(u, v)):
             why.append(f"{k}: {u} or {v}")
         elif u is not None or k == "sides" and k in pa and k in pb:      # told, by both: the leads do not lie on the sides
             package[k] = u
@@ -237,7 +302,6 @@ def agree(a, b, settled=None):
     alike = lambda x: [float(v) for v in x] if isinstance(x, list) else float(x) if isinstance(x, (int, float)) else re.sub(r"[^a-z0-9.+-]", "", str(x).lower())
     one["attributes"] = {k: v for k, v in (a.get("attributes") or {}).items() if k in (b.get("attributes") or {}) and alike(v["value"]) == alike(b["attributes"][k]["value"])}
     # The maker's land pattern is the copper itself, so both must have it alike. Found by one reader only, it waits for a third look.
-    m, n = a.get("land_pattern"), b.get("land_pattern")
     if placed:
         one["board_map"], off = one_map(a["board_map"], b["board_map"])
         one["package_page"] = one["package_page"] or a["board_map"].get("page")
@@ -255,9 +319,9 @@ def agree(a, b, settled=None):
         every = lambda d: all(str(p["num"]) in each_pad(d) for p in A if p["num"] != "EP")
         ask = ("ep_land",) if every(m) and every(n) else LAND       # each pad told by itself: the short way of telling it adds nothing
         off = [k for k in ask if (m.get(k) is not None or n.get(k) is not None) and not close(m.get(k), n.get(k))]
-        u, v = each_pad(m), each_pad(n)
+        u, v = ({**each_pad(d), **{f"{k} (one of several, {i + 1})": q for i, (k, q) in enumerate(more_pads(d))}} for d in (m, n))
         off += [f"pad {k}" for k in sorted(set(u) | set(v)) if k not in u or k not in v or not close(u[k], v[k])]
-        if (m.get("odd_shapes") or n.get("odd_shapes")) and not (m.get("shapes") and near(m["shapes"], n.get("shapes"))):
+        if (m.get("odd_shapes") or n.get("odd_shapes")) and not (m.get("shapes") and n.get("shapes") and near(*([{k: v for k, v in x.items() if k != "anchor"} for x in d["shapes"]] for d in (m, n)))):   # the anchor is the reader's own choice
             why.append("the maker's land pattern has pads that are not plain rectangles")
         elif off:
             why.append("land pattern: " + ", ".join(f"{k} {m.get(k)} or {n.get(k)}" if k in LAND else k for k in off[:4]))

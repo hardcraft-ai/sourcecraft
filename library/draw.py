@@ -71,7 +71,7 @@ def lands(p):
         return out
     left, bottom, right, top = sides(p)
     e = p.get("pitch") or 0
-    if not e and p["leads"] > 2:
+    if not e and max(left, bottom, right, top) > 1:
         raise No("no pitch")
     even = lambda n: [k - (n - 1) / 2 for k in range(n)]
     if not bottom and not top and left != right:
@@ -178,7 +178,7 @@ def on_pads(pads, L):
         cx, cy = turn(side, half - t / 2, along)
         lw, lh = (t, b) if side in (0, 2) else (b, t)
         over = lambda c, s, d, r: max(0, min(c + s / 2, d + r / 2) - max(c - s / 2, d - r / 2))
-        if over(x, w, cx, lw) * over(y, h, cy, lh) < .8 * lw * lh:
+        if over(x, w, cx, lw) < .8 * max(min(w, lw), lw / 2) - 1e-6 or over(y, h, cy, lh) < .8 * max(min(h, lh), lh / 2) - 1e-6:
             raise No(f"lead {k} does not stand on the maker's pad: one of them is read wrong")
 
 
@@ -202,6 +202,14 @@ def footprint(p, pretty, shapes, seen, land=None, bar=None):
         if p.get("radial"):
             return radial(p, seen)
         raise No("through-hole: not drawn yet")
+    if form(p) == "leadless" and land and land.get("pad"):      # terminals no measure is printed for: as wide and long as the maker's pads under the body
+        w, l = land["pad"]
+        if not p.get("lead_width"):
+            row = max(p.get("sides") or [1])
+            p = {**p, "lead_width": [round(min(w, sum(p["body_along"]) / 2 - (row - 1) * (p.get("pitch") or 0)), 3)] * 2}
+        if not p.get("foot_length") and land.get("centre_across"):
+            foot = round(min(l, sum(p["body_across"]) / 4 - (land["centre_across"] - l) / 2), 3)
+            p = {**p, "foot_length": [foot, foot]} if foot > .05 else p
     for k in ("body_along", "body_across", "span_across", "lead_width", "height_max"):
         if not p.get(k):
             raise No(f"{k} is not told")
@@ -221,7 +229,7 @@ def footprint(p, pretty, shapes, seen, land=None, bar=None):
     if kind == "folded" and not m:
         raise No("leads folded in under the body: the maker's own land pattern is needed")
     pads, L = by_maker(p, m) if m else ([], lands(p))
-    if m and L:
+    if m and L and not m.get("as_printed"):
         on_pads(pads, L)
     fine = p.get("pitch") and p["pitch"] <= .625
     for k, side, along, span, width, foot in [] if m else L:
@@ -249,13 +257,17 @@ def footprint(p, pretty, shapes, seen, land=None, bar=None):
     if ep:
         el = m.get("ep_land") or ep
         pads.append((p["leads"] + 1, *(agree.each_pad(m).get("EP") or (0, 0, el[1], el[0]))))
-    odd = {str(n): o for o in m.get("shapes") or [] for n in o["pins"]}
+    pads += [(p["leads"] + 1 if n == "EP" else int(n), *q) for n, q in agree.more_pads(m)] if m else []      # more pads of a number that has one already
+    odd = {str(n): o for o in m.get("shapes") or [] for n in o["pins"]} if m else {}
     one = [set(o["with"]) | set(o["pins"]) for o in odd.values() if o.get("with")]      # pads the maker draws as one piece of copper
     for i, a in enumerate(pads):
         for b in pads[i + 1:]:
             if any({str(a[0]), str(b[0])} <= s for s in one):
                 continue
             gap = apart(a, b)
+            for (k, x, y, w, _), (_, u, v, uw, vh) in ((a, b), (b, a)):      # a ring is round: its corners are not there
+                if (odd.get(str(k)) or {}).get("ring"):
+                    gap = max(gap, math.hypot(max(abs(x - u) - uw / 2, 0), max(abs(y - v) - vh / 2, 0)) - w / 2)
             if gap < (LEAST if m else GAP) - .001:
                 raise No(f"pads {a[0]} and {b[0]} would be {gap:.2f} mm apart")
     key = tuple((str(k), *(round(v, 3) for v in r)) for k, *r in pads) + (json.dumps([m.get("shapes"), m.get("paste_margin")]),)
@@ -361,6 +373,8 @@ def radial(p, seen):
     """Leads in one row through the board, the body standing on them and off to one side; seen from above, the front is down.
     Pin 1 is the origin, as in the headers."""
     r, n, e = p["radial"], p["leads"], p["pitch"]
+    if not r.get("lead_thickness"):
+        raise No("how thick the leads are is not told, so no hole can be reckoned")
     lead = math.hypot(p["lead_width"][1], r["lead_thickness"])
     hole = math.ceil((lead + .2) * 10) / 10      # IPC-2222 level B: 0.2 over the largest lead
     pad = round(hole + .6, 1)
@@ -391,7 +405,7 @@ def radial(p, seen):
     for k in range(n):
         foot.pad(k + 1, k * e, 0, pad, pad, '"*.Cu" "*.Mask"', "rect" if k == 0 else "circle", hole, "thru_hole")
     foot.write(name)
-    z = r["bottom"]
+    z = r.get("bottom", 0)
     solids = [box("black", x0, x1, -front, back, z, h)]
     if lens:                                     # a half cylinder with a dome on it, in slices
         half = lambda q: [(mid + q * math.cos(a), -front + .001 - q * math.sin(a)) for a in (math.pi * (16 - i) / 16 for i in range(17))]
