@@ -198,6 +198,8 @@ def agree(a, b, settled=None):
         if not kind:
             why.append(f"pin {p['num']} {p['name']}: {p['type']} or {q['type']}")
         pins.append({"num": p["num"], "name": p["name"].replace("\u2212", "-").replace("\u2013", "-"), "type": kind})
+    if not all(str(u).startswith("https://") for u in (a["datasheet"].get("url"), a.get("package_url") or b.get("package_url") or "https://")):
+        why.append("no address for the datasheet")
     pa, pb = a["package"], b["package"]
     if placed:                                   # told by the pads themselves
         through = any(q["kind"] == "tht" for q in a["board_map"]["pads"])
