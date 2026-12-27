@@ -434,7 +434,7 @@ def strokes(foot, run, at):
 
 # ---- the symbol ----------------------------------------------------------------------------------------------
 
-GROUND = re.compile(r"^(A|D|P|S|R|E|EP|C|U|N|RF|EXT|BUCK_)?(GND|VSS)[A-Z0-9_]*$|^(GROUND|VEE|V-|VCC-|EP|EPAD|EXPOSED.*|PADDLE|THERMAL.*)$", re.I)
+GROUND = re.compile(r"^(BUCK_)?(A|D|P|S|R|E|EP|C|U|N|RF|EXT)?(GND|VSS)[A-Z0-9_]*$|^(GROUND|VEE|V-|VCC-|EP|EPAD|EXPOSED.*|PADDLE|THERMAL.*)$", re.I)
 Q = {("NPN", "BEC"): "Q_NPN_BEC", ("PNP", "BEC"): "Q_PNP_BEC", ("N", "GSD"): "Q_NMOS_GSD", ("P", "GSD"): "Q_PMOS_GSD"}
 
 
