@@ -21,7 +21,8 @@ MAY = ("sides", "lead_form", "lead_end", "row_spacing", "span_along", "other_lea
 # Kinds two careful readers may give the same pin, and the one that is right for both. Any other pair is a difference.
 KINDS = {("input", "passive"): "passive", ("output", "power_out"): "power_out", ("output", "tri_state"): "tri_state", ("open_collector", "output"): "open_collector",
          ("passive", "power_out"): "passive", ("output", "passive"): "passive", ("input", "power_in"): "power_in", ("bidirectional", "input"): "bidirectional",
-         ("bidirectional", "output"): "bidirectional", ("bidirectional", "passive"): "bidirectional", ("bidirectional", "tri_state"): "bidirectional", ("bidirectional", "power_in"): "bidirectional", ("bidirectional", "open_collector"): "bidirectional", ("free", "no_connect"): "no_connect"}
+         ("bidirectional", "output"): "bidirectional", ("bidirectional", "passive"): "bidirectional", ("bidirectional", "tri_state"): "bidirectional", ("bidirectional", "power_in"): "bidirectional", ("bidirectional", "open_collector"): "bidirectional", ("free", "no_connect"): "no_connect",
+         ("no_connect", "passive"): "passive"}      # a reserved pin the maker lets one join or leave open
 
 
 LAND = ("pad", "centre_across", "centre_along", "ep_land")
@@ -108,6 +109,8 @@ def same_words(a, b):
     for p in (a, b):
         if p.get("other_leads"):
             p["other_leads"] = sorted(p["other_leads"], key=lambda o: [str(n) for n in o["pins"]])
+        if p.get("lead_form") == "leadless" and p.get("span_along") and p.get("body_along") and near(p["span_along"], p["body_along"]):
+            p["span_along"] = None                   # no more than the body itself
         if p.get("radial"):
             p["radial"] = {k: v for k, v in p["radial"].items() if v}
     u, v = a.get("places"), b.get("places")
@@ -276,6 +279,8 @@ def agree(a, b, settled=None):
         kind = p["type"] if p["type"] == q["type"] else KINDS.get(tuple(sorted((p["type"], q["type"]))))
         if {p["type"], q["type"]} == {"passive", "power_in"} and re.match(r"[A-Z]{0,2}(GND|VSS)", p["name"].upper()):
             kind = "power_in"
+        elif {p["type"], q["type"]} == {"passive", "power_in"} and (a.get("group") or "").startswith("Diodes"):
+            kind = "passive"                         # the supply pin of a protection array
         if not kind:
             why.append(f"pin {p['num']} {p['name']}: {p['type']} or {q['type']}")
         pins.append({"num": p["num"], "name": p["name"].replace("\u2212", "-").replace("\u2013", "-"), "type": kind})
