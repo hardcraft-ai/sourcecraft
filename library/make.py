@@ -132,7 +132,7 @@ class Foot:
     def pad(self, n, x, y, w, h, layers='"F.Cu" "F.Mask" "F.Paste"', shape=None, drill=None, typ="smd", radius=.25, more=""):
         shape = shape or "roundrect"
         rr = f" (roundrect_rratio {f(min(.25, radius / min(w, h)))})" if shape == "roundrect" else ""
-        dr = f" (drill {f(drill)})" if drill else ""
+        dr = f" (drill oval {f(drill[0])} {f(drill[1])})" if isinstance(drill, (list, tuple)) else f" (drill {f(drill)})" if drill else ""
         self.out.append(f'(pad "{n}" {typ} {shape} (at {f(x)} {f(y)}) (size {f(w)} {f(h)}){dr} (layers {layers}){rr}{" " + more if more else ""} (uuid "{self.id()}"))')
 
     def shaped(self, n, x, y, anchor, primitive, layers='"F.Cu" "F.Mask" "F.Paste"', round_=False):

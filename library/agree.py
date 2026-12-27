@@ -67,13 +67,101 @@ def near(u, v):
     return u == v or isinstance(u, (int, float)) and isinstance(v, (int, float)) and abs(u - v) <= .021
 
 
+def balls(p):
+    """Where the balls of a grid package stand from its middle, y down: number -> (x, y). None for a ball the grid does not have."""
+    g, own = p["grid"], p["grid"].get("at") or {}
+    rows, cols, (ex, ey), (ox, oy) = [str(v) for v in g["rows"]], [str(v) for v in g["cols"]], g["pitch"], g.get("offset") or (0, 0)
+
+    def at(n):
+        if n in own:
+            return tuple(own[n])
+        k = re.fullmatch(r"([A-Z]+)(\d+)", n)
+        if not k or k[1] not in rows or k[2] not in cols:
+            return None
+        return (cols.index(k[2]) - (len(cols) - 1) / 2) * ex + ox, (rows.index(k[1]) - (len(rows) - 1) / 2) * ey + oy
+    return at
+
+
+SHELL = re.compile(r"^(SH|SHIELD|SHELL|MP|MH|M|S)\d*$", re.I)
+
+
+def one_shell(d):
+    """What holds a connector to the board has no number of the maker's: SH where a reader takes it for the shield, else MP."""
+    m = d["board_map"]
+    odd = {n for q in m["pads"] for n in q["pins"] if SHELL.match(n)}
+    if not odd:
+        return d, None
+    told = "MP" if all(n.upper().startswith(("MP", "MH")) for n in odd) else "SH"
+    pads = [{**q, "pins": list(dict.fromkeys("SH" if n in odd else n for n in q["pins"]))} for q in m["pads"]]
+    pins = [p for p in d["pins"] if str(p["num"]) not in odd] + [{"num": "SH", "name": "SHIELD", "type": "passive"}]
+    return {**d, "pins": pins, "board_map": {**m, "pads": pads}}, told
+
+
+def centred(m, turns=0):
+    """The map with the middle of its pads at 0, 0, turned by quarter turns. The readers choose where they count from."""
+    P = [q["at"] for q in m["pads"]]
+    cx, cy = ((min(p[k] for p in P) + max(p[k] for p in P)) / 2 for k in (0, 1))
+
+    def go(x, y):
+        x, y = x - cx, y - cy
+        for _ in range(turns):
+            x, y = -y, x
+        return [round(x, 4) + 0, round(y, 4) + 0]
+    swap = lambda v: v[::-1] if isinstance(v, list) and turns % 2 else v
+    a, b = go(*m["body"][:2]), go(*m["body"][2:])
+    out = {**m, "pads": [{**q, "at": go(*q["at"]), "size": swap(q.get("size")), "drill": swap(q.get("drill"))} for q in m["pads"]],
+           "body": [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])]}
+    out["edge"] = round(m["edge"] - cy, 4) if m.get("edge") is not None and not turns else None
+    if m.get("opening"):
+        o = m["opening"]
+        out["opening"] = [o[0] - cx, o[1] - cx, o[2], o[3]] if m.get("mating") == "front" else [o[0] - cx, o[1] - cy, o[2] - cx, o[3] - cy]
+    return out
+
+
+def map_off(u, v):
+    """What differs between two maps of the same pads, both centred."""
+    pair = lambda x: x if isinstance(x, list) else [x, x] if x is not None else None
+    same = lambda x, y, by: x is None and y is None or x is not None and y is not None and all(abs(i - j) <= by for i, j in zip(pair(x), pair(y)))
+    left, off = list(v["pads"]), []
+    for q in u["pads"]:
+        fit = next((w for w in left if set(w["pins"]) == set(q["pins"]) and w["kind"] == q["kind"] and w.get("layer", "front") == q.get("layer", "front")
+                    and same(w["at"], q["at"], .051) and same(w.get("drill"), q.get("drill"), .051) and same(w.get("size"), q.get("size"), .051 if q["kind"] == "tht" else .021)), None)
+        if fit:
+            left.remove(fit)
+        else:
+            near_ = min((w for w in v["pads"] if set(w["pins"]) == set(q["pins"]) and w["kind"] == q["kind"]), key=lambda w: abs(w["at"][0] - q["at"][0]) + abs(w["at"][1] - q["at"][1]), default=None)
+            tell = lambda w: f"at {w['at']} size {w.get('size')}" + (f" drill {w['drill']}" if w.get("drill") else "")
+            off.append(f"pad {'/'.join(q['pins']) or 'hole'} {tell(q)} or {tell(near_) if near_ else 'none'}")
+    off += [f"pad {'/'.join(w['pins']) or 'hole'} at {w['at']}: one reader only" for w in left if len(u["pads"]) != len(v["pads"])]
+    if not all(abs(i - j) <= .11 for i, j in zip(u["body"], v["body"])):
+        off.append(f"body {u['body']} or {v['body']}")
+    return off
+
+
+def one_map(m, n):
+    """The map both readers have, and what they differ in. A part told turned round is the same part: the first one's way stays."""
+    u = centred(m)
+    tries = [map_off(u, centred(n, k)) for k in range(4)]
+    k = min(range(4), key=lambda i: (len(tries[i]), i))
+    off, v = tries[k], centred(n, k)
+    if (m.get("edge") is None) != (n.get("edge") is None) or m.get("edge") is not None and k == 0 and abs(u["edge"] - v["edge"]) > .051:
+        off = [*off, f"the board's edge: {u.get('edge')} or {v.get('edge')}"]
+    elif m.get("edge") is not None and k:
+        off = [*off, "the mating face looks another way"]
+    if m.get("mating") != n.get("mating"):
+        u["mating"] = "none" if u["edge"] is None else "front"
+    if not (u.get("opening") and v.get("opening") and k == 0 and all(abs(i - j) <= .3 for i, j in zip(u["opening"], v["opening"]))):
+        u["opening"] = None                      # only drawn on the model
+    return u, off
+
+
 def lay(d, s):
     """What was settled from the maker's other documents, over a reading."""
     gone = set(s.get("drop_pins") or [])
     over = s.get("pins") or {}
     pins = [{**p, **over.get(str(p["num"]), {})} for p in d["pins"] if str(p["num"]) not in gone]
     newer = {k: s[k] for k in ("datasheet", "pin_page", "package_url", "attributes") if k in s}      # a later issue of the datasheet: its pages with it
-    return {**d, **newer, "blocker": None, "pins": pins, "package": {**d["package"], **(s.get("package") or {})}, "land_pattern": s.get("land_pattern") or d.get("land_pattern")}
+    return {**d, **newer, "blocker": None, "pins": pins, "package": {**d["package"], **(s.get("package") or {})}, "land_pattern": s.get("land_pattern") or d.get("land_pattern"), **({"board_map": s["board_map"]} if s.get("board_map") else {})}
 
 
 def agree(a, b, settled=None):
@@ -84,6 +172,12 @@ def agree(a, b, settled=None):
         a, b = lay(a, settled), lay(b, settled)
     if a.get("not_found") or b.get("not_found"):
         return None, ["no datasheet: " + (a.get("not_found") or b.get("not_found"))]
+    kind = {d["package"].get("lead_form") for d in (a, b)}
+    if len(kind) > 1 and kind & {"ball", "placed"}:
+        return None, [f"lead_form: {a['package'].get('lead_form')} or {b['package'].get('lead_form')}"]
+    placed, ball = kind == {"placed"}, kind == {"ball"}
+    if placed:
+        (a, sa), (b, sb) = one_shell(a), one_shell(b)
     why, pins = [d["blocker"] for d in (a, b) if d.get("blocker")], []
     ep = lambda d: [{**p, "num": "EP"} if d["package"].get("exposed_pad") and p is d["pins"][-1] else {**p, "num": str(p["num"])} for p in d["pins"]]
     A, B = ep(a), {p["num"]: p for p in ep(b)}
@@ -104,10 +198,13 @@ def agree(a, b, settled=None):
             why.append(f"pin {p['num']} {p['name']}: {p['type']} or {q['type']}")
         pins.append({"num": p["num"], "name": p["name"].replace("\u2212", "-").replace("\u2013", "-"), "type": kind})
     pa, pb = a["package"], b["package"]
+    if placed:                                   # told by the pads themselves
+        through = any(q["kind"] == "tht" for q in a["board_map"]["pads"])
+        pa, pb = ({**x, "leads": len(A), "mount": "tht" if through else "smd"} for x in (pa, pb))
     if pa["leads"] != pb["leads"] or pa["mount"] != pb["mount"]:
         why.append(f"leads: {pa['leads']} {pa['mount']} or {pb['leads']} {pb['mount']}")
     package = {k: pa.get(k) for k in ("maker_code", "name", "leads", "mount")}
-    for k in MEASURES:
+    for k in ("height_max",) if placed else ("body_along", "body_across", "height_max") if ball else MEASURES:
         u, v = pa.get(k), pb.get(k)
         if u is None and v is None:
             continue
@@ -117,7 +214,15 @@ def agree(a, b, settled=None):
         if not close(u, v):
             why.append(f"{k}: {u} or {v}")
         package[k] = u
-    for k in MAY:
+    if ball:
+        u, v, ga, gb = balls(pa), balls(pb), pa["grid"], pb["grid"]
+        lost = [p["num"] for p in A if not u(p["num"]) or not v(p["num"])]
+        apart = [p["num"] for p in A if p["num"] not in lost and not close(list(u(p["num"])), list(v(p["num"])))]
+        why += [f"balls not on the grid: {', '.join(lost[:8])}"] if lost else []
+        why += [f"balls that stand in two places: {', '.join(apart[:8])}"] if apart else []
+        why += [] if close(ga["ball"], gb["ball"]) else [f"ball: {ga['ball']} or {gb['ball']}"]
+        package.update(grid=ga, pitch=min(v for v in ga["pitch"] if v), balls={p["num"]: [round(x, 4) for x in u(p["num"])] for p in A if p["num"] not in lost})
+    for k in ("lead_form",) if placed or ball else MAY:
         u, v = pa.get(k), pb.get(k)
         if u != v and not (k in ("places", "radial") and near(u, v)) and not (k in ("row_spacing", "span_along") and u is not None and v is not None and close(u, v)):
             why.append(f"{k}: {u} or {v}")
@@ -130,7 +235,20 @@ def agree(a, b, settled=None):
     one["attributes"] = {k: v for k, v in (a.get("attributes") or {}).items() if k in (b.get("attributes") or {}) and alike(v["value"]) == alike(b["attributes"][k]["value"])}
     # The maker's land pattern is the copper itself, so both must have it alike. Found by one reader only, it waits for a third look.
     m, n = a.get("land_pattern"), b.get("land_pattern")
-    if m and n:
+    if placed:
+        one["board_map"], off = one_map(a["board_map"], b["board_map"])
+        one["package_page"] = one["package_page"] or a["board_map"].get("page")
+        why += off[:4]
+        if sa == sb == "MP":                     # no reader takes it for a shield
+            for q in one["board_map"]["pads"]:
+                q["pins"] = ["MP" if x == "SH" else x for x in q["pins"]]
+            for p in pins:
+                p.update({"num": "MP", "name": "MOUNT"} if p["num"] == "SH" else {})
+    elif ball and m and n:
+        if not close(m.get("ball_land"), n.get("ball_land")):
+            why.append(f"land pattern: ball_land {m.get('ball_land')} or {n.get('ball_land')}")
+        one["land_pattern"] = {k: v for k, v in m.items() if v is not None and k in ("page", "ball_land", "mask", "mask_opening", "paste") and (k == "ball_land" or v == n.get(k))}
+    elif m and n:
         every = lambda d: all(str(p["num"]) in each_pad(d) for p in A if p["num"] != "EP")
         ask = ("ep_land",) if every(m) and every(n) else LAND       # each pad told by itself: the short way of telling it adds nothing
         off = [k for k in ask if (m.get(k) is not None or n.get(k) is not None) and not close(m.get(k), n.get(k))]

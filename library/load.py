@@ -125,7 +125,7 @@ def previews(root, feet, symfile, tmp):
         m = max(abs(float(v)) for a in re.findall(r"\((?:start|end) ([\d.-]+) ([\d.-]+)\)", t) for v in a) + .6
         lo = -m if "PinHeader" not in n else -2.6
         with open(f"{tmp}/{n}.kicad_pcb", "w") as f:
-            f.write('(kicad_pcb (version 20241229) (generator "sourcecraft") (general (thickness 1.0)) (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (1 "F.Mask" user) (3 "B.Mask" user) (5 "F.SilkS" user) (13 "F.Paste" user) (31 "F.CrtYd" user) (35 "F.Fab" user) (25 "Edge.Cuts" user)) (setup) (net 0 "")\n'
+            f.write('(kicad_pcb (version 20241229) (generator "sourcecraft") (general (thickness 1.0)) (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (1 "F.Mask" user) (3 "B.Mask" user) (5 "F.SilkS" user) (13 "F.Paste" user) (31 "F.CrtYd" user) (35 "F.Fab" user) (17 "Dwgs.User" user) (25 "Edge.Cuts" user)) (setup) (net 0 "")\n'
                     + t.replace('(layer "F.Cu")', '(layer "F.Cu") (at 50 50)', 1) + f'\n(gr_rect (start {50 + lo} {50 - m if lo == -m else 47.4}) (end {50 + m if lo == -m else 55.2} {50 + m}) (stroke (width .05) (type solid)) (fill no) (layer "Edge.Cuts") (uuid "11111111-1111-1111-1111-111111111111")))')
         jobs.append(("pcb", "render", "--side", "top", "--rotate", "-42,0,28", "--perspective", "--zoom", "0.95", "-w", "440", "-h", "330", "--background", "transparent", "--quality", "basic", "-o", f"{tmp}/{n}.png", f"{tmp}/{n}.kicad_pcb"))
     with cf.ThreadPoolExecutor(3) as ex:
@@ -187,6 +187,7 @@ def shape(body, step):
     """What makes a footprint this one: its pads, the room it takes and the height of its model."""
     pads = [(n, tuple(float(v) for v in at.split()[:2] + size.split())) for n, at, size in re.findall(r'\(pad "([^"]*)" .*?\(at ([^)]*)\) \(size ([^)]*)\)', body)]
     pads += [(f"{n} shape", tuple(float(v) for v in xy.split())) for n, pts in re.findall(r'\(pad "([^"]*)" smd custom (.*)', body) for xy in re.findall(r"\((?:xy|center|end) ([^)]*)\)", pts)]
+    pads += [(f"{n} hole", tuple(float(v) for v in d.split())) for n, d in re.findall(r'\(pad "([^"]*)" .*?\(drill (?:oval )?([\d. ]+)\)', body)]
     yard = [float(v) for l in body.split("\n") if '"F.CrtYd"' in l for a in re.findall(r"\((?:start|end|xy) ([\d. -]+)\)", l) for v in a.split()]
     high = [float(v) for v in re.findall(r"CARTESIAN_POINT\('[^']*',\([^,]*,[^,]*,([^)]*)\)\)", step)]
     return sorted(pads), max(map(abs, yard), default=0), max(high, default=0)
@@ -194,7 +195,7 @@ def shape(body, step):
 
 def alike(a, b):
     """The same footprint: what differs is less than any board can show."""
-    return ([n for n, _ in a[0]] == [n for n, _ in b[0]] and all(abs(u - v) < .031 for (_, p), (_, r) in zip(a[0], b[0]) for u, v in zip(p, r))
+    return ([n for n, _ in a[0]] == [n for n, _ in b[0]] and all(len(p) == len(r) and all(abs(u - v) < .031 for u, v in zip(p, r)) for (_, p), (_, r) in zip(a[0], b[0]))
             and abs(a[1] - b[1]) < .11 and abs(a[2] - b[2]) < .11)
 
 

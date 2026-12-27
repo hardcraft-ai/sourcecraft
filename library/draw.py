@@ -15,6 +15,7 @@ import sys
 
 import agree
 import make
+import placed
 import step
 from make import FLAT, GULL, Foot, f, ipc
 from step import box, disc, mark, plate
@@ -474,17 +475,78 @@ def diode(r, shapes):
     return re.sub(rf'(\(symbol |"Value" )"{shape}(_\d_\d)?"', lambda m: f'{m[1]}"@@{m[2] or ""}"', body)
 
 
+MANY = 100                                       # a part on more balls than this is drawn in units: one box would not fit a sheet
+
+
+def reference(r):
+    """The letter a part of this kind goes by."""
+    g, d = r.get("group") or "", r["description"].lower()
+    if g.startswith("Diodes"):
+        return "D"
+    if g.startswith("Switches"):
+        return "SW" if re.search(r"switch|push ?button|tact", d) and not re.search(r"connector|receptacle|socket", d) else "J"
+    if g.startswith("Passive"):
+        return next((k for k, w in (("L", "inductor|coil"), ("FL", "choke|filter"), ("LS", "buzzer|speaker|sounder"), ("BT", "battery"), ("F", "fuse")) if re.search(w, d)), "U")
+    return "Y" if re.search(r"\bcrystal\b", d) and g == "Circuits" and "oscillator" not in d else "U"
+
+
+def split(pins):
+    """The units of a large part: its signals by the first word of their names, about 60 to a unit, and the supplies last."""
+    supply = [p for p in pins if p["type"] in ("power_in", "power_out") or p.get("ep")]
+    number = lambda n: [(isinstance(x, str), x) for x in (int(x) if x.isdigit() else x for x in re.split(r"(\d+)", n) if x)]
+    families = {}
+    for p in sorted((p for p in pins if p not in supply), key=lambda p: number(p["name"])):
+        families.setdefault(re.match(r"[^A-Za-z]*[A-Za-z]*", p["name"])[0].upper(), []).append(p)
+    units = [[]]
+    for fam in families.values():
+        if units[-1] and len(units[-1]) + len(fam) > 60:
+            units.append([])
+        for p in fam:
+            if len(units[-1]) == 60:
+                units.append([])
+            units[-1].append(p)
+    return [u for u in [*units, supply] if u]
+
+
 def symbol(r, shapes):
     """A KiCad symbol named @@: inputs left, outputs right, supplies on top, grounds at the bottom."""
     own = transistor(r, shapes) or diode(r, shapes)
     if own:
         return own
-    G = 2.54
+    if len(r["pins"]) <= MANY or r["package"].get("lead_form") != "ball":
+        return boxed(r, [r["pins"]])
+    return boxed(r, split(r["pins"]))
+
+
+def boxed(r, units):
+    """The box, or a box for each unit."""
     text = lambda s: s.replace("\\", "").replace('"', "'")
+    w = lambda v: f(round(v, 3))
+    drawn = [unit(ps, text) for ps in units]
+    X, y_top, y_low, side, _ = drawn[0]
+    prop = lambda k, v, x, y, hide="", just="": f'\t\t(property "{k}" "{text(v)}" (at {w(x)} {w(y)} 0){hide} (effects (font (size 1.27 1.27)){just}))'
+    rect = lambda X, y_top, y_low: f"\t\t\t(rectangle (start {w(-X)} {w(y_top)}) (end {w(X)} {w(y_low)}) (stroke (width 0.254) (type default)) (fill (type background)))"
+    out = ['(symbol "@@"', "\t\t(exclude_from_sim no)", "\t\t(in_bom yes)", "\t\t(on_board yes)",
+           prop("Reference", reference(r), min(side, X), y_top + 1.27, just=" (justify left)"), prop("Value", "@@", min(side, X), y_low - 1.27, just=" (justify left)"),
+           prop("Footprint", "", 0, 0, " (hide yes)"), prop("Datasheet", "", 0, 0, " (hide yes)"), prop("Description", r["description"], 0, 0, " (hide yes)")]
+    if len(units) == 1:
+        out += ['\t\t(symbol "@@_0_1"', rect(X, y_top, y_low), "\t\t)", '\t\t(symbol "@@_1_1"', *drawn[0][4], "\t\t)"]
+    else:
+        for k, (X, y_top, y_low, _, pins) in enumerate(drawn, 1):
+            out += [f'\t\t(symbol "@@_{k}_1"', rect(X, y_top, y_low), *pins, "\t\t)"]
+    return "\n".join([*out, "\t\t(embedded_fonts no)", "\t)"])
+
+
+def unit(pins, text):
+    """One box with its pins: (half its width, top, bottom, where the texts go, the pins)."""
+    G = 2.54
+    long = 2 * G if any(re.match(r"[A-Z]+\d", p["num"]) and len(p["num"]) > 2 for p in pins) else G      # room for a ball's number
     groups = {"top": [], "bottom": [], "left": [], "right": [], "any": []}
-    for p in r["pins"]:
+    for p in pins:
         n, t = p["name"], p["type"]
         if t == "power_in" and GROUND.match(n) or p.get("ep") and t in ("power_in", "passive"):
+            groups["bottom"].append(p)
+        elif p["num"] in ("SH", "MP"):
             groups["bottom"].append(p)
         elif t == "power_in":
             groups["top"].append(p)
@@ -516,24 +578,18 @@ def symbol(r, shapes):
 
     def pin(p, x, y, a, hide=False):
         kind = "passive" if hide else p["type"]
-        out.append(f'\t\t\t(pin {kind} line (at {w(x)} {w(y)} {a}) (length {G}){" (hide yes)" if hide else ""} (name "{text(p["name"])}" {eff}) (number "{p["num"]}" {eff}))')
+        out.append(f'\t\t\t(pin {kind} line (at {w(x)} {w(y)} {a}) (length {long}){" (hide yes)" if hide else ""} (name "{text(p["name"])}" {eff}) (number "{p["num"]}" {eff}))')
 
-    for ps, x, a in ((left, -X - G, 0), (right, X + G, 180)):
+    for ps, x, a in ((left, -X - long, 0), (right, X + long, 180)):
         for k, p in enumerate(ps):
             pin(p, x, y_top - above - (k + 1) * G, a)
-    for st, y, a in ((top, y_top + G, 270), (bottom, y_low - G, 90)):
+    for st, y, a in ((top, y_top + long, 270), (bottom, y_low - long, 90)):
         for k, same in enumerate(st):
             x = (k - (len(st) - 1) // 2) * G
             for i, p in enumerate(same):
                 pin(p, x, y, a, i > 0)
     side = (max(len(top), len(bottom)) // 2 + 1) * G
-    prop = lambda k, v, x, y, hide="", just="": f'\t\t(property "{k}" "{text(v)}" (at {w(x)} {w(y)} 0){hide} (effects (font (size 1.27 1.27)){just}))'
-    return "\n".join([
-        '(symbol "@@"', "\t\t(exclude_from_sim no)", "\t\t(in_bom yes)", "\t\t(on_board yes)",
-        prop("Reference", "D" if (r.get("group") or "").startswith("Diodes") else "U", min(side, X), y_top + 1.27, just=" (justify left)"), prop("Value", "@@", min(side, X), y_low - 1.27, just=" (justify left)"),
-        prop("Footprint", "", 0, 0, " (hide yes)"), prop("Datasheet", "", 0, 0, " (hide yes)"), prop("Description", r["description"], 0, 0, " (hide yes)"),
-        '\t\t(symbol "@@_0_1"', f"\t\t\t(rectangle (start {w(-X)} {w(y_top)}) (end {w(X)} {w(y_low)}) (stroke (width 0.254) (type default)) (fill (type background)))", "\t\t)",
-        '\t\t(symbol "@@_1_1"', *out, "\t\t)", "\t\t(embedded_fonts no)", "\t)"])
+    return X, y_top, y_low, side, out
 
 
 # ---- all of them ---------------------------------------------------------------------------------------------
@@ -552,7 +608,13 @@ def main(readings, out, shapes):
             p["num"] = str(r["package"]["leads"] + 1) if p["ep"] else p["num"]
         pid = re.sub(r"[^A-Za-z0-9_.+-]+", "-", r["mpn"].split(" ")[0]).strip("-")
         try:
-            fp = footprint(r["package"], f"{out}/sourcecraft.pretty", f"{out}/sourcecraft.3dshapes", seen, r.get("land_pattern"), cathode(r))
+            way = r["package"].get("lead_form")
+            if way == "ball":
+                fp = placed.grid(r["package"], seen, r.get("land_pattern") or {}, No, strokes)
+            elif way == "placed":
+                fp = placed.mapped(r, seen, No, strokes)
+            else:
+                fp = footprint(r["package"], f"{out}/sourcecraft.pretty", f"{out}/sourcecraft.3dshapes", seen, r.get("land_pattern"), cathode(r))
             sym = symbol(r, shapes)
         except No as e:
             no.append(f"{pid}: {e}")
