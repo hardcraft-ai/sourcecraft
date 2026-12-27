@@ -21,7 +21,7 @@ MAY = ("sides", "lead_form", "lead_end", "row_spacing", "span_along", "other_lea
 # Kinds two careful readers may give the same pin, and the one that is right for both. Any other pair is a difference.
 KINDS = {("input", "passive"): "passive", ("output", "power_out"): "power_out", ("output", "tri_state"): "tri_state", ("open_collector", "output"): "open_collector",
          ("passive", "power_out"): "passive", ("output", "passive"): "passive", ("input", "power_in"): "power_in", ("bidirectional", "input"): "bidirectional",
-         ("bidirectional", "output"): "bidirectional", ("bidirectional", "passive"): "bidirectional", ("bidirectional", "tri_state"): "bidirectional", ("bidirectional", "power_in"): "bidirectional", ("bidirectional", "open_collector"): "bidirectional", ("free", "no_connect"): "no_connect",
+         ("bidirectional", "output"): "bidirectional", ("bidirectional", "passive"): "bidirectional", ("bidirectional", "tri_state"): "bidirectional", ("bidirectional", "power_in"): "bidirectional", ("bidirectional", "open_collector"): "bidirectional", ("free", "no_connect"): "no_connect", ("free", "passive"): "passive",
          ("no_connect", "passive"): "passive"}      # a reserved pin the maker lets one join or leave open
 
 
