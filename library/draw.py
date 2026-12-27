@@ -307,7 +307,19 @@ def footprint(p, pretty, shapes, seen, land=None, bar=None):
     if bar is None:
         foot.circle("F.SilkS", (x1 - (w1 / 2 - .1 if y1 - h1 / 2 - .35 < -bl / 2 + .3 or not L or L[0][1] == 0 else 0), y1 - h1 / 2 - .35), .1, .12, "yes")
     for k, x, y, w, h_ in pads:
-        if ep and k > p["leads"]:
+        ears = (odd.get("EP") or odd.get(str(p["leads"] + 1)) or {}).get("polygon") if ep and k > p["leads"] else None
+        if ears:                                 # a pad with tongues out to the package's edge: its own outline, the paste on the main part
+            o = odd.get("EP") or odd[str(p["leads"] + 1)]
+            if kind != "leadless":
+                shaped(foot, k, x, y, o)
+                continue
+            foot.polygon(k, ears, o["anchor"][2], o["anchor"][:2], layers='"F.Cu" "F.Mask"')
+            el = m.get("ep_land") or ep
+            nx, ny, pw, ph = windows(el, kind, (m.get("paste_coverage") or 0) / 100)
+            for i in range(nx):
+                for j in range(ny):
+                    foot.pad("", o["anchor"][0] + (i - (nx - 1) / 2) * el[1] / nx, o["anchor"][1] + (j - (ny - 1) / 2) * el[0] / ny, pw, ph, '"F.Paste"', radius=.05)
+        elif ep and k > p["leads"]:
             foot.pad(k, x, y, w, h_, '"F.Cu" "F.Mask"', "rect", more="(property pad_prop_heatsink) (zone_connect 2)")
             nx, ny, pw, ph = windows((h_, w), kind, (m.get("paste_coverage") or 0) / 100)
             for i in range(nx):

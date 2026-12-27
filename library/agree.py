@@ -21,7 +21,7 @@ MAY = ("sides", "lead_form", "lead_end", "row_spacing", "span_along", "other_lea
 # Kinds two careful readers may give the same pin, and the one that is right for both. Any other pair is a difference.
 KINDS = {("input", "passive"): "passive", ("output", "power_out"): "power_out", ("output", "tri_state"): "tri_state", ("open_collector", "output"): "open_collector",
          ("passive", "power_out"): "passive", ("output", "passive"): "passive", ("input", "power_in"): "power_in", ("bidirectional", "input"): "bidirectional",
-         ("bidirectional", "output"): "bidirectional", ("bidirectional", "passive"): "bidirectional", ("bidirectional", "tri_state"): "bidirectional", ("free", "no_connect"): "no_connect"}
+         ("bidirectional", "output"): "bidirectional", ("bidirectional", "passive"): "bidirectional", ("bidirectional", "tri_state"): "bidirectional", ("bidirectional", "power_in"): "bidirectional", ("free", "no_connect"): "no_connect"}
 
 
 LAND = ("pad", "centre_across", "centre_along", "ep_land")
@@ -65,7 +65,7 @@ def names(s):
 
 def bars(s):
     """The parts of a name printed with a bar over them (~{CS}: active low)."""
-    return {re.sub(r"[^A-Z0-9]", "", x.upper()) for x in re.findall(r"~\{([^}]*)\}", s)}
+    return {re.sub(r"[^A-Z0-9]", "", y.upper()) for x in re.findall(r"~\{([^}]*)\}", s) for y in x.split("/")}
 
 
 def close(u, v):
@@ -82,9 +82,17 @@ def near(u, v):
     return u == v or isinstance(u, (int, float)) and isinstance(v, (int, float)) and abs(u - v) <= .021
 
 
+# Small packages with leads left out: where those of the left and the right side stand, in steps of the pitch.
+FEW = {(2, 1): ([-1, 1], [0]), (3, 2): ([-1, 0, 1], [1, -1]), (3, 1): ([-1, 0, 1], [0])}
+
+
 def rows(p, land):
     """The same as each_pad, those too that the maker's drawing gives by the row: two rows, pin 1 at the upper left."""
     own, s = each_pad(land), p.get("sides")
+    if s and s[1] == s[3] == 0 and (s[0], s[2]) in FEW and land.get("pad") and land.get("centre_across") and p.get("pitch"):
+        (w, l), e = land["pad"], p["pitch"] / (2 if s[0] == 2 and p["pitch"] > 1.5 else 1)
+        for k, (right, at) in enumerate([(0, v) for v in FEW[(s[0], s[2])][0]] + [(1, v) for v in FEW[(s[0], s[2])][1]]):
+            own.setdefault(str(k + 1), [(right - .5) * land["centre_across"], at * e, l, w])
     if s and s[1] == s[3] == 0 and s[0] == s[2] and land.get("pad") and land.get("centre_across") and (p.get("pitch") or s[0] == 1):
         w, l = land["pad"]
         for k in range(2 * s[0]):
@@ -114,6 +122,15 @@ def same_words(a, b):
 def ends(a, b):
     """Both have the maker's own pads alike: then the ends of the leads only shape the model, and may be told by one alone."""
     a, b = dict(a), dict(b)
+    if a.get("pitch") and b.get("pitch") and abs(a["pitch"] - b["pitch"]) <= .05:      # the leads' own, or that of their pads
+        b["pitch"] = a["pitch"]
+    u, v = a.get("places"), b.get("places")
+    if u and v and set(u) == set(v) and all(u[n]["side"] == v[n]["side"] and abs(u[n]["along"] - v[n]["along"]) <= .05 for n in u):
+        b["places"] = {n: {**v[n], "along": u[n]["along"]} for n in v}
+    u, v = ({str(n): o for o in x.get("other_leads") or [] for n in o["pins"]} for x in (a, b))
+    full = lambda o: {k: x for k, x in (o or {}).items() if k != "pins" and x and None not in x}
+    if not near(a.get("other_leads"), b.get("other_leads")) and all(max(abs(x - y) for x, y in zip(full(u.get(n)).get(k, [0]), full(v.get(n)).get(k, [0]))) <= .151 for n in set(u) | set(v) for k in set(full(u.get(n))) & set(full(v.get(n)))):
+        a["other_leads"] = b["other_leads"] = [{"pins": [n], **{**full(v.get(n)), **full(u.get(n))}} for n in sorted(set(u) | set(v))]
     for k in ("lead_width", "foot_length", "span_across", "other_leads"):
         u, v = a.get(k), b.get(k)
         if (u is None) != (v is None):
@@ -248,11 +265,13 @@ def agree(a, b, settled=None):
             continue
         if unnamed(p) and not unnamed(q):
             p = {**p, "name": q["name"]}
-        elif not unnamed(p) and not unnamed(q) and not names(p["name"]) & names(q["name"]):
+        elif not unnamed(p) and not unnamed(q) and p["name"] != q["name"] and not names(p["name"]) & names(q["name"]):
             why.append(f"pin {p['num']}: {p['name']} or {q['name']}")
         elif not unnamed(q) and bars(p["name"]) != bars(q["name"]):
             why.append(f"pin {p['num']}: active low or not, {p['name']} or {q['name']}")
         kind = p["type"] if p["type"] == q["type"] else KINDS.get(tuple(sorted((p["type"], q["type"]))))
+        if {p["type"], q["type"]} == {"passive", "power_in"} and re.match(r"[A-Z]{0,2}(GND|VSS)", p["name"].upper()):
+            kind = "power_in"
         if not kind:
             why.append(f"pin {p['num']} {p['name']}: {p['type']} or {q['type']}")
         pins.append({"num": p["num"], "name": p["name"].replace("\u2212", "-").replace("\u2013", "-"), "type": kind})
@@ -268,6 +287,7 @@ def agree(a, b, settled=None):
         u, v = rows(pa, m), rows(pb, n)
         if len(u) >= pa["leads"] and set(u) == set(v) and all(close(u[k], v[k]) for k in u):
             pa, pb = ends(pa, pb)
+            n = {**n, **{k: m.get(k) for k in ("pad", "centre_across", "centre_along")}}      # the same pads, told by the row or one by one
             m, n = ({**x, "other_pads": x.get("other_pads") if bool(m.get("other_pads")) == bool(n.get("other_pads")) else None} for x in (m, n))
     if pa["leads"] != pb["leads"] or pa["mount"] != pb["mount"]:
         why.append(f"leads: {pa['leads']} {pa['mount']} or {pb['leads']} {pb['mount']}")
@@ -275,6 +295,9 @@ def agree(a, b, settled=None):
     for k in ("height_max",) if placed else ("body_along", "body_across", "height_max") if ball else MEASURES:
         u, v = pa.get(k), pb.get(k)
         if u is None and v is None:
+            continue
+        if k == "pitch" and pa["leads"] == pb["leads"] == 2 and None in (u, v):      # two leads: how far apart is told by the span
+            u = v = None
             continue
         # Two leads against one: the sheet may give the pitch between the two, or half of it, to the one across.
         if k == "pitch" and pa["leads"] == pb["leads"] == 3 and u and v and (close(u, 2 * v) or close(v, 2 * u)):
