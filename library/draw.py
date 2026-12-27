@@ -27,7 +27,8 @@ LEAST = .1                                      # the same where the maker has s
 GAP = .15                                       # the least copper to copper between two pads of a part
 
 
-MAKERS = {"TI": "Texas Instruments", "ST": "STMicroelectronics", "Diodes Inc": "Diodes Incorporated", "Diodes Inc.": "Diodes Incorporated", "NXP": "NXP Semiconductors", "Microchip Technology": "Microchip"}
+MAKERS = {"TI": "Texas Instruments", "ST": "STMicroelectronics", "Diodes Inc": "Diodes Incorporated", "Diodes Inc.": "Diodes Incorporated", "NXP": "NXP Semiconductors", "Microchip Technology": "Microchip",
+          **dict.fromkeys(("Korean Hroparts (HRO)", "Korean Hroparts", "Korean Hroparts Elec"), "HRO")}
 
 
 class No(Exception):
@@ -484,7 +485,7 @@ def reference(r):
     if g.startswith("Diodes"):
         return "D"
     if g.startswith("Switches"):
-        return "SW" if re.search(r"switch|push ?button|tact", d) and not re.search(r"connector|receptacle|socket", d) else "J"
+        return "SW" if re.search(r"switch|push ?button|\btact", d) and not re.search(r"connector|receptacle|socket|header|jack|plug|terminal block", d) else "J"
     if g.startswith("Passive"):
         return next((k for k, w in (("L", "inductor|coil"), ("FL", "choke|filter"), ("LS", "buzzer|speaker|sounder"), ("BT", "battery"), ("F", "fuse")) if re.search(w, d)), "U")
     return "Y" if re.search(r"\bcrystal\b", d) and g == "Circuits" and "oscillator" not in d else "U"

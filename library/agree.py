@@ -133,7 +133,7 @@ def map_off(u, v):
             tell = lambda w: f"at {w['at']} size {w.get('size')}" + (f" drill {w['drill']}" if w.get("drill") else "")
             off.append(f"pad {'/'.join(q['pins']) or 'hole'} {tell(q)} or {tell(near_) if near_ else 'none'}")
     off += [f"pad {'/'.join(w['pins']) or 'hole'} at {w['at']}: one reader only" for w in left if len(u["pads"]) != len(v["pads"])]
-    if not all(abs(i - j) <= .11 for i, j in zip(u["body"], v["body"])):
+    if not all(abs(i - j) <= .26 for i, j in zip(u["body"], v["body"])):     # often scaled off a thin outline; the larger one is drawn
         off.append(f"body {u['body']} or {v['body']}")
     return off
 
@@ -150,6 +150,7 @@ def one_map(m, n):
         off = [*off, "the mating face looks another way"]
     if m.get("mating") != n.get("mating"):
         u["mating"] = "none" if u["edge"] is None else "front"
+    u["body"] = [min(p) if i < 2 else max(p) for i, p in enumerate(zip(u["body"], v["body"]))]
     if not (u.get("opening") and v.get("opening") and k == 0 and all(abs(i - j) <= .3 for i, j in zip(u["opening"], v["opening"]))):
         u["opening"] = None                      # only drawn on the model
     return u, off
