@@ -504,6 +504,34 @@ def diode(r, shapes):
     return re.sub(rf'(\(symbol |"Value" )"{shape}(_\d_\d)?"', lambda m: f'{m[1]}"@@{m[2] or ""}"', body)
 
 
+def wired(r):
+    """A common mode choke or a push button on four pins, whose numbers alone do not tell which are joined: `coils` are the two
+    windings, `contacts` the pins of either side of the contact, as the datasheet's circuit has them."""
+    coils, contacts = r.get("coils"), r.get("contacts")
+    if not (coils or contacts):
+        return None
+    if sorted(n for two in coils or contacts for n in two) != sorted(p["num"] for p in r["pins"]) or [len(two) for two in coils or contacts] != [2, 2]:
+        raise ValueError("the windings or contacts are not the pins")
+    line = lambda *pts, w=.2032: f'\t\t\t(polyline (pts {" ".join(f"(xy {f(x)} {f(y)})" for x, y in pts)}) (stroke (width {w}) (type default)) (fill (type none)))'
+    if coils:
+        at = {n: (x, y) for (a, b), y in zip(coils, (2.54, -2.54)) for n, x in ((a, -5.08), (b, 5.08))}
+        body = [line((-2.54, y), (2.54, y), w=.254) for y in (.381, -.381)]
+        for y, up in ((2.54, -1), (-2.54, 1)):       # four turns of each winding, towards the core
+            body += [f"\t\t\t(arc (start {f(x)} {f(y)}) (mid {f(x + .635)} {f(y + up * .635)}) (end {f(x + 1.27)} {f(y)}) (stroke (width 0.2032) (type default)) (fill (type none)))" for x in (-2.54, -1.27, 0, 1.27)]
+    else:
+        at = {n: (x, y) for two, x in zip(contacts, (-5.08, 5.08)) for n, y in zip(two, (2.54, -2.54))}
+        body = [line((x, 2.54), (x, -2.54)) for x in (-2.54, 2.54)] + [line((x, 0), (x / 2.54 * 1.778, 0)) for x in (-2.54, 2.54)]
+        body += [f"\t\t\t(circle (center {x} 0) (radius 0.254) (stroke (width 0.2032) (type default)) (fill (type none)))" for x in (-1.524, 1.524)]
+        body += [line((-1.778, 1.016), (1.778, 1.016)), line((0, 1.016), (0, 2.286))]
+    eff = "(effects (font (size 1.27 1.27)))"
+    pins = [f'\t\t\t(pin passive line (at {f(x)} {f(y)} {0 if x < 0 else 180}) (length 2.54) (name "{p["name"]}" {eff}) (number "{p["num"]}" {eff}))' for p in r["pins"] for x, y in [at[p["num"]]]]
+    prop = lambda k, v, y, hide="": f'\t\t(property "{k}" "{v}" (at 0 {f(y)} 0){hide} {eff})'
+    said = r["description"].replace("\\", "").replace('"', "'")
+    return "\n".join(['(symbol "@@"', "\t\t(pin_names (offset 0) (hide yes))", "\t\t(exclude_from_sim no)", "\t\t(in_bom yes)", "\t\t(on_board yes)",
+                      prop("Reference", reference(r), 5.08), prop("Value", "@@", -5.08), prop("Footprint", "", 0, " (hide yes)"), prop("Datasheet", "", 0, " (hide yes)"), prop("Description", said, 0, " (hide yes)"),
+                      '\t\t(symbol "@@_0_1"', *body, "\t\t)", '\t\t(symbol "@@_1_1"', *pins, "\t\t)", "\t\t(embedded_fonts no)", "\t)"])
+
+
 MANY = 100                                       # a part on more balls than this is drawn in units: one box would not fit a sheet
 
 
@@ -539,7 +567,7 @@ def split(pins):
 
 def symbol(r, shapes):
     """A KiCad symbol named @@: inputs left, outputs right, supplies on top, grounds at the bottom."""
-    own = transistor(r, shapes) or diode(r, shapes)
+    own = transistor(r, shapes) or diode(r, shapes) or wired(r)
     if own:
         return own
     if len(r["pins"]) <= MANY or r["package"].get("lead_form") != "ball":

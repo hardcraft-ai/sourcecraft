@@ -243,7 +243,7 @@ def lay(d, s):
     named = {v: k for k, v in (s.get("number_by_name") or {}).items()}
     pins = [{**p, "num": named[p["name"]]} if not str(p["num"]).isdigit() or int(p["num"]) >= min(int(k) for k in named.values()) else p for p in pins] if named else pins
     pins = sorted(pins, key=lambda p: int(p["num"])) if named else pins
-    newer = {k: s[k] for k in ("datasheet", "pin_page", "package_url", "attributes") if k in s}      # a later issue of the datasheet: its pages with it
+    newer = {k: s[k] for k in ("datasheet", "pin_page", "package_url", "attributes", "coils", "contacts") if k in s}      # a later issue of the datasheet: its pages with it
     return {**d, **newer, "blocker": None, "pins": pins, "package": {**d["package"], **(s.get("package") or {})}, "land_pattern": {**(s.get("land_pattern") or d.get("land_pattern") or {}), "as_printed": True} if s.get("land_as_printed") else s.get("land_pattern") or d.get("land_pattern"), **({"board_map": s["board_map"]} if s.get("board_map") else {})}
 
 
@@ -335,7 +335,7 @@ def agree(a, b, settled=None):
         elif u is not None or k == "sides" and k in pa and k in pb:      # told, by both: the leads do not lie on the sides
             package[k] = u
     one = {"mpn": a["mpn"], "maker": a["maker"], "description": a["description"], "group": a.get("group"), "datasheet": a["datasheet"], "pin_page": a["pin_page"],
-           "package_page": pa.get("page") or pb.get("page"), "package_url": a.get("package_url") or b.get("package_url"), "package": package, "pins": pins}
+           "package_page": pa.get("page") or pb.get("page"), "package_url": a.get("package_url") or b.get("package_url"), "package": package, "pins": pins, **{k: a[k] for k in ("coils", "contacts") if a.get(k)}}
     # Attributes stop nothing: those both readers got alike go on, the others are left out.
     alike = lambda x: [float(v) for v in x] if isinstance(x, list) else float(x) if isinstance(x, (int, float)) else re.sub(r"[^a-z0-9.+-]", "", str(x).lower())
     one["attributes"] = {k: v for k, v in (a.get("attributes") or {}).items() if k in (b.get("attributes") or {}) and alike(v["value"]) == alike(b["attributes"][k]["value"])}
