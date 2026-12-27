@@ -524,11 +524,14 @@ def boxed(r, units):
     text = lambda s: s.replace("\\", "").replace('"', "'")
     w = lambda v: f(round(v, 3))
     drawn = [unit(ps, text) for ps in units]
+    if len(units) > 1:                           # all units hang from the same height: the texts have one place for every unit
+        drawn = [unit(ps, text, max(d[1] for d in drawn)) for ps in units]
     X, y_top, y_low, side, _ = drawn[0]
+    at, low = (min(side, X), y_low - 1.27) if len(units) == 1 else (max(d[3] for d in drawn), y_top + 3.81)
     prop = lambda k, v, x, y, hide="", just="": f'\t\t(property "{k}" "{text(v)}" (at {w(x)} {w(y)} 0){hide} (effects (font (size 1.27 1.27)){just}))'
     rect = lambda X, y_top, y_low: f"\t\t\t(rectangle (start {w(-X)} {w(y_top)}) (end {w(X)} {w(y_low)}) (stroke (width 0.254) (type default)) (fill (type background)))"
     out = ['(symbol "@@"', "\t\t(exclude_from_sim no)", "\t\t(in_bom yes)", "\t\t(on_board yes)",
-           prop("Reference", reference(r), min(side, X), y_top + 1.27, just=" (justify left)"), prop("Value", "@@", min(side, X), y_low - 1.27, just=" (justify left)"),
+           prop("Reference", reference(r), at, y_top + 1.27, just=" (justify left)"), prop("Value", "@@", at, low, just=" (justify left)"),
            prop("Footprint", "", 0, 0, " (hide yes)"), prop("Datasheet", "", 0, 0, " (hide yes)"), prop("Description", r["description"], 0, 0, " (hide yes)")]
     if len(units) == 1:
         out += ['\t\t(symbol "@@_0_1"', rect(X, y_top, y_low), "\t\t)", '\t\t(symbol "@@_1_1"', *drawn[0][4], "\t\t)"]
@@ -538,7 +541,7 @@ def boxed(r, units):
     return "\n".join([*out, "\t\t(embedded_fonts no)", "\t)"])
 
 
-def unit(pins, text):
+def unit(pins, text, hang=None):
     """One box with its pins: (half its width, top, bottom, where the texts go, the pins)."""
     G = 2.54
     long = 2 * G if any(re.match(r"[A-Z]+\d", p["num"]) and len(p["num"]) > 2 for p in pins) else G      # room for a ball's number
@@ -569,10 +572,10 @@ def unit(pins, text):
     X = max(up((wide(left) + wide(right) + 3.5) / 2), up((max(len(top), len(bottom)) * G) / 2 + 1.3), 2 * G)
     rows = max(len(left), len(right), 1)
     above, below = up(tall(top)) if top else 0, up(tall(bottom)) if bottom else 0
-    if X > wide(left) + max(len(top), len(bottom)) * G / 2 + 2 and X > wide(right) + max(len(top), len(bottom)) * G / 2 + 2:
+    if (left or right) and X > wide(left) + max(len(top), len(bottom)) * G / 2 + 2 and X > wide(right) + max(len(top), len(bottom)) * G / 2 + 2:
         above = below = 0                        # the names from above fit between the side ones
     H = up((rows + 1) * G + above + below)
-    y_top = math.ceil(H / 2 / G) * G
+    y_top = math.ceil(H / 2 / G) * G if hang is None else hang
     y_low = y_top - H
     out, w = [], (lambda v: f(round(v, 3)))
     eff = "(effects (font (size 1.27 1.27)))"
