@@ -7,7 +7,7 @@ names, and measures within 0.02 mm. Everything else is told, with the reason, an
 written ~{NAME}, as KiCad has it: text taken out of a PDF loses it, so the reader looks at the page.
 
 What the datasheet leaves open can be settled from another document of the same maker: SETTLED_DIR holds, one file a part, what to lay over
-both readings (package, land_pattern, pins by number, drop_pins, pins_doc with its url, a later datasheet with its pages) and a `note` that says where it was found. The note
+both readings (package, land_pattern, pins by number, drop_pins, number_by_name, pins_doc with its url, a later datasheet with its pages) and a `note` that says where it was found. The note
 is published with the part.
 """
 import glob
@@ -21,7 +21,7 @@ MAY = ("sides", "lead_form", "lead_end", "row_spacing", "span_along", "other_lea
 # Kinds two careful readers may give the same pin, and the one that is right for both. Any other pair is a difference.
 KINDS = {("input", "passive"): "passive", ("output", "power_out"): "power_out", ("output", "tri_state"): "tri_state", ("open_collector", "output"): "open_collector",
          ("passive", "power_out"): "passive", ("output", "passive"): "passive", ("input", "power_in"): "power_in", ("bidirectional", "input"): "bidirectional",
-         ("bidirectional", "output"): "bidirectional", ("bidirectional", "passive"): "bidirectional", ("bidirectional", "tri_state"): "bidirectional", ("bidirectional", "power_in"): "bidirectional", ("free", "no_connect"): "no_connect"}
+         ("bidirectional", "output"): "bidirectional", ("bidirectional", "passive"): "bidirectional", ("bidirectional", "tri_state"): "bidirectional", ("bidirectional", "power_in"): "bidirectional", ("bidirectional", "open_collector"): "bidirectional", ("free", "no_connect"): "no_connect"}
 
 
 LAND = ("pad", "centre_across", "centre_along", "ep_land")
@@ -48,7 +48,7 @@ def more_pads(land):
 
 
 # What the makers call the same terminal, long and short; and names that only say that the pin is there.
-SAME = {"GATE": "G", "SOURCE": "S", "DRAIN": "D", "BASE": "B", "EMITTER": "E", "COLLECTOR": "C", "ANODE": "A", "CATHODE": "K"}
+SAME = {"GATE": "G", "SOURCE": "S", "DRAIN": "D", "BASE": "B", "EMITTER": "E", "COLLECTOR": "C", "ANODE": "A", "CATHODE": "K", "GROUND": "GND", "NOCONNECTION": "NC", "NOCONNECT": "NC"}
 PAD = re.compile(r"^(EP|EPAD|(EXPOSED|CENTRAL|CENTER|CENTRE|THERMAL)([ -]?(DIE|THERMAL))?([ -]?(PAD|PADDLE))?)$", re.I)
 
 
@@ -236,6 +236,10 @@ def lay(d, s):
     gone = set(s.get("drop_pins") or [])
     over = s.get("pins") or {}
     pins = [{**p, **over.get(str(p["num"]), {})} for p in d["pins"] if str(p["num"]) not in gone]
+    # Terminals the maker gives no number, numbered in two ways by the readers: known by name, they get the settled number.
+    named = {v: k for k, v in (s.get("number_by_name") or {}).items()}
+    pins = [{**p, "num": named[p["name"]]} if not str(p["num"]).isdigit() or int(p["num"]) >= min(int(k) for k in named.values()) else p for p in pins] if named else pins
+    pins = sorted(pins, key=lambda p: int(p["num"])) if named else pins
     newer = {k: s[k] for k in ("datasheet", "pin_page", "package_url", "attributes") if k in s}      # a later issue of the datasheet: its pages with it
     return {**d, **newer, "blocker": None, "pins": pins, "package": {**d["package"], **(s.get("package") or {})}, "land_pattern": {**(s.get("land_pattern") or d.get("land_pattern") or {}), "as_printed": True} if s.get("land_as_printed") else s.get("land_pattern") or d.get("land_pattern"), **({"board_map": s["board_map"]} if s.get("board_map") else {})}
 
@@ -283,6 +287,10 @@ def agree(a, b, settled=None):
         pa, pb = ({**x, "leads": len(A), "mount": "tht" if through else "smd"} for x in (pa, pb))
     pa, pb = same_words(pa, pb)
     m, n = a.get("land_pattern"), b.get("land_pattern")
+    if m and n and (m.get("ep_land") is None) != (n.get("ep_land") is None):
+        told, size = m.get("ep_land") or n.get("ep_land"), pa.get("exposed_pad")
+        if size and close(told, size) and close(size, pb.get("exposed_pad")):      # not told means as large as the pad itself: the same copper
+            m, n = {**m, "ep_land": told}, {**n, "ep_land": told}
     if m and n and not placed and not ball:
         u, v = rows(pa, m), rows(pb, n)
         if len(u) >= pa["leads"] and set(u) == set(v) and all(close(u[k], v[k]) for k in u):
@@ -303,7 +311,9 @@ def agree(a, b, settled=None):
         if k == "pitch" and pa["leads"] == pb["leads"] == 3 and u and v and (close(u, 2 * v) or close(v, 2 * u)):
             u = v = min(u, v)
         if not close(u, v):
-            why.append(f"{k}: {u} or {v}")
+            # The land of the pad below is the maker's own and the same in both: the pad itself, a middle of a wide range, only shapes the model.
+            if not (k == "exposed_pad" and u and v and m and n and m.get("ep_land") and close(m["ep_land"], n.get("ep_land")) and max(abs(x - y) for x, y in zip(u, v)) <= .11):
+                why.append(f"{k}: {u} or {v}")
         package[k] = u
     if ball:
         u, v, ga, gb = balls(pa), balls(pb), pa["grid"], pb["grid"]

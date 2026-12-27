@@ -259,7 +259,7 @@ def footprint(p, pretty, shapes, seen, land=None, bar=None):
         pads.append((p["leads"] + 1, *(agree.each_pad(m).get("EP") or (0, 0, el[1], el[0]))))
     pads += [(p["leads"] + 1 if n == "EP" else int(n), *q) for n, q in agree.more_pads(m)] if m else []      # more pads of a number that has one already
     odd = {str(n): o for o in m.get("shapes") or [] for n in o["pins"]} if m else {}
-    one = [set(o["with"]) | set(o["pins"]) for o in odd.values() if o.get("with")]      # pads the maker draws as one piece of copper
+    one = [{str(p["leads"] + 1) if n == "EP" else str(n) for n in [*o["with"], *o["pins"]]} for o in odd.values() if o.get("with")]      # pads the maker draws as one piece of copper
     for i, a in enumerate(pads):
         for b in pads[i + 1:]:
             if any({str(a[0]), str(b[0])} <= s for s in one):
@@ -468,6 +468,8 @@ def cathode(r):
     """The lead a two-lead diode's cathode is on, 0 when it works both ways, None when the part is no such diode."""
     if len(r["pins"]) != 2 or r["package"]["leads"] != 2 or not (r.get("group") or "").startswith("Diodes"):
         return None
+    if "bidirectional" in r["description"].lower() and all(agree.unnamed({**p, "name": re.sub(r"(?i)^pin ?(?=\d)", "", p["name"])}) for p in r["pins"]):
+        return 0                                 # the maker names neither end
     n = {re.sub(r"\d", "", p["name"].strip().upper()): int(p["num"]) for p in r["pins"]}
     n = {agree.SAME.get(k, k): v for k, v in n.items()}
     return 0 if set(n) == {"A"} else n["K"] if set(n) == {"A", "K"} else None
