@@ -11,7 +11,7 @@
 //! what has changed since.
 
 use crate::cadlib::{items, quoted_after, with_model};
-use crate::catalog::{plain, text};
+use crate::catalog::{plain, text, Catalog};
 use crate::json::Json;
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -154,10 +154,7 @@ pub fn find<'a>(index: &'a Json, number: &str, maker: Option<&str>) -> Option<&'
 /// ferrite bead or LED by the footprint it is made on, a common part (BAV99,215) by its number and the footprint.
 /// Both must be told by the catalogue: nothing is guessed from the number alone, and a diode is not taken for another kind.
 pub fn common<'a>(index: &'a Json, part: &Json) -> Option<&'a Json> {
-    let foot = match part.path(&["view", "footprint"]).and_then(|f| f.as_str()) {
-        Some(f) if !f.is_empty() => f.to_string(),
-        _ => text(part, "package"),
-    };
+    let foot = [["view", "footprint"], ["cad", "footprint"]].iter().filter_map(|w| part.path(w).and_then(|f| f.as_str())).find(|f| !f.is_empty()).map(String::from).unwrap_or_else(|| text(part, "package"));
     let foot = foot.rsplit(':').next().unwrap_or("");
     let mpn = text(part, "mpn");
     let number = mpn.split(',').next().unwrap_or("").trim();
@@ -179,6 +176,59 @@ pub fn common<'a>(index: &'a Json, part: &Json) -> Option<&'a Json> {
             None => drawn == foot && !number.is_empty() && id.eq_ignore_ascii_case(number),
         }
     })
+}
+
+/// Whether the catalogue takes its parts into use only through the library (`sourcecraft settings set drawings library`).
+pub fn only(cat: &Catalog) -> bool {
+    cat.doc("catalogue").is_some_and(|k| text(&k, "drawings") == "library")
+}
+
+/// What the library draws a part of the catalogue with: the very part, or the common one of its kind and size.
+pub fn held<'a>(index: &'a Json, part: &Json) -> Option<&'a Json> {
+    let maker = text(part, "maker");
+    // The library's own names (BAV99) are a common part's: they are told by the footprint too, never by the name alone.
+    crate::catalog::numbers(part).iter().find_map(|n| find(index, n, Some(&maker)).filter(|p| !text(p, "mpn").is_empty())).or_else(|| common(index, part))
+}
+
+/// The index, and whether it holds the part: asked anew when it does not, for the part may have been drawn today.
+pub fn index_for(part: &Json) -> Result<(Json, bool), String> {
+    let i = index()?;
+    if held(&i, part).is_some() {
+        return Ok((i, true));
+    }
+    let i = sync()?.0;
+    let has = held(&i, part).is_some();
+    Ok((i, has))
+}
+
+/// A part comes into use only when the library has it, where the catalogue says so.
+pub fn gate(cat: &Catalog, part: &Json) -> Result<(), String> {
+    if !only(cat) || index_for(part)?.1 {
+        return Ok(());
+    }
+    Err(format!("{} {}: {NOT_YET}", text(part, "id"), text(part, "mpn")))
+}
+
+pub const NOT_YET: &str = "not in the parts library, and this catalogue takes parts into use only from there (settings: drawings library). It waits in sourcecraft parts wanted until it is drawn";
+
+/// The parts of the catalogue the library does not have yet: those of active products first, then the wished, then the
+/// newest. What is drawn next is taken from here.
+pub fn wanted(index: &Json, parts: &[Json], active: &dyn Fn(&str) -> bool) -> Vec<Json> {
+    let mut out: Vec<(bool, bool, String, Json)> = parts
+        .iter()
+        .filter(|p| !text(p, "mpn").is_empty() && held(index, p).is_none())
+        .map(|p| {
+            let (id, wish) = (text(p, "id"), crate::preferred::wished(p));
+            let used = active(&id);
+            let mut j = Json::obj(vec![("in_products", used.into()), ("preferred", wish.into()), ("generic", p.get("generic").and_then(|v| v.as_bool()).unwrap_or(false).into())]);
+            for k in ["id", "mpn", "maker", "package", "datasheet", "description"] {
+                j.set(k, text(p, k).into());
+            }
+            (used, wish, id, j)
+        })
+        .collect();
+    out.sort_by(|a, b| (b.0, b.1, b.2.len(), &b.2).cmp(&(a.0, a.1, a.2.len(), &a.2)));
+    out.into_iter().map(|x| x.3).collect()
 }
 
 /// Parts with every one of the words in their name, number, maker or footprint.
@@ -438,6 +488,22 @@ mod tests {
         for no in [r#"{"mpn":"BAV99,215","package":"SOT-323"}"#, r#"{"mpn":"BZT52C15","package":"D_SOD-123"}"#, r#"{"mpn":"A","package":"R_0805_2012Metric"}"#, r#"{"mpn":"X1","package":"SOT-23"}"#, r#"{"mpn":"A","package":"0603"}"#, r#"{"mpn":"A"}"#] {
             assert_eq!(is(no), "", "{no}");
         }
+    }
+
+    #[test]
+    fn a_part_the_library_lacks_waits_and_is_not_taken_into_use() {
+        let i = Json::parse(r#"{"parts":[{"id":"REG33-NOPB","mpn":"REG33/NOPB","maker":"Texas Instruments","footprint":"SOT-23-5"},{"id":"R_0603","footprint":"R_0603_1608Metric"},{"id":"BAV99","footprint":"SOT-23"}]}"#).unwrap();
+        let p = |t: &str| Json::parse(t).unwrap();
+        let parts = [
+            p(r#"{"id":"P0001","mpn":"REG33/NOPB","maker":"TI"}"#),
+            p(r#"{"id":"P0002","mpn":"RES10K","maker":"Yageo","generic":true,"cad":{"footprint":"Resistor_SMD:R_0603_1608Metric"}}"#),
+            p(r#"{"id":"P0003","mpn":"NEW1","maker":"Acme"}"#),
+            p(r#"{"id":"P0004","mpn":"REG33/NOPB","maker":"Acme"}"#),
+            p(r#"{"id":"P0005","mpn":"OLD1","maker":"Acme"}"#),
+            p(r#"{"id":"P0006","mpn":"BAV99","maker":"Acme","package":"SOT-323"}"#),
+        ];
+        assert_eq!(parts.iter().map(|p| held(&i, p).is_some()).collect::<Vec<_>>(), [true, true, false, false, false, false]);
+        assert_eq!(wanted(&i, &parts, &|id| id == "P0003").iter().map(|p| text(p, "id")).collect::<Vec<_>>(), ["P0003", "P0006", "P0005", "P0004"]);
     }
 
     #[test]

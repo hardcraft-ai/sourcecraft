@@ -29,6 +29,7 @@ pub fn bundle(cat: &Catalog, facts_dir: &Path, demo: bool) -> Json {
     let all_facts: Vec<Json> = facts::load(facts_dir).into_iter().filter_map(|(_, j)| j.ok()).collect();
     let watch = crate::products::watch(cat, &all_facts);
     let library = if demo { None } else { crate::partslib::kept() };
+    let only = crate::partslib::only(cat);
     let fact_of = |p: &Json| -> Json {
         crate::preferred::fact_of(p, &all_facts).cloned().unwrap_or(Json::Null)
     };
@@ -78,8 +79,10 @@ pub fn bundle(cat: &Catalog, facts_dir: &Path, demo: bool) -> Json {
             j.set("life", crate::life::estimate(&p, if matches!(fact, Json::Null) { None } else { Some(&fact) }).to_json());
             j.set("compliance_findings", Json::Arr(crate::life::compliance(&p).iter().map(|f| Json::obj(vec![("level", f.level.into()), ("what", f.what.as_str().into())])).collect()));
             j.set("facts", fact_of(&p));
-            if let Some(l) = library.as_ref().filter(|_| !text(&p, "mpn").is_empty()).and_then(|i| crate::partslib::find(i, &text(&p, "mpn"), Some(&text(&p, "maker")))) {
+            if let Some(l) = library.as_ref().filter(|_| !text(&p, "mpn").is_empty()).and_then(|i| crate::partslib::held(i, &p)) {
                 j.set("library", crate::partslib::brief(l));
+            } else if only && library.is_some() {
+                j.set("waits", true.into());
             }
             j.set("gaps", Json::Arr(crate::preferred::gaps(&p, &all_facts).into_iter().map(Json::from).collect()));
             j

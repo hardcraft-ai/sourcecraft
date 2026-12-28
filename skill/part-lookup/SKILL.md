@@ -39,6 +39,14 @@ from its maker's datasheet and free to use: `sourcecraft parts add PROJECT NUMBE
 the name to draw with. The line also tells when the maker has ended the part. (No line at all may only mean that the
 index has never been taken: `sourcecraft parts sync`.)
 
+Some catalogues take a part into use only through the parts library (`sourcecraft settings` says `drawings library`).
+There a part goes on a board with `sourcecraft parts add`, never with a symbol or footprint of KiCad's libraries, and
+`lookup` offers no other. A new part is added as any (step 1 below) and waits: `lookup` says `not in the parts library`,
+`sourcecraft parts wanted` lists all that wait, those of products first. `prefer` and `cad --symbol` refuse it until it is
+drawn. When the user keeps the library, read the part into it now, by their own guide for it; else ask the user whether it
+may be asked for on the library's page. When a board cannot wait, say which parts wait and let the user decide; do not turn the
+setting off yourself. A board drawn before keeps what it has.
+
 A question about the part itself (which pin does what, what a mode needs, a register, a limit) is answered from
 the digest: `sourcecraft digest NUMBER`. Open the datasheet only for what the digest lists as not covered, and
 when you had to, add what you read to the digest (`sourcecraft digest NUMBER > f.md`, add to the file,

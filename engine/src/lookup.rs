@@ -47,15 +47,17 @@ pub fn lookup(cat: Option<&Catalog>, facts_dir: &Path, digests: &Path, word: &st
     }
     // The number as its maker writes it, whatever was typed.
     let mpn = fact.as_ref().map(|f| text(f, "mpn")).filter(|m| !m.is_empty()).unwrap_or(mpn);
+    // Where parts come into use only through the parts library, no other drawing is offered.
+    let only = cat.is_some_and(crate::partslib::only);
     let cad = |k: &str| part.as_ref().and_then(|p| p.get("cad")).map(|c| text(c, k)).unwrap_or_default();
     // The organisation's own choice first, then KiCad's libraries as the facts name them.
     let pick = |own: String, public: String| if own.is_empty() { public } else { own };
-    let symbol = pick(cad("symbol"), first(fact.as_ref(), "symbols"));
-    let footprint = pick(cad("footprint"), first(fact.as_ref(), "footprints"));
+    let symbol = if only { String::new() } else { pick(cad("symbol"), first(fact.as_ref(), "symbols")) };
+    let footprint = if only { String::new() } else { pick(cad("footprint"), first(fact.as_ref(), "footprints")) };
     // The datasheet: where the facts were read, else what a seller gave.
     let read = fact.as_ref().and_then(|f| f.get("read")).and_then(|r| r.as_arr().last()).map(|r| text(r, "doc")).unwrap_or_default();
     // The public parts library, as this machine has its index: nobody is asked here.
-    let library = crate::partslib::kept().and_then(|i| crate::partslib::find(&i, &mpn, maker.as_deref()).map(crate::partslib::brief));
+    let library = crate::partslib::kept().and_then(|i| crate::partslib::find(&i, &mpn, maker.as_deref()).or_else(|| part.as_ref().and_then(|p| crate::partslib::held(&i, p))).map(crate::partslib::brief));
     let datasheet = pick(pick(read, part.as_ref().map(|p| text(p, "datasheet")).unwrap_or_default()), library.as_ref().and_then(|l| l.get("source")).map(|s| text(s, "url")).unwrap_or_default());
     let sources: Vec<&Json> = part.as_ref().and_then(|p| p.get("sources")).map(|s| s.as_arr().iter().collect()).unwrap_or_default();
     let lcsc = sources.iter().find(|s| matches!(text(s, "seller").as_str(), "jlcpcb" | "lcsc")).map(|s| text(s, "code")).unwrap_or_default();
@@ -87,10 +89,13 @@ pub fn lookup(cat: Option<&Catalog>, facts_dir: &Path, digests: &Path, word: &st
     if digest.is_none() && !generic {
         missing.push("no digest of the datasheet: read it once, write it down in a file and sourcecraft digest put FILE.md".into());
     }
-    if symbol.is_empty() && library.is_none() {
+    if only && library.is_none() {
+        missing.push(crate::partslib::NOT_YET.into());
+    }
+    if !only && symbol.is_empty() && library.is_none() {
         missing.push(if generic { format!("no symbol: sourcecraft cad {id} --symbol LIBRARY:NAME (a resistor is Device:R, a capacitor Device:C)") } else { "no symbol: a symbol of KiCad's libraries into the facts (symbols), or the organisation's own with sourcecraft cad".into() });
     }
-    if footprint.is_empty() && library.is_none() {
+    if !only && footprint.is_empty() && library.is_none() {
         missing.push(if generic { format!("no footprint: sourcecraft cad {id} --footprint LIBRARY:NAME (the one of its size, as Resistor_SMD:R_0402_1005Metric)") } else { "no footprint: a footprint of KiCad's libraries into the facts (footprints), or the organisation's own with sourcecraft cad".into() });
     }
 
@@ -175,6 +180,11 @@ pub fn set_generic(cat: &Catalog, word: &str, on: bool) -> Result<Json, String> 
 /// takes one away. The part as it is after.
 pub fn set_cad(cat: &Catalog, word: &str, values: &[(&str, &str)]) -> Result<Json, String> {
     let mut p = cat.one(word)?;
+    // A generic part's footprint tells its size, by which the library's own is found.
+    let generic = p.get("generic").and_then(|v| v.as_bool()).unwrap_or(false);
+    if crate::partslib::only(cat) && !generic && values.iter().any(|v| !v.1.trim().is_empty()) {
+        return Err(format!("{}: this catalogue's drawings come from the parts library (settings: drawings library): sourcecraft parts add PROJECT {}", text(&p, "id"), text(&p, "mpn")));
+    }
     let mut cad = p.get("cad").cloned().filter(|c| matches!(c, Json::Obj(_))).unwrap_or_else(|| Json::obj(vec![]));
     for (k, v) in values {
         if !CAD.contains(k) {

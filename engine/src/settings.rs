@@ -97,6 +97,9 @@ pub fn list(cat: &Catalog) -> Vec<Json> {
     for (var, what) in [("DIGIKEY_SITE", "DigiKey's country site (prices and stock as it gives them)"), ("DIGIKEY_CURRENCY", "the currency DigiKey answers in"), ("DIGIKEY_REDIRECT_URI", "the OAuth callback of your DigiKey application (https://localhost when not set)")] {
         out.push(item("Sellers", var, env_or(var).unwrap_or_else(|| "not set".into()), "environment", what, &format!("{var}=.. in the environment"), ""));
     }
+    // Where a part's drawings come from.
+    let only = crate::partslib::only(cat);
+    out.push(item("Parts", "drawings", if only { "library" } else { "any" }.into(), if only { "catalogue" } else { "built in" }, "library: a part comes into use only with the parts library's symbol, footprint and 3D model, and a new one waits until it is drawn there (sourcecraft parts wanted); any: KiCad's and the organisation's own do too", "sourcecraft settings set drawings library   (or any)", ""));
     // This machine.
     out.push(item("This machine", "catalogue", cat.org.clone(), if env_or("SOURCECRAFT_ORG").is_some() { "environment" } else { "this machine" }, "the catalogue used when none is named", "SOURCECRAFT_ORG, or \"org\" in settings.json; --org ORG for one command", ""));
     out.push(item("This machine", "home", crate::home().display().to_string(), if env_or("SOURCECRAFT_HOME").is_some() { "environment" } else { "built in" }, "where settings.json and the catalogues' files are", "SOURCECRAFT_HOME", ""));
@@ -119,6 +122,19 @@ pub fn set(cat: &Catalog, key: &str, value: &str) -> Result<String, String> {
     let value = value.trim();
     match key {
         "publish" => crate::publish::set_target(&cat.org, value),
+        "drawings" => {
+            if !["library", "any"].contains(&value) {
+                return Err("drawings: library, or any".into());
+            }
+            if value == "library" && crate::partslib::address().is_none() {
+                return Err("the parts library is turned off here (SOURCECRAFT_PARTS, or \"parts\" in settings.json, is none)".into());
+            }
+            let mut k = cat.doc("catalogue").unwrap_or_else(|| Json::obj(vec![]));
+            k.set("drawings", value.into());
+            cat.put_doc("catalogue", &k)?;
+            cat.commit(&format!("Setting drawings {value}"))?;
+            Ok(format!("drawings {value}"))
+        }
         "currency" => {
             let k = crate::money::set_currency(cat, value, &[])?;
             Ok(format!("currency {} at the ECB's rates of {}", text(&k, "currency"), text(&k, "rates_on")))

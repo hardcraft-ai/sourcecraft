@@ -29,6 +29,7 @@ const SAME: &[&[&str]] = &[
     &["wurth", "wuerth", "we"],
     &["apex", "weller"],
     &["syntiant", "knowles"],
+    &["alps", "alpsalpine"],
 ];
 
 /// A name's words in small letters, without their accents.
@@ -80,6 +81,7 @@ mod tests {
             ("UNI-ROYAL", "Royalohm"),
             ("Texas-Instruments", "Texas Instruments"),
             ("Zilog", "Littelfuse/Zilog"),
+            ("Alps Alpine", "ALPSALPINE"),
             ("General Semiconductor", "General Semiconductor"),
         ] {
             assert!(same(a, b) && !differ(a, b), "{a} and {b}");

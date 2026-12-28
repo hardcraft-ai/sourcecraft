@@ -234,6 +234,9 @@ pub fn mark(p: &Json, facts: &[Json]) -> char {
 /// Set or clear the wish. Returns the part as saved.
 pub fn set_wish(cat: &Catalog, word: &str, on: bool) -> Result<Json, String> {
     let mut p = cat.one(word)?;
+    if on {
+        crate::partslib::gate(cat, &p)?;
+    }
     p.set("preferred", on.into());
     cat.save(&p)?;
     Ok(p)
