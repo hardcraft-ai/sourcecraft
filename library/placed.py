@@ -28,6 +28,11 @@ LEAST = .1                                       # copper to copper where the ma
 COLOURS = {"black": "black", "white": "white", "metal": "steel", "beige": "tan", "blue": "black", "green": "green"}
 
 
+def short(mpn):
+    """The part's number without what a maker prints after a space; a module's name is whole, for the first word is its chip's."""
+    return mpn if re.search(r"\bmodule\b", mpn, re.I) else mpn.split(" ")[0]
+
+
 def ball_land(d):
     """IPC-7351B, collapsing balls: the land for a ball of nominal diameter d, on a 0.05 mm grid."""
     return max(.1, round(d * (.75 if d >= .55 else .8) * 20 + 1e-6) / 20)
@@ -202,7 +207,8 @@ def mapped(r, seen, No, strokes):
     have, want = {n for q in soldered for n in q["pins"]}, {x["num"] for x in r["pins"]}
     if have != want:
         raise No(f"pins without a pad or pads without a pin: {', '.join(sorted(have ^ want)[:8])}")
-    first = next((q for n in ("1", "A1") for q in soldered if n in q["pins"]), soldered[0])
+    one = next((n for n in [*("1", "A1"), *(n for q in soldered for n in q["pins"] if n.endswith("-1"))] if n in have), None)
+    first = next((q for q in soldered if one in q["pins"]), soldered[0])
     smd = any(q["kind"] == "smd" for q in P)
     ox, oy = (0, 0) if smd else first["at"]      # as is the custom: a part on the surface lies by its middle, one with pins by pin 1
     for q in P:
@@ -227,7 +233,7 @@ def mapped(r, seen, No, strokes):
     if key in seen:
         return seen[key]
     word = lambda s: re.sub(r"[^A-Za-z0-9.+-]+", "-", s).strip("-")
-    name = named(f"{word(r['maker'].split('(')[0].strip().split(' ')[0])}_{word(r['mpn'].split(' ')[0])}", seen, key)
+    name = named(f"{word(r['maker'].split('(')[0].strip().split(' ')[0])}_{word(short(r['mpn']))}", seen, key)
     what = f"{p['name']}, {r['maker']} {r['mpn']}, pads as in the maker's drawing".replace('"', "'")
     foot = Foot(name, what, word(p["name"]).lower().replace("-", " "), "smd" if smd else "tht")
     lo = [min([v0] + [q["at"][k] - q["size"][k] / 2 for q in P]) for k, v0 in ((0, x0), (1, y0))]
@@ -257,7 +263,7 @@ def mapped(r, seen, No, strokes):
         strokes(foot, [v for v in steps(x0 - .11, x1 + .11) if free(v, y)], lambda v, y=y: (v, y))
     for x in () if can else (x0 - .11, x1 + .11):
         strokes(foot, [v for v in steps(y0 - .11, y1 + .11) if free(x, v)], lambda v, x=x: (x, v))
-    if "1" in first["pins"] or "A1" in first["pins"]:
+    if one:
         (x, y), (w, h) = first["at"], first["size"]
         spots = [(x, y - h / 2 - .35), (x, y + h / 2 + .35), (x - w / 2 - .35, y), (x + w / 2 + .35, y)]
         spots = [s for s in spots if free(*s)]   # best where the part does not hide it
@@ -272,7 +278,7 @@ def mapped(r, seen, No, strokes):
         for n in q["pins"]:
             if q["kind"] == "tht":
                 slot = isinstance(drill, list) and drill[0] != drill[1]
-                shape = "rect" if n == "1" and not slot else {"rect": "roundrect", "oval": "oval"}.get(q.get("shape")) or ("circle" if w == h else "oval")
+                shape = "rect" if n in ("1", one) and n != "A1" and not slot else {"rect": "roundrect", "oval": "oval"}.get(q.get("shape")) or ("circle" if w == h else "oval")
                 foot.pad(n, x, y, w, h, '"*.Cu" "*.Mask"', shape, drill if slot else drill[0] if isinstance(drill, list) else drill, "thru_hole")
             else:
                 side = "B" if q.get("layer") == "back" else "F"

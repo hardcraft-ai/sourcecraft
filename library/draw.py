@@ -16,6 +16,7 @@ import sys
 import agree
 import make
 import placed
+from placed import short
 import step
 from make import FLAT, GULL, Foot, f, ipc
 from step import box, disc, mark, plate
@@ -702,7 +703,8 @@ def main(readings, out, shapes):
         for p in r["pins"]:                      # the exposed pad goes by the number after the last lead's, as is the custom
             p["ep"] = p["num"] == "EP"
             p["num"] = str(r["package"]["leads"] + 1) if p["ep"] else p["num"]
-        pid = re.sub(r"[^A-Za-z0-9_.+-]+", "-", r["mpn"].split(" ")[0]).strip("-")
+        called = short(r["mpn"])
+        pid = re.sub(r"[^A-Za-z0-9_.+-]+", "-", called).strip("-")
         try:
             way = r["package"].get("lead_form")
             if way == "ball":
@@ -723,7 +725,7 @@ def main(readings, out, shapes):
         if r.get("package_url"):
             source["package_url"] = r["package_url"]
         source.update({k: r[k] for k in ("note", "pins_url", "pins_doc") if r.get(k)})
-        parts.append({"id": pid, "title": f"{r['mpn'].split(' ')[0]}: {r['description']}", "group": r.get("group") or "Circuits", "words": f"{r['maker']} {r['package']['name']}".lower(),
+        parts.append({"id": pid, "title": f"{called}: {r['description']}", "group": r.get("group") or "Circuits", "words": f"{r['maker']} {r['package']['name']}".lower(),
                       "footprint": fp, "symbol": sym.replace("@@", pid).replace('(property "Footprint" ""', f'(property "Footprint" "sourcecraft:{fp}"', 1), "source": source, "reading": r})
     make.HERE = keep
     with open(f"{out}/parts.json", "w") as o:
