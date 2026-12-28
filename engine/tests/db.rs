@@ -129,6 +129,11 @@ fn a_home_of_files_goes_into_the_database_is_used_there_and_comes_back() {
 
     // Changes are written with who made them and why, and what a row was before is kept.
     ok(&["prefer", "P0001"]);
+    // The catalogue's setting of where drawings come from is kept with its other settings.
+    ok(&["settings", "set", "drawings", "library"]);
+    let set = ok(&["settings"]);
+    assert!(set.lines().any(|l| l.contains(" drawings ") && l.contains("library  [catalogue]")), "{set}");
+    ok(&["settings", "set", "drawings", "any"]);
     ok(&["stock", "P0001", "--add", "5", "--place", "B2"]);
     ok(&["init", "other"]);
     let log = ok(&["db", "log"]);
