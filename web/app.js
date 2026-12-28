@@ -510,7 +510,7 @@ function viewPart(id) {
 // The part in the public parts library: its free drawings, and what its maker says of it, with the page it was read on.
 function publicCard(p) {
   const l = p.library;
-  if (!l) return '';
+  if (!l) return p.waits ? `<div class="card"><h3>Free drawings</h3><p><span class="tag warn">not in the parts library</span> This catalogue takes parts into use only from there: the part waits until it is drawn.</p></div>` : '';
   const a = l.attributes || {}, s = l.source || {}, v = (k) => a[k]?.value;
   const said = [['rohs', 'RoHS'], ['reach', 'REACH'], ['msl', 'MSL'], ['lead_finish', 'Lead finish'], ['qualification', 'Qualification'], ['marking', 'Marking'], ['packing', 'Packing']].filter(([k]) => v(k) !== undefined);
   const web = (u) => /^https?:\/\//.test(u || '');

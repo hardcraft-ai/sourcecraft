@@ -341,6 +341,8 @@ with no other library. Without `--write` it only tells what it would do. Run aga
   `sourcecraft cad library DIR` writes SourceCraft's own library out: symbols, footprints and 3D models, CC0. The same
   parts are on parts.hardcraft.ai, from a database of their own (`library/web/schema.sql`), with the datasheet pages each
   was read from and the boards it is known to work on.
+  A catalogue may take its parts into use only from there (`sourcecraft settings set drawings library`): what is new waits in
+  `sourcecraft parts wanted` until the library has drawn it, and no other drawing is offered (`gate()` in `partslib.rs`).
 - **Solder paste.** Drawn into every footprint on its paste layer, so the fab needs nothing else. A lead's pad gets paste over
   the whole pad, or with the maker's margin (`paste_margin` in the reading). The centre pad of a no-lead package gets
   windows of about 1.35 mm with gaps between them (`windows()` in `library/draw.py`): the maker's share of the pad where

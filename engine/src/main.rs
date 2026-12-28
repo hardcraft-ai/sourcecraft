@@ -61,7 +61,8 @@ or the tables of a database, see below)
                                              any command that changes the catalogue publishes them again at its end
   sourcecraft candidates choose PART MPN [--remove]  take a candidate into the catalogue as an alternate of the kind it was judged (or take it back)
   sourcecraft settings [--json]             every setting: what it is now, where it is kept, how it is changed
-  sourcecraft settings set KEY VALUE        the catalogue's: currency, rates (USD=0.92,.. or ecb), a watch limit (or default)
+  sourcecraft settings set KEY VALUE        the catalogue's: currency, rates (USD=0.92,.. or ecb), a watch limit (or default),
+                                             drawings (library: a part comes into use only through the parts library; any)
   sourcecraft currency [CODE] [--rates USD=0.95,..]  the catalogue's own currency: prices summed and compared in it,
                                                at the ECB's rates (taken again daily) or your own
   sourcecraft declare PART [--introduced YEAR] [--rohs-exemption ID,..] [--pfas free|contains|unknown] [--declaration URL]
@@ -163,6 +164,7 @@ A part looked up once (before a symbol, a footprint or a datasheet is searched f
   sourcecraft parts sync                       take its index anew now (else once a day, when it is used); it is searched
                                                on this machine, nothing of the catalogue is sent out
   sourcecraft parts find WORD.. [--json]       its parts by name, number, maker or footprint
+  sourcecraft parts wanted [--json]            the catalogue's parts the library does not have yet, those of products first
   sourcecraft parts add DIR NUMBER.. [--maker M] [--name LIB]  their symbols, footprints and 3D models into the KiCad project
                                                DIR, in its own library DIR/lib; schematics and board are not touched
   sourcecraft parts add DIR --product ID       the same for every part of the product's bill the library has;
@@ -1143,6 +1145,13 @@ fn lookup_cmd(argv: &[String]) -> Result<bool, String> {
         Err(e) if a.get("org").is_some() => return Err(e),
         Err(e) => (None, e),
     };
+    // Drawings only from the parts library: its index must be of today, and asked again for a part it lacks.
+    if let Some(c) = cat.as_ref().filter(|c| sourcecraft::partslib::only(c)) {
+        let p = c.find(word).unwrap_or_else(|| Json::obj(vec![("mpn", word.as_str().into()), ("maker", a.get("maker").unwrap_or("").into())]));
+        if let Err(e) = sourcecraft::partslib::index_for(&p) {
+            eprintln!("sourcecraft: {e}");
+        }
+    }
     let j = sourcecraft::lookup::lookup(cat.as_ref(), &dir, &sourcecraft::digest::dir(), word, a.get("maker"));
     let complete = j.get("missing").map(|m| m.as_arr().is_empty()).unwrap_or(false);
     if a.has("json") {
@@ -1406,6 +1415,21 @@ fn parts_cmd(argv: &[String]) -> Result<bool, String> {
             (Some(at), Some(j)) => println!("library    {at}, {} parts, asked {}", j.get("parts").map(|p| p.as_arr().len()).unwrap_or(0), text(&j, "on")),
         },
         Some("sync") => println!("library    {}: {}", partslib::address().unwrap_or_default(), partslib::sync()?.1),
+        Some("wanted") => {
+            let cat = Catalog::open(a.get("org"))?;
+            let i = partslib::sync()?.0;
+            let active = sourcecraft::products::active_parts(&cat).unwrap_or_default();
+            let out = partslib::wanted(&i, &cat.parts(), &|id| active.contains(id));
+            if a.has("json") {
+                println!("{}", Json::Arr(out).pretty());
+                return Ok(true);
+            }
+            for p in &out {
+                let yes = |k: &str| p.get(k).and_then(|v| v.as_bool()).unwrap_or(false);
+                println!("{:<7} {:<26} {:<26} {}{}", text(p, "id"), text(p, "mpn"), text(p, "maker"), text(p, "package"), if yes("in_products") { "  in a product" } else if yes("preferred") { "  preferred" } else { "" });
+            }
+            println!("wanted     {} parts of {} are not in the parts library yet", out.len(), cat.org);
+        }
         Some("find") => {
             let i = partslib::index()?;
             let found = partslib::search(&i, &a.pos[1..]);
@@ -1486,7 +1510,7 @@ fn parts_cmd(argv: &[String]) -> Result<bool, String> {
                 println!("--write takes the new drawings into {}/lib", dir.display());
             }
         }
-        Some(w) => return Err(format!("parts {w}: sync, find, add or update")),
+        Some(w) => return Err(format!("parts {w}: sync, find, wanted, add or update")),
     }
     Ok(true)
 }
@@ -1769,6 +1793,22 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
                 cat.save(&r.part)?;
                 cat.commit(&format!("Generic: {}", text(&r.part, "id")))?;
             }
+            // Where parts come into use only through the parts library, a new one it lacks is a candidate until drawn.
+            let mut waits = false;
+            if sourcecraft::partslib::only(&cat) {
+                waits = match sourcecraft::partslib::index_for(&r.part) {
+                    Ok((_, has)) => !has,
+                    Err(e) => {
+                        eprintln!("sourcecraft: {e}: whether the parts library has it is not known");
+                        true
+                    }
+                };
+                if waits && !r.existing && sourcecraft::preferred::wished(&r.part) {
+                    r.part.set("preferred", false.into());
+                    cat.save(&r.part)?;
+                    cat.commit(&format!("Candidate {}", text(&r.part, "id")))?;
+                }
+            }
             // The maker's own datasheet, when no seller gave its address or gave another's.
             if let Some(d) = a.get("datasheet") {
                 if !d.starts_with("http") {
@@ -1781,6 +1821,7 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
             if json {
                 let mut j = r.part.clone();
                 j.set("existing", r.existing.into());
+                j.set("waits", waits.into());
                 j.set("said", Json::Arr(r.said.iter().map(|(s, w)| Json::obj(vec![("seller", s.as_str().into()), ("said", w.as_str().into())])).collect()));
                 println!("{}", j.pretty());
                 return Ok(true);
@@ -1789,6 +1830,9 @@ fn catalogue_cmd(sub: &str, argv: &[String]) -> Result<bool, String> {
             println!("           {}", text(&r.part, "description"));
             for (s, w) in &r.said {
                 println!("  {s:<9} {w}");
+            }
+            if waits {
+                println!("  library   {}", sourcecraft::partslib::NOT_YET);
             }
             Ok(true)
         }

@@ -405,6 +405,7 @@ https://parts.hardcraft.ai has symbols, footprints and 3D models drawn from the 
 sourcecraft parts find buck 3 A                # name, number, maker, footprint; the words must all fit
 sourcecraft parts add DIR LP5907MFX-3.3/NOPB   # into the KiCad project DIR: DIR/lib, and the project's library tables
 sourcecraft parts add DIR --product ID         # every part of the product's bill that the library has
+sourcecraft parts wanted                       # the catalogue's parts it does not have yet, those of products first
 sourcecraft parts update DIR                   # drawn anew since, or ended by its maker; --write takes the new drawings
 ```
 
@@ -414,6 +415,9 @@ sourcecraft parts update DIR                   # drawn anew since, or ended by i
   so: tell the user before it goes on a new board.
 - `update` tells first. Go through the changes with the user before `--write`: a part already on the board keeps its old
   copper until it is updated from the library in KiCad, and `its pins have moved` means wires to look at.
+- `sourcecraft settings set drawings library` makes the library the only way into use for a catalogue: a new part it lacks stays a
+  candidate and waits in `parts wanted`, and `prefer` and `cad --symbol` refuse it. The user's decision, for the whole
+  catalogue. Boards drawn before are not touched.
 - When a project has a library of the same name already, `add` asks for another with `--name`.
 - The index is taken once a day and searched on this machine: no part number of the user's leaves it. What the library
   does not have can be asked for on its page; ask the user before sending anything.
