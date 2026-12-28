@@ -190,6 +190,10 @@ def centred(m, turns=0):
     out = {**m, "pads": [{**q, "at": go(*q["at"]), "size": swap(q.get("size")), "drill": swap(q.get("drill"))} for q in m["pads"]],
            "body": [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])]}
     out["edge"] = round(m["edge"] - cy, 4) if m.get("edge") is not None and not turns else None
+    if m.get("can"):
+        c = m["can"]
+        a, b = go(*c["tab"][:2]), go(*c["tab"][2:])
+        out["can"] = {**c, "at": go(*c.get("at", [0, 0])), "tab": [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])]}
     if m.get("opening"):
         o = m["opening"]
         out["opening"] = [o[0] - cx, o[1] - cx, o[2], o[3]] if m.get("mating") == "front" else [o[0] - cx, o[1] - cy, o[2] - cx, o[3] - cy]

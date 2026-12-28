@@ -8,7 +8,8 @@ the maker's `ball_land`, or by IPC-7351B from the ball: 25 % less than a ball of
 A part placed pad by pad (`lead_form` "placed") has `board_map`: {"page", "pads": [{"pins": ["A1", "B12"], "kind": "smd" | "tht" |
 "hole", "layer": "front" | "back", "at": [x, y], "size": [w, h], "shape": "rect" | "oval" | "round", "drill": d or [w, h]}],
 "body": [x0, y0, x1, y1], "edge": y or null, "mating": "front" | "top" | "none", "opening": ..., "tail", "colour"}, seen from above, y
-down, the mating face towards +y.
+down, the mating face towards +y. A round metal can (TO-39) has "can" too: {"at": [x, y] (its middle), "d": diameter, "tab":
+[x0, y0, x1, y1] (the lug that tells which way round it goes), "window": diameter or null}; "body" then takes in both.
 """
 import json
 import math
@@ -131,7 +132,7 @@ def mapped(r, seen, No, strokes):
         dx, dy = max(x0 - a["at"][0], a["at"][0] - x1, 0), max(y0 - a["at"][1], a["at"][1] - y1, 0)
         if max(dx, dy) > 4:
             raise No(f"pad {'/'.join(a['pins']) or 'hole'} stands {max(dx, dy):.1f} mm outside the body")
-    key = ("placed", json.dumps([[(q["pins"], q["kind"], q.get("layer"), q["at"], q["size"], q.get("drill"), q.get("shape")) for q in P], [round(v, 1) for v in (x0, y0, x1, y1)], round(p["height_max"], 1), edge]))
+    key = ("placed", json.dumps([[(q["pins"], q["kind"], q.get("layer"), q["at"], q["size"], q.get("drill"), q.get("shape")) for q in P], [round(v, 1) for v in (x0, y0, x1, y1)], round(p["height_max"], 1), edge] + ([m["can"]] if m.get("can") else [])))
     if key in seen:
         return seen[key]
     word = lambda s: re.sub(r"[^A-Za-z0-9.+-]+", "-", s).strip("-")
@@ -144,14 +145,26 @@ def mapped(r, seen, No, strokes):
     down, up = (lambda v: math.floor((v - room) * 100 + 1e-6) / 100), (lambda v: math.ceil((v + room) * 100 - 1e-6) / 100)
     foot.path("F.CrtYd", [(down(lo[0]), down(lo[1])), (up(hi[0]), down(lo[1])), (up(hi[0]), up(hi[1])), (down(lo[0]), up(hi[1]))], .05)
     foot.top, foot.low = down(lo[1]), up(hi[1])
-    foot.path("F.Fab", [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], .1)
+    can = m.get("can")
+    if can:                                      # round: the tab on the silkscreen tells which way it goes
+        (cx, cy), r = [v - o for v, o in zip(can.get("at", [0, 0]), (ox, oy))], can["d"] / 2
+        tab = [v - o for v, o in zip(can["tab"], (ox, oy, ox, oy))]
+        lug = lambda by: [(x, y) for x, y in ((tab[0] - by, tab[1] - by), (tab[2] + by, tab[1] - by), (tab[2] + by, tab[3] + by), (tab[0] - by, tab[3] + by))]
+        for layer, by, w in (("F.Fab", 0, .1), ("F.SilkS", .11, .12)):
+            foot.circle(layer, (cx, cy), r + by, w)
+            corners = lug(by)
+            for a, b in zip(corners, corners[1:] + corners[:1]):
+                if max(math.dist(a, (cx, cy)), math.dist(b, (cx, cy))) > r + by and math.dist(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), (cx, cy)) > r + by - .05:
+                    foot.line(layer, a, b, w)
+    else:
+        foot.path("F.Fab", [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], .1)
     if edge is not None:
         foot.line("Dwgs.User", (lo[0], edge), (hi[0], edge), .1)
     free = lambda x, y: (edge is None or y < edge - .25) and all(abs(x - q["at"][0]) > q["size"][0] / 2 + .2 or abs(y - q["at"][1]) > q["size"][1] / 2 + .2 for q in P if q.get("layer") != "back")
     steps = lambda a, b: [a + (b - a) * i / max(1, round((b - a) / .05)) for i in range(max(1, round((b - a) / .05)) + 1)]
-    for y in (y0 - .11, y1 + .11):
+    for y in () if can else (y0 - .11, y1 + .11):
         strokes(foot, [v for v in steps(x0 - .11, x1 + .11) if free(v, y)], lambda v, y=y: (v, y))
-    for x in (x0 - .11, x1 + .11):
+    for x in () if can else (x0 - .11, x1 + .11):
         strokes(foot, [v for v in steps(y0 - .11, y1 + .11) if free(x, v)], lambda v, x=x: (x, v))
     if "1" in first["pins"] or "A1" in first["pins"]:
         (x, y), (w, h) = first["at"], first["size"]
@@ -177,6 +190,11 @@ def mapped(r, seen, No, strokes):
 
     h, col = p["height_max"], COLOURS.get(m.get("colour"), "black")
     solids, tail = [box(col, x0, x1, -y1, -y0, .05, h)], m.get("tail") or 2.5
+    if can:
+        about = lambda q: [(cx + x, -cy + y) for x, y in disc(q)]
+        solids = [plate(col, about(r), .05, h), box("steel", tab[0], tab[2], -tab[3], -tab[1], .05, .4)]
+        if can.get("window"):
+            solids.append(plate("grey" if col == "black" else "dark", about(can["window"] / 2), h, h + .01))
     o = m.get("opening")
     if o and m.get("mating") == "front":         # the mouth, told as x0, x1 and the heights z0, z1
         solids.append(box("dark" if col != "black" else "grey", o[0] - ox, o[1] - ox, -y1 - .02, -y1, max(.06, o[2]), min(o[3], h - .01)))
@@ -191,5 +209,9 @@ def mapped(r, seen, No, strokes):
             solids.append(box("tin", x - w * .35, x + w * .35, -y - l * .45, -y + l * .45, -1.8, -1.6))
         else:
             solids.append(box("tin", x - w * .4, x + w * .4, -y - l * .4, -y + l * .4, 0, .15))
+    if can:                                      # the mark beside the window
+        q = (can.get("window") or 0) / 2
+        make.save(name, what, solids + mark("etch" if col in ("steel", "white") else "mark", cx, -cy - (r + q) / 2 if q else -cy, h, min((r - q) * .4, 1.5)))
+        return name
     make.save(name, what, solids + mark("etch" if col in ("steel", "white") else "mark", (x0 + x1) / 2, -(y0 + y1) / 2, h + (.01 if o and m.get("mating") == "top" else 0), min((x1 - x0) * .3, (y1 - y0) * .4, 2)))
     return name
