@@ -228,7 +228,7 @@ pub fn taken(source: &str) -> Option<(&str, &str)> {
 }
 
 fn open(dir: &Path, name: Option<&str>) -> Result<Shelf, String> {
-    let dir = std::fs::canonicalize(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let dir = crate::cadlib::whole_path(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let pro = std::fs::read_dir(&dir).map_err(|e| e.to_string())?.filter_map(|e| e.ok().map(|e| e.path())).find(|p| p.extension().is_some_and(|e| e == "kicad_pro")).ok_or_else(|| format!("{}: no KiCad project (*.kicad_pro)", dir.display()))?;
     let told = std::fs::read_to_string(dir.join("lib/library.json")).ok().and_then(|t| Json::parse(&t).ok()).unwrap_or_else(|| Json::obj(vec![]));
     let had = text(&told, "library");

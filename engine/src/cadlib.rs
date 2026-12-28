@@ -308,6 +308,18 @@ pub(crate) fn with_model(kicad_mod: &str, path: &str) -> String {
     m
 }
 
+/// A folder's whole path. Windows gives it as `\\?\C:\…`, in which a `/` does not part folders and which KiCad does not
+/// know: the plain form is given instead.
+pub fn whole_path(p: &Path) -> std::io::Result<PathBuf> {
+    let w = std::fs::canonicalize(p)?;
+    Ok(w.to_str().and_then(plain_path).map(PathBuf::from).unwrap_or(w))
+}
+
+fn plain_path(p: &str) -> Option<String> {
+    let rest = p.strip_prefix(r"\\?\")?;
+    Some(rest.strip_prefix(r"UNC\").map(|r| format!(r"\\{r}")).unwrap_or_else(|| rest.to_string()))
+}
+
 /// How a file is named in KiCad: from the project's folder (`${KIPRJMOD}`) when it lies inside one, so
 /// that the project can be moved to another machine; else by its whole path.
 pub(crate) fn named_from_project(file: &Path) -> String {
@@ -967,6 +979,13 @@ fn checked(cat: &Catalog, p: &Json, facts_dir: &Path) -> (Vec<(&'static str, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_windows_path_is_given_in_its_plain_form() {
+        assert_eq!(plain_path(r"\\?\C:\a\b").as_deref(), Some(r"C:\a\b"));
+        assert_eq!(plain_path(r"\\?\UNC\host\share\b").as_deref(), Some(r"\\host\share\b"));
+        assert!(plain_path("/a/b").is_none() && plain_path(r"C:\a").is_none());
+    }
 
     #[test]
     fn a_symbol_is_cut_from_its_library_by_name() {

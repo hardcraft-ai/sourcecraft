@@ -114,7 +114,7 @@ fn told_before(lib: &Path) -> BTreeMap<(String, String), (String, String)> {
 
 /// Gather the project's library; `write` does it, else it is only told. True when nothing is missing.
 pub fn gather(cat: Option<&Catalog>, dir: &Path, name: Option<&str>, write: bool, check_models: bool) -> Result<bool, String> {
-    let dir = &std::fs::canonicalize(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let dir = &crate::cadlib::whole_path(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let pro = std::fs::read_dir(dir).map_err(|e| e.to_string())?.filter_map(|e| e.ok().map(|e| e.path())).find(|p| p.extension().is_some_and(|e| e == "kicad_pro")).ok_or_else(|| format!("{}: no KiCad project (*.kicad_pro)", dir.display()))?;
     let stem = pro.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     // A library made before keeps its name.
