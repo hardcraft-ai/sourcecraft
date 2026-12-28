@@ -260,9 +260,9 @@ def agree(a, b, settled=None):
     if a.get("not_found") or b.get("not_found"):
         return None, ["no datasheet: " + (a.get("not_found") or b.get("not_found"))]
     kind = {d["package"].get("lead_form") for d in (a, b)}
-    if len(kind) > 1 and kind & {"ball", "placed"}:
+    if len(kind) > 1 and kind & {"ball", "placed", "can", "axial"}:
         return None, [f"lead_form: {a['package'].get('lead_form')} or {b['package'].get('lead_form')}"]
-    placed, ball = kind == {"placed"}, kind == {"ball"}
+    placed, ball, wire = kind == {"placed"}, kind == {"ball"}, kind <= {"can", "axial"}
     if placed:
         (a, sa), (b, sb) = one_shell(a), one_shell(b)
     why, pins = [d["blocker"] for d in (a, b) if d.get("blocker")], []
@@ -309,7 +309,7 @@ def agree(a, b, settled=None):
     if pa["leads"] != pb["leads"] or pa["mount"] != pb["mount"]:
         why.append(f"leads: {pa['leads']} {pa['mount']} or {pb['leads']} {pb['mount']}")
     package = {k: pa.get(k) for k in ("maker_code", "name", "leads", "mount")}
-    for k in ("height_max",) if placed else ("body_along", "body_across", "height_max") if ball else MEASURES:
+    for k in ("height_max",) if placed else ("body_along", "body_across", "height_max") if ball else ("height_max",) if wire else MEASURES:
         u, v = pa.get(k), pb.get(k)
         if u is None and v is None:
             continue
@@ -332,7 +332,13 @@ def agree(a, b, settled=None):
         why += [f"balls that stand in two places: {', '.join(apart[:8])}"] if apart else []
         why += [] if close(ga["ball"], gb["ball"]) else [f"ball: {ga['ball']} or {gb['ball']}"]
         package.update(grid=ga, pitch=min(v for v in ga["pitch"] if v), balls={p["num"]: [round(x, 4) for x in u(p["num"])] for p in A if p["num"] not in lost})
-    for k in ("lead_form",) if placed or ball else MAY:
+    if wire:                                     # the can's or the body's own measures; the pitch only when both are told one
+        if not close(pa.get("pitch"), pb.get("pitch")) and (pa.get("pitch") or pb.get("pitch")):
+            why.append(f"pitch: {pa.get('pitch')} or {pb.get('pitch')}")
+        u, v = ({k: x for k, x in p["round"].items() if x} for p in (pa, pb))
+        why += [f"{k}: {u.get(k)} or {v.get(k)}" for k in sorted(set(u) | set(v)) if not near(u.get(k), v.get(k))]
+        package.update(round=u, pitch=pa.get("pitch"))
+    for k in ("lead_form",) if placed or ball or wire else MAY:
         u, v = pa.get(k), pb.get(k)
         if u != v and not (k in ("places", "radial", "other_leads") and u and v and near(u, v)) and not (k in ("row_spacing", "span_along") and u is not None and v is not None and close(u, v)):
             why.append(f"{k}: {u} or {v}")

@@ -16,6 +16,7 @@ import sys
 import agree
 import make
 import placed
+from placed import short
 import step
 from make import FLAT, GULL, Foot, f, ipc
 from step import box, disc, mark, plate
@@ -518,11 +519,24 @@ def passive(r):
     return next((k for k, w in (("R", r"\bresistor\b"), ("C", r"\bcapacitor\b"), ("L", r"\binductor\b")) if re.search(w, d)), None)
 
 
+def poles(r):
+    """A capacitor that has a plus and a minus; its plus must be on pin 1, as the shape and the footprint have it."""
+    if passive(r) != "C":
+        return False
+    n = {str(p["num"]): p["name"].strip().replace("\u2212", "-").replace("\u2013", "-") for p in r["pins"]}
+    if n == {"1": "+", "2": "-"}:
+        return True
+    if set(n.values()) & {"+", "-"} or re.search(r"electrolytic|tantalum|polymer|polari[sz]ed", r["description"].lower()) and "unpolari" not in r["description"].lower().replace("non-", "un").replace("bi-", "un"):
+        raise No("a polarised capacitor whose plus is not told to be on pin 1")
+    return False
+
+
 def plain(r, shapes):
     """The shape every resistor, capacitor and coil has."""
     k = passive(r)
     if not k:
         return None
+    k = "C_Polarized" if k == "C" and poles(r) else k
     body = re.sub(r'(\(property "Description" ")[^"]*', lambda m: m[1] + r["description"].replace('"', "'"), shapes[k])
     return re.sub(rf'(\(symbol |"Value" )"{k}(_\d_\d)?"', lambda m: f'{m[1]}"@@{m[2] or ""}"', body)
 
@@ -689,13 +703,16 @@ def main(readings, out, shapes):
         for p in r["pins"]:                      # the exposed pad goes by the number after the last lead's, as is the custom
             p["ep"] = p["num"] == "EP"
             p["num"] = str(r["package"]["leads"] + 1) if p["ep"] else p["num"]
-        pid = re.sub(r"[^A-Za-z0-9_.+-]+", "-", r["mpn"].split(" ")[0]).strip("-")
+        called = short(r["mpn"])
+        pid = re.sub(r"[^A-Za-z0-9_.+-]+", "-", called).strip("-")
         try:
             way = r["package"].get("lead_form")
             if way == "ball":
                 fp = placed.grid(r["package"], seen, r.get("land_pattern") or {}, No, strokes)
             elif way == "placed":
                 fp = placed.mapped(r, seen, No, strokes)
+            elif way in ("can", "axial"):
+                fp = placed.wires(r, "CP" if poles(r) else passive(r) or ("D" if cathode(r) == 1 else None), seen, No)
             else:
                 fp = footprint(r["package"], f"{out}/sourcecraft.pretty", f"{out}/sourcecraft.3dshapes", seen, r.get("land_pattern"), cathode(r), passive(r) if passive(r) in ("R", "C") and form(r["package"]) == "leadless" else None)
             sym = symbol(r, shapes)
@@ -708,7 +725,7 @@ def main(readings, out, shapes):
         if r.get("package_url"):
             source["package_url"] = r["package_url"]
         source.update({k: r[k] for k in ("note", "pins_url", "pins_doc") if r.get(k)})
-        parts.append({"id": pid, "title": f"{r['mpn'].split(' ')[0]}: {r['description']}", "group": r.get("group") or "Circuits", "words": f"{r['maker']} {r['package']['name']}".lower(),
+        parts.append({"id": pid, "title": f"{called}: {r['description']}", "group": r.get("group") or "Circuits", "words": f"{r['maker']} {r['package']['name']}".lower(),
                       "footprint": fp, "symbol": sym.replace("@@", pid).replace('(property "Footprint" ""', f'(property "Footprint" "sourcecraft:{fp}"', 1), "source": source, "reading": r})
     make.HERE = keep
     with open(f"{out}/parts.json", "w") as o:
