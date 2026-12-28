@@ -10,6 +10,10 @@ A part placed pad by pad (`lead_form` "placed") has `board_map`: {"page", "pads"
 "body": [x0, y0, x1, y1], "edge": y or null, "mating": "front" | "top" | "none", "opening": ..., "tail", "colour"}, seen from above, y
 down, the mating face towards +y. A round metal can (TO-39) has "can" too: {"at": [x, y] (its middle), "d": diameter, "tab":
 [x0, y0, x1, y1] (the lug that tells which way round it goes), "window": diameter or null}; "body" then takes in both.
+
+A can standing on two leads (`lead_form` "can") and a part with a wire at each end (`lead_form` "axial") have `package.round`:
+{"d": [nominal, greatest], "length" (axial: the greatest), "lead": the wire's diameter, "hole": the maker's or null, "snap": true
+for snap-in terminals, "lead" being their greatest width}. Pin 1 of a polarised capacitor is its plus.
 """
 import json
 import math
@@ -89,6 +93,93 @@ def grid(p, seen, m, No, strokes):
     r = min(bw, bl) * .03
     solids.append(plate("mark", [(x - bw / 2 + r * 3, y + bl / 2 - r * 3) for x, y in disc(r, 16)], h, h + .01))
     make.save(name, what, solids + mark("mark", 0, 0, h, min(bw * .3, bl * .5, 3)))
+    return name
+
+
+def wires(r, kind, seen, No):
+    """A can on two leads, or a body lying between its two wires. `kind` is R, C or L, "CP" for a polarised capacitor, "D" for a
+    diode with its cathode on pin 1. Pin 1 is the origin, pin 2 to the right of it."""
+    p, o, can = r["package"], r["package"]["round"], r["package"]["lead_form"] == "can"
+    if not kind:
+        raise No("neither a resistor, a capacitor, a coil nor a diode: how it is drawn is not known")
+    d, most, lead, h = *o["d"], o["lead"], p["height_max"]
+    hole = o.get("hole")
+    if not hole and o.get("snap"):
+        raise No("the maker's hole for the snap-in terminals is not told")
+    ours = not hole
+    hole = hole or math.ceil((lead + .25) * 10 - 1e-6) / 10      # 0.2 over the wire and its tolerance, IPC-2222 level B
+    if hole < lead + .1 and not o.get("snap"):
+        raise No(f"a hole of {f(hole)} mm is too tight for a wire of {f(lead)} mm")
+    e = p.get("pitch")
+    bent = not can and not e
+    if bent:                                     # room to bend the wire: straight for 0.8 mm at least, then a radius of 1.5 wires
+        e = math.ceil((o["length"] + 2 * (max(.8, lead) + 1.5 * lead)) / 2.54 - 1e-6) * 2.54
+    if not can and e < o["length"] + 2 * lead:
+        raise No("the holes stand closer than the body lets the wires be bent")
+    pad = round(hole + (2 if o.get("snap") else .8), 2)
+    if e - pad < .5:
+        pad = round(hole + .6, 2)
+    if e - pad < .3 or can and e > most:
+        raise No(f"holes at {f(e)} mm do not suit a can of {f(d)} mm and pads of {f(pad)} mm")
+    key = ("wires", kind, can, bool(o.get("snap")), d, most, h, lead, hole, e, o.get("length"))
+    if key in seen:
+        return seen[key]
+    n, mid = (lambda v: f(round(v, 2))), e / 2
+    if can:
+        name = named(f"{kind}_{'SnapIn' if o.get('snap') else 'Radial'}_D{n(d)}mm_H{n(h)}mm_P{n(e)}mm", seen, key)
+        what = f"{'Polarised capacitor, plus on pin 1' if kind == 'CP' else 'Round part'}, {'snap-in' if o.get('snap') else 'radial'} can {n(d)} mm (at most {n(most)}), {n(h)} mm high, leads {n(lead)} mm at {n(e)} mm"
+    else:
+        name = named(f"{kind}_Axial_D{n(d)}mm_L{n(o['length'])}mm_P{n(e)}mm", seen, key)
+        what = f"Axial part lying down, body {n(d)} x {n(o['length'])} mm, wires {n(lead)} mm" + (", bent as short as the wire allows on a 2.54 mm grid" if bent else f", holes at {n(e)} mm as the maker has them")
+    what += f", holes {n(hole)} mm" + ("" if ours else " as in the maker's drawing")
+    foot, R = Foot(name, what, ("capacitor electrolytic radial" if kind == "CP" else "axial" if not can else "radial"), "tht"), most / 2
+    up = lambda v: math.ceil(v * 100 - 1e-6) / 100
+    if can:
+        foot.circle("F.CrtYd", (mid, 0), up(R + .25), .05)
+        foot.circle("F.Fab", (mid, 0), d / 2, .1)
+        foot.circle("F.SilkS", (mid, 0), R + .11, .12)
+        foot.top, foot.low = -up(R + .25), up(R + .25)
+        if kind == "CP":                         # a plus outside, where the can does not hide it, and one on the drawing
+            a, s = (R + 1.0) * math.cos(math.pi / 4), .4
+            for layer, x, y, w in (("F.SilkS", mid - a, -a, .12), ("F.Fab", mid - d * .3, -d * .22, .1)):
+                foot.line(layer, (x - s, y), (x + s, y), w)
+                foot.line(layer, (x, y - s), (x, y + s), w)
+    else:
+        l = o["length"] / 2
+        x, y = up(mid + pad / 2 + .25), up(max(R, pad / 2) + .25)
+        foot.path("F.CrtYd", [(mid - x, -y), (mid + x, -y), (mid + x, y), (mid - x, y)], .05)
+        foot.top, foot.low = -y, y
+        foot.path("F.Fab", [(mid - l, -d / 2), (mid + l, -d / 2), (mid + l, d / 2), (mid - l, d / 2)], .1)
+        foot.path("F.SilkS", [(mid - l - .11, -R - .11), (mid + l + .11, -R - .11), (mid + l + .11, R + .11), (mid - l - .11, R + .11)], .12)
+        for s in (-1, 1):
+            a, b = mid - l - .11, pad / 2 + .2
+            foot.line("F.Fab", (mid + s * l, 0), (mid + s * mid, 0), .1)
+            if a - b > .1:
+                foot.line("F.SilkS", (mid + s * (mid - b), 0), (mid + s * (mid - a), 0), .12)
+        if kind == "D":
+            for layer, w in (("F.SilkS", .12), ("F.Fab", .1)):
+                foot.line(layer, (mid - l * .6, -R), (mid - l * .6, R), w)
+    for k, x in ((1, 0), (2, e)):
+        foot.pad(k, x, 0, pad, pad, '"*.Cu" "*.Mask"', "rect" if k == 1 and kind in ("CP", "D") else "circle", hole, "thru_hole")
+    foot.write(name)
+
+    about = lambda x, y, q, k=32: [(x + u, y + v) for u, v in disc(q, k)]
+    if can:
+        r0 = d / 2
+        solids = [plate("black", about(mid, 0, r0), .05, h - .02), plate("steel", about(mid, 0, r0 * .88), h - .02, h)]
+        if kind == "CP":                         # the light stripe down the minus side
+            arc = [(mid + (r0 + .03) * math.cos(t), (r0 + .03) * math.sin(t)) for t in (math.radians(-22 + 44 * i / 8) for i in range(9))]
+            solids.append(plate("mark", arc, h * .06, h * .97))
+        solids += [plate("tin", about(x, 0, min(lead, hole) / 2 if not o.get("snap") else hole * .4, 12), -3, .06) for x in (0, e)]
+        return make.save(name, what, solids + mark("etch", mid, 0, h, min(r0 * .6, 3))) or name
+    l, b = o["length"] / 2, lead / 2
+    lie = lambda col, x0, x1, q, k=24: (col, [(x0, u, R + v) for u, v in disc(q, k)], [(x1, u, R + v) for u, v in disc(q, k)])
+    solids = [lie({"R": "tan", "D": "black"}.get(kind, "green"), mid - l, mid + l, R)]
+    if kind == "D":
+        solids.append(lie("mark", mid - l * .8, mid - l * .55, R + .01))
+    for s in (-1, 1):
+        solids += [lie("tin", *sorted((mid + s * l, mid + s * (mid + b))), b, 12), plate("tin", about(mid + s * mid, 0, b, 12), -3, R)]
+    make.save(name, what, solids + mark("tanmark" if kind == "R" else "mark", mid, 0, 2 * R - .01, min(R * .8, l * .5, 2)))
     return name
 
 
