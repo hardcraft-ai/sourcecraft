@@ -143,6 +143,12 @@ class Foot:
         x, y = at
         self.shaped(n, x, y, anchor, "(gr_poly (pts " + " ".join(f"(xy {f(u - x)} {f(v - y)})" for u, v in pts) + ") (width 0) (fill yes))", **more)
 
+    def keepout(self, x0, y0, x1, y1, name="antenna"):
+        """An area where the board has no copper on any layer: no tracks, vias or pours; the part itself lies over it."""
+        pts = " ".join(f"(xy {f(x)} {f(y)})" for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)))
+        self.out.append(f'(zone (net 0) (net_name "") (layers "*.Cu") (uuid "{self.id()}") (name "{name}") (hatch edge 0.5) (connect_pads (clearance 0)) (min_thickness 0.25) '
+                        f'(keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (copperpour not_allowed) (footprints allowed)) (fill (thermal_gap 0.5) (thermal_bridge_width 0.5)) (polygon (pts {pts})))')
+
     def yard(self, x, y):                      # on a 0.01 grid, outwards
         up = lambda v: math.ceil(v * 100 - 1e-6) / 100
         self.top, self.low = -up(y), up(y)

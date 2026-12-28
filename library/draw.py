@@ -569,7 +569,7 @@ def wired(r):
                       '\t\t(symbol "@@_0_1"', *body, "\t\t)", '\t\t(symbol "@@_1_1"', *pins, "\t\t)", "\t\t(embedded_fonts no)", "\t)"])
 
 
-MANY = 100                                       # a part on more balls than this is drawn in units: one box would not fit a sheet
+MANY = 100                                       # a part on more balls or pads than this is drawn in units: one box would not fit a sheet
 
 
 def reference(r):
@@ -607,7 +607,7 @@ def symbol(r, shapes):
     own = transistor(r, shapes) or diode(r, shapes) or plain(r, shapes) or wired(r)
     if own:
         return own
-    if len(r["pins"]) <= MANY or r["package"].get("lead_form") != "ball":
+    if len(r["pins"]) <= MANY or r["package"].get("lead_form") not in ("ball", "placed"):
         return boxed(r, [r["pins"]])
     return boxed(r, split(r["pins"]))
 

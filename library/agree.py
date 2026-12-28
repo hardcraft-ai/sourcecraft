@@ -194,6 +194,8 @@ def centred(m, turns=0):
         c = m["can"]
         a, b = go(*c["tab"][:2]), go(*c["tab"][2:])
         out["can"] = {**c, "at": go(*c.get("at", [0, 0])), "tab": [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])]}
+    if m.get("keepouts"):
+        out["keepouts"] = sorted([min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])] for a, b in ((go(*k[:2]), go(*k[2:])) for k in m["keepouts"]))
     if m.get("opening"):
         o = m["opening"]
         out["opening"] = [o[0] - cx, o[1] - cx, o[2], o[3]] if m.get("mating") == "front" else [o[0] - cx, o[1] - cy, o[2] - cx, o[3] - cy]
@@ -205,11 +207,17 @@ def map_off(u, v):
     pair = lambda x: x if isinstance(x, list) else [x, x] if x is not None else None
     same = lambda x, y, by: x is None and y is None or x is not None and y is not None and all(abs(i - j) <= by for i, j in zip(pair(x), pair(y)))
     left, off = list(v["pads"]), []
+    ku, kv = u.get("keepouts") or [], v.get("keepouts") or []
+    if len(ku) != len(kv) or any(abs(i - j) > .11 for a, b in zip(ku, kv) for i, j in zip(a, b)):
+        off.append(f"kept free of copper: {ku} or {kv}")
     for q in u["pads"]:
         fit = next((w for w in left if set(w["pins"]) == set(q["pins"]) and w["kind"] == q["kind"] and w.get("layer", "front") == q.get("layer", "front")
                     and same(w["at"], q["at"], .051) and same(w.get("drill"), q.get("drill"), .051) and same(w.get("size"), q.get("size"), .051 if q["kind"] == "tht" else .021)), None)
         if fit:
             left.remove(fit)
+            a, b = q.get("paste"), fit.get("paste")
+            if a is not b and not (isinstance(a, list) and isinstance(b, list) and same(a, b, .021)):
+                off.append(f"pad {'/'.join(q['pins'])}: paste {a} or {b}")
         else:
             near_ = min((w for w in v["pads"] if set(w["pins"]) == set(q["pins"]) and w["kind"] == q["kind"]), key=lambda w: abs(w["at"][0] - q["at"][0]) + abs(w["at"][1] - q["at"][1]), default=None)
             tell = lambda w: f"at {w['at']} size {w.get('size')}" + (f" drill {w['drill']}" if w.get("drill") else "")
@@ -248,7 +256,7 @@ def lay(d, s):
     pins = [{**p, "num": named[p["name"]]} if not str(p["num"]).isdigit() or int(p["num"]) >= min(int(k) for k in named.values()) else p for p in pins] if named else pins
     pins = sorted(pins, key=lambda p: int(p["num"])) if named else pins
     newer = {k: s[k] for k in ("datasheet", "pin_page", "package_url", "attributes", "coils", "contacts") if k in s}      # a later issue of the datasheet: its pages with it
-    return {**d, **newer, "blocker": None, "pins": pins, "package": {**d["package"], **(s.get("package") or {})}, "land_pattern": {**(s.get("land_pattern") or d.get("land_pattern") or {}), "as_printed": True} if s.get("land_as_printed") else s.get("land_pattern") or d.get("land_pattern"), **({"board_map": s["board_map"]} if s.get("board_map") else {})}
+    return {**d, **newer, "blocker": None, "pins": pins, "package": {**d["package"], **(s.get("package") or {})}, "land_pattern": {**(s.get("land_pattern") or d.get("land_pattern") or {}), "as_printed": True} if s.get("land_as_printed") else s.get("land_pattern") or d.get("land_pattern"), **({"board_map": s["board_map"]} if s.get("board_map") else {"board_map": {**d["board_map"], "blocks": s["blocks"]}} if s.get("blocks") and d.get("board_map") else {})}
 
 
 def agree(a, b, settled=None):

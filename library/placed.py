@@ -10,6 +10,9 @@ A part placed pad by pad (`lead_form` "placed") has `board_map`: {"page", "pads"
 "body": [x0, y0, x1, y1], "edge": y or null, "mating": "front" | "top" | "none", "opening": ..., "tail", "colour"}, seen from above, y
 down, the mating face towards +y. A round metal can (TO-39) has "can" too: {"at": [x, y] (its middle), "d": diameter, "tab":
 [x0, y0, x1, y1] (the lug that tells which way round it goes), "window": diameter or null}; "body" then takes in both.
+A module has more: "keepouts": [[x0, y0, x1, y1], ...] where the maker wants no copper on any layer (an antenna), and a pad's "paste":
+[w, h] for a stencil opening of another size than the pad, or false for none. "blocks": [[colour, x0, y0, x1, y1, z0, z1], ...] are the
+boxes its model is built of in place of the one plain box, measured from the middle of all the pads; they are for the eye only.
 
 A can standing on two leads (`lead_form` "can") and a part with a wire at each end (`lead_form` "axial") have `package.round`:
 {"d": [nominal, greatest], "length" (axial: the greatest), "lead": the wire's diameter, "hole": the maker's or null, "snap": true
@@ -217,6 +220,11 @@ def mapped(r, seen, No, strokes):
     if x1 - x0 < .3 or y1 - y0 < .3:
         raise No("the body has no size")
     edge = None if m.get("edge") is None else m["edge"] - oy
+    keep = [[v - o for v, o in zip(k, (ox, oy, ox, oy))] for k in m.get("keepouts") or []]
+    for k in keep:
+        for q in soldered:
+            if all(k[i] - q["size"][i] / 2 < q["at"][i] < k[i + 2] + q["size"][i] / 2 for i in (0, 1)):
+                raise No(f"pad {'/'.join(q['pins'])} lies where the maker wants no copper")
     for i, a in enumerate(P):
         for b in P[i + 1:]:
             if a["kind"] != "hole" != b["kind"] and set(a["pins"]) & set(b["pins"]) or a["kind"] == b["kind"] == "smd" and a.get("layer", "front") != b.get("layer", "front"):
@@ -229,7 +237,8 @@ def mapped(r, seen, No, strokes):
         dx, dy = max(x0 - a["at"][0], a["at"][0] - x1, 0), max(y0 - a["at"][1], a["at"][1] - y1, 0)
         if max(dx, dy) > 4:
             raise No(f"pad {'/'.join(a['pins']) or 'hole'} stands {max(dx, dy):.1f} mm outside the body")
-    key = ("placed", json.dumps([[(q["pins"], q["kind"], q.get("layer"), q["at"], q["size"], q.get("drill"), q.get("shape")) for q in P], [round(v, 1) for v in (x0, y0, x1, y1)], round(p["height_max"], 1), edge] + ([m["can"]] if m.get("can") else [])))
+    key = ("placed", json.dumps([[(q["pins"], q["kind"], q.get("layer"), q["at"], q["size"], q.get("drill"), q.get("shape")) for q in P], [round(v, 1) for v in (x0, y0, x1, y1)], round(p["height_max"], 1), edge] + ([m["can"]] if m.get("can") else [])
+                                + ([keep, [q.get("paste") for q in P], m.get("blocks")] if keep or m.get("blocks") or any("paste" in q for q in P) else [])))
     if key in seen:
         return seen[key]
     word = lambda s: re.sub(r"[^A-Za-z0-9.+-]+", "-", s).strip("-")
@@ -255,6 +264,8 @@ def mapped(r, seen, No, strokes):
                     foot.line(layer, a, b, w)
     else:
         foot.path("F.Fab", [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], .1)
+    for k in keep:
+        foot.keepout(*k)
     if edge is not None:
         foot.line("Dwgs.User", (lo[0], edge), (hi[0], edge), .1)
     free = lambda x, y: (edge is None or y < edge - .25) and all(abs(x - q["at"][0]) > q["size"][0] / 2 + .2 or abs(y - q["at"][1]) > q["size"][1] / 2 + .2 for q in P if q.get("layer") != "back")
@@ -282,11 +293,19 @@ def mapped(r, seen, No, strokes):
                 foot.pad(n, x, y, w, h, '"*.Cu" "*.Mask"', shape, drill if slot else drill[0] if isinstance(drill, list) else drill, "thru_hole")
             else:
                 side = "B" if q.get("layer") == "back" else "F"
-                foot.pad(n, x, y, w, h, f'"{side}.Cu" "{side}.Mask" "{side}.Paste"', {"oval": "oval", "round": "circle"}.get(q.get("shape")))
+                paste, more = q.get("paste"), ""
+                if paste:                        # the maker's stencil: KiCad takes one margin for the whole pad
+                    by = (paste[0] - w) / 2
+                    if abs(by - (paste[1] - h) / 2) > .011:
+                        raise No(f"the stencil of pad {n} is not larger alike on all sides")
+                    more = f"(solder_paste_margin {f(by)})"
+                foot.pad(n, x, y, w, h, f'"{side}.Cu" "{side}.Mask"' + ("" if paste is False else f' "{side}.Paste"'), {"oval": "oval", "round": "circle"}.get(q.get("shape")), more=more)
     foot.write(name)
 
     h, col = p["height_max"], COLOURS.get(m.get("colour"), "black")
     solids, tail = [box(col, x0, x1, -y1, -y0, .05, h)], m.get("tail") or 2.5
+    if m.get("blocks"):
+        solids = [box(c, a - ox, d - ox, oy - e, oy - b, z0, z1) for c, a, b, d, e, z0, z1 in m["blocks"]]
     if can:
         about = lambda q: [(cx + x, -cy + y) for x, y in disc(q)]
         solids = [plate(col, about(r), .05, h), box("steel", tab[0], tab[2], -tab[3], -tab[1], .05, .4)]
@@ -310,5 +329,8 @@ def mapped(r, seen, No, strokes):
         q = (can.get("window") or 0) / 2
         make.save(name, what, solids + mark("etch" if col in ("steel", "white") else "mark", cx, -cy - (r + q) / 2 if q else -cy, h, min((r - q) * .4, 1.5)))
         return name
+    if m.get("blocks"):                          # the mark on the last of them
+        _, x0, y0, x1, y1, _, h = m["blocks"][-1]
+        x0, y0, x1, y1, o = x0 - ox, y0 - oy, x1 - ox, y1 - oy, None
     make.save(name, what, solids + mark("etch" if col in ("steel", "white") else "mark", (x0 + x1) / 2, -(y0 + y1) / 2, h + (.01 if o and m.get("mating") == "top" else 0), min((x1 - x0) * .3, (y1 - y0) * .4, 2)))
     return name
