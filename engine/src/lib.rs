@@ -17,6 +17,7 @@ pub mod life;
 pub mod lookup;
 pub mod makers;
 pub mod money;
+pub mod partslib;
 pub mod preferred;
 pub mod products;
 pub mod publish;

@@ -396,6 +396,28 @@ lines with the user, then `--write`, and check that KiCad's ERC, DRC and netlist
 the user on the new revision of the board. Never change a footprint or symbol silently: take it again
 (`cad take PART --again`), so the old one is kept in the archive and the change is logged.
 
+### Free drawings from the parts library
+
+https://parts.hardcraft.ai has symbols, footprints and 3D models drawn from the makers' datasheets, free for any use
+(CC0). Ask it before KiCad's libraries when a board starts or gets a new part:
+
+```sh
+sourcecraft parts find buck 3 A                # name, number, maker, footprint; the words must all fit
+sourcecraft parts add DIR LP5907MFX-3.3/NOPB   # into the KiCad project DIR: DIR/lib, and the project's library tables
+sourcecraft parts add DIR --product ID         # every part of the product's bill that the library has
+sourcecraft parts update DIR                   # drawn anew since, or ended by its maker; --write takes the new drawings
+```
+
+- `add` prints the names to draw with (`demo:LP5907MFX-3.3-NOPB`): `pcbcraft schematic add FILE THAT-NAME` puts the part on
+  with its footprint, maker, number and datasheet already in its fields. It leaves the schematics and the board alone.
+- A part is known by its maker and the maker's number. One whose maker has ended it (nrnd, last time buy, obsolete) says
+  so: tell the user before it goes on a new board.
+- `update` tells first. Go through the changes with the user before `--write`: a part already on the board keeps its old
+  copper until it is updated from the library in KiCad, and `its pins have moved` means wires to look at.
+- When a project has a library of the same name already, `add` asks for another with `--name`.
+- The index is taken once a day and searched on this machine: no part number of the user's leaves it. What the library
+  does not have can be asked for on its page; ask the user before sending anything.
+
 ## 11. Tell the library what worked
 
 SourceCraft's own parts say on their page whether a board made with them works. That is known only from those who

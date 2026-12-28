@@ -102,6 +102,12 @@ pub fn list(cat: &Catalog) -> Vec<Json> {
     out.push(item("This machine", "home", crate::home().display().to_string(), if env_or("SOURCECRAFT_HOME").is_some() { "environment" } else { "built in" }, "where settings.json and the catalogues' files are", "SOURCECRAFT_HOME", ""));
     out.push(item("This machine", "database", crate::db::address().map(|a| safe_address(&a)).unwrap_or_else(|| "none: plain files".into()), if env_or("SOURCECRAFT_DB").is_some() { "environment" } else { "this machine" }, "where the catalogues are kept (the password is never shown)", "SOURCECRAFT_DB, or \"db\" in settings.json; then sourcecraft db init", ""));
     out.push(item("This machine", "facts", crate::facts::dir().display().to_string(), if env_or("SOURCECRAFT_FACTS").is_some() { "environment" } else { "built in" }, "the shared facts of parts", "SOURCECRAFT_FACTS", ""));
+    let parts = match (crate::partslib::address(), crate::partslib::kept()) {
+        (None, _) => "none: not used".to_string(),
+        (Some(at), None) => format!("{at}, not asked yet"),
+        (Some(at), Some(j)) => format!("{at}, {} parts, asked {}", j.get("parts").map(|p| p.as_arr().len()).unwrap_or(0), text(&j, "on")),
+    };
+    out.push(item("This machine", "parts library", parts, if env_or("SOURCECRAFT_PARTS").is_some() { "environment" } else { "this machine" }, "the public library of symbols, footprints and 3D models; its index is searched here, nothing of the catalogue is sent out", "SOURCECRAFT_PARTS, or \"parts\" in settings.json (an address, or none); sourcecraft parts sync", ""));
     out.push(item("This machine", "version", crate::version(), "built in", "this sourcecraft", "the install script again, with SOURCECRAFT_VERSION", ""));
     out.push(item("This machine", "publish", crate::publish::target(&cat.org).unwrap_or_else(|| "nowhere".into()), "this machine", "where the catalogue's pages are published (over ssh), at once after a change made from them or a candidate chosen", "sourcecraft settings set publish host:/folder (none: nowhere); sourcecraft publish", ""));
     out

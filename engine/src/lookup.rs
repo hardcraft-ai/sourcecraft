@@ -54,7 +54,9 @@ pub fn lookup(cat: Option<&Catalog>, facts_dir: &Path, digests: &Path, word: &st
     let footprint = pick(cad("footprint"), first(fact.as_ref(), "footprints"));
     // The datasheet: where the facts were read, else what a seller gave.
     let read = fact.as_ref().and_then(|f| f.get("read")).and_then(|r| r.as_arr().last()).map(|r| text(r, "doc")).unwrap_or_default();
-    let datasheet = pick(read, part.as_ref().map(|p| text(p, "datasheet")).unwrap_or_default());
+    // The public parts library, as this machine has its index: nobody is asked here.
+    let library = crate::partslib::kept().and_then(|i| crate::partslib::find(&i, &mpn, maker.as_deref()).map(crate::partslib::brief));
+    let datasheet = pick(pick(read, part.as_ref().map(|p| text(p, "datasheet")).unwrap_or_default()), library.as_ref().and_then(|l| l.get("source")).map(|s| text(s, "url")).unwrap_or_default());
     let sources: Vec<&Json> = part.as_ref().and_then(|p| p.get("sources")).map(|s| s.as_arr().iter().collect()).unwrap_or_default();
     let lcsc = sources.iter().find(|s| matches!(text(s, "seller").as_str(), "jlcpcb" | "lcsc")).map(|s| text(s, "code")).unwrap_or_default();
 
@@ -85,10 +87,10 @@ pub fn lookup(cat: Option<&Catalog>, facts_dir: &Path, digests: &Path, word: &st
     if digest.is_none() && !generic {
         missing.push("no digest of the datasheet: read it once, write it down in a file and sourcecraft digest put FILE.md".into());
     }
-    if symbol.is_empty() {
+    if symbol.is_empty() && library.is_none() {
         missing.push(if generic { format!("no symbol: sourcecraft cad {id} --symbol LIBRARY:NAME (a resistor is Device:R, a capacitor Device:C)") } else { "no symbol: a symbol of KiCad's libraries into the facts (symbols), or the organisation's own with sourcecraft cad".into() });
     }
-    if footprint.is_empty() {
+    if footprint.is_empty() && library.is_none() {
         missing.push(if generic { format!("no footprint: sourcecraft cad {id} --footprint LIBRARY:NAME (the one of its size, as Resistor_SMD:R_0402_1005Metric)") } else { "no footprint: a footprint of KiCad's libraries into the facts (footprints), or the organisation's own with sourcecraft cad".into() });
     }
 
@@ -145,6 +147,11 @@ pub fn lookup(cat: Option<&Catalog>, facts_dir: &Path, digests: &Path, word: &st
             line += &format!(" --field {}", word_of(&format!("Datasheet={datasheet}")));
         }
         j.set("use", line.into());
+    } else if let Some(l) = &library {
+        j.set("use", format!("sourcecraft parts add PROJECT {}", word_of(&text(l, "id"))).into());
+    }
+    if let Some(l) = library {
+        j.set("library", l);
     }
     // A part of the catalogue nobody has read a datasheet for, of a kind that may need none.
     let kind = part.as_ref().map(|p| format!("{} {}", text(p, "category"), text(p, "description")).to_lowercase()).unwrap_or_default();
