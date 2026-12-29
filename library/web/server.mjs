@@ -135,7 +135,7 @@ const place = e => [e.page && `p. ${e.page}`, e.section && `section ${e.section}
 /** The digests on the part's own page. */
 function digests(D, p) {
   const at = (d, e) => { const w = place(e); return !w ? "" : ` <small>(${e.page && /\.pdf($|[?#])/i.test(d.url) ? a(w, `${d.url.split("#")[0]}#page=${e.page}`) : h(w)})</small>`; };
-  const foot = d => `<p class="from">In our own words from ${a(`${d.maker} ${d.id}`, d.url)}, revision ${h(d.revision)}${d.day ? ` (${h(d.day)})` : ""}, fetched ${h(d.fetched)}; ${d.reads === 2 ? "held against the document by a second reader" : "read once"}. The maker's document is what counts. <a href="/doc/${encodeURIComponent(d.id)}.md">As text</a></p>`;
+  const foot = d => `${d.note ? `<p>${h(d.note)}</p>` : ""}<p class="from">In our own words from ${a(`${d.maker} ${d.id}`, d.url)}, revision ${h(d.revision)}${d.day ? ` (${h(d.day)})` : ""}, fetched ${h(d.fetched)}; ${d.reads === 2 ? "held against the document by a second reader" : "read once"}. The maker's document is what counts. <a href="/doc/${encodeURIComponent(d.id)}.md">As text</a></p>`;
   const fault = (d, e) => `<li><b>${h(e.block)}: ${h(e.title)}</b>${at(d, e)}<br>${h(e.what)}<br><b>Way round:</b> ${h(e.workaround || "none given")}${e.affects?.length ? `<br><small>Silicon ${h(e.affects.join(", "))}${d.silicon?.length && e.affects.length < d.silicon.length ? `; not in ${h(d.silicon.filter(s => !e.affects.includes(s)).join(", "))}` : ""}</small>` : ""}</li>`;
   return D.map(d => {
     const top = `<section class="doc" id="${h(d.id)}"><h2>${d.kind === "kit" ? "How the maker uses it: " : "Errata: "}${h(d.title)}</h2><p>${h(d.summary)}</p>`;
@@ -156,7 +156,7 @@ function written(d) {
   const w = e => place(e) && ` (${place(e)})`, list = l => l.map(e => `- **${e.block}: ${e.title}**${w(e)}\n  ${e.what}\n  Way round: ${e.workaround || "none given"}\n  Silicon: ${(e.affects || []).join(", ")}${e.only?.length ? `; only ${e.only.join(", ")}` : ""}\n`).join("");
   const body = d.kind === "kit" ? d.items.map(e => `- **${e.block}**${w(e)}: ${e.text}\n`).join("") + [["Kit", d.page_url], ["Schematic", d.schematic_url]].filter(x => x[1]).map(([k, u]) => `\n${k}: ${u}\n`).join("")
     : IMPACT.map(([k, name]) => [name, d.items.filter(e => e.impact === k)]).filter(x => x[1].length).map(([name, l]) => `## ${name}\n\n${list(l)}`).join("\n");
-  return `# ${d.title}\n\n${d.summary}\n\nCovers: ${d.covers.join(", ")}\nFrom: ${d.maker} ${d.id}, revision ${d.revision}${d.day ? ` (${d.day})` : ""}, ${d.url}, fetched ${d.fetched}\nA digest in SourceCraft's own words, ${d.reads === 2 ? "held against the document by a second reader" : "read once"}; the maker's document is what counts. CC0.\n\n${body}`;
+  return `# ${d.title}\n\n${d.summary}\n\nCovers: ${d.covers.join(", ")}\nFrom: ${d.maker} ${d.id}, revision ${d.revision}${d.day ? ` (${d.day})` : ""}, ${d.url}, fetched ${d.fetched}\nA digest in SourceCraft's own words, ${d.reads === 2 ? "held against the document by a second reader" : "read once"}; the maker's document is what counts. CC0.\n${d.note ? `\n${d.note}\n` : ""}\n${body}`;
 }
 
 function card(p) {

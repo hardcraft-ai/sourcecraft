@@ -16,6 +16,7 @@ parts are found by the maker and by how their order numbers begin (`covers`), so
 | `summary` | what a board's designer must know first, then the firmware's writer |
 | `silicon` | errata: the revisions the sheet tells of |
 | `page_url`, `schematic_url`, `mounted` | kit: its page, its schematic, the exact number of the part on it |
+| `note` | what else the reader should know of the document itself, as that it is older than its sisters |
 | `items` | in the document's order, each with its `page` (or `section`) |
 
 An erratum has `block`, `title`, `what`, `workaround` (null when the maker gives none), `affects` (silicon revisions), `only`
