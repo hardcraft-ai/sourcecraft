@@ -420,9 +420,11 @@ def radial(p, seen):
         raise No("how thick the leads are is not told, so no hole can be reckoned")
     lead = math.hypot(p["lead_width"][1], r["lead_thickness"])
     hole = math.ceil((lead + .2) * 10) / 10      # IPC-2222 level B: 0.2 over the largest lead
-    pad = round(hole + .6, 1)
-    if e - pad < .5:
-        raise No("the leads stand too close for round pads")
+    pad = tall = round(hole + .6, 1)
+    if e - pad < .5:                             # TO-92 at 1.27 mm: oval pads, longer across the row, 0.2 mm apart
+        pad, tall = round(e - .2, 2), round(hole + .8, 1)
+        if pad - hole < .2:
+            raise No("the leads stand too close for pads of their own")
     bw, h, back, lens = sum(p["body_along"]) / 2, p["height_max"], r["back"], r.get("lens")
     name, front = title(p), r["depth"] - back
     key = (name, hole, pad, bw, h, json.dumps(r))
@@ -446,7 +448,7 @@ def radial(p, seen):
     foot.line("F.SilkS", (x0, -back - .11), (x1, -back - .11), .12)
     foot.circle("F.SilkS", (-pad / 2 - .35, -back + .1), .1, .12, "yes")
     for k in range(n):
-        foot.pad(k + 1, k * e, 0, pad, pad, '"*.Cu" "*.Mask"', "rect" if k == 0 else "circle", hole, "thru_hole")
+        foot.pad(k + 1, k * e, 0, pad, tall, '"*.Cu" "*.Mask"', "rect" if k == 0 else "circle" if pad == tall else "oval", hole, "thru_hole")
     foot.write(name)
     z = r.get("bottom", 0)
     solids = [box("black", x0, x1, -front, back, z, h)]
