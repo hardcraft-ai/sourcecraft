@@ -330,7 +330,7 @@ def agree(a, b, settled=None):
     if pa["leads"] != pb["leads"] or pa["mount"] != pb["mount"]:
         why.append(f"leads: {pa['leads']} {pa['mount']} or {pb['leads']} {pb['mount']}")
     package = {k: pa.get(k) for k in ("maker_code", "name", "leads", "mount")}
-    for k in ("height_max",) if placed else ("body_along", "body_across", "height_max") if ball else ("height_max",) if wire else MEASURES:
+    for k in ("height_max",) if placed else ("body_along", "body_across", "height_max", "exposed_pad") if ball else ("height_max",) if wire else MEASURES:
         u, v = pa.get(k), pb.get(k)
         if u is None and v is None:
             continue
@@ -352,6 +352,7 @@ def agree(a, b, settled=None):
         why += [f"balls not on the grid: {', '.join(lost[:8])}"] if lost else []
         why += [f"balls that stand in two places: {', '.join(apart[:8])}"] if apart else []
         why += [] if close(ga["ball"], gb["ball"]) else [f"ball: {ga['ball']} or {gb['ball']}"]
+        why += [] if (ga.get("sizes") or {}) == (gb.get("sizes") or {}) else ["balls of another size: told by one, or not alike"]
         package.update(grid=ga, pitch=min(v for v in ga["pitch"] if v), balls={p["num"]: [round(x, 4) for x in u(p["num"])] for p in A if p["num"] not in lost})
     if wire:                                     # the can's or the body's own measures; the pitch only when both are told one
         if not close(pa.get("pitch"), pb.get("pitch")) and (pa.get("pitch") or pb.get("pitch")):
