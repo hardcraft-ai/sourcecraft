@@ -111,8 +111,8 @@ def square(p):
 
 
 def form(p):
-    if p.get("lead_form") == "other" and p["leads"] == 2 and re.match(r"SM[ABC]|DO-?21[45]", (p["name"] or "").upper()):
-        return "folded"                          # DO-214: the leads go down the ends and in under the body
+    if p.get("lead_form") == "other" and p["leads"] == 2 and re.match(r"SM[ABC]|DO-?21[45]|PLCC-?2\b", (p["name"] or "").upper()):
+        return "folded"                          # DO-214, PLCC-2: the leads go down the ends and in under the body
     if p.get("lead_form"):
         return p["lead_form"]
     return "leadless" if sum(p["span_across"]) - sum(p["body_across"]) < .3 else "gull"
