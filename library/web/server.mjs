@@ -244,7 +244,7 @@ async function paper(id) {
 
 async function shelfOfPapers() {
   const r = (await db.query(PAPERS)).rows, n = k => r.filter(d => d.kind === k).length;
-  const l = k => `<ul>${r.filter(d => d.kind === k).map(d => `<li><a href="/doc/${encodeURIComponent(d.id)}">${h(d.title)}</a> <small>${h(d.maker)} ${h(d.id)}, revision ${h(d.revision)}${d.day ? ` (${h(d.day)})` : ""}: ${d.items} ${k === "kit" ? "lines" : `fault${d.items === 1 ? "" : "s"}`}, ${d.parts.length} part${d.parts.length === 1 ? "" : "s"} here</small></li>`).join("")}</ul>`;
+  const l = k => `<ul>${r.filter(d => d.kind === k).map(d => `<li><a href="/doc/${encodeURIComponent(d.id)}">${h(d.title)}</a> <small>${h(d.maker)} ${h(d.id)}, revision ${h(d.revision)}${d.day ? ` (${h(d.day)})` : ""}: ${d.items} ${k === "kit" ? "lines" : `fault${d.items === 1 ? "" : "s"}`}${d.parts.length ? `, ${d.parts.length} part${d.parts.length === 1 ? "" : "s"} here` : ""}</small></li>`).join("")}</ul>`;
   const desc = `${n("errata")} errata sheets and ${n("kit")} development kits of chip makers, digested: faults that change the circuit first, workarounds, pages. CC0.`;
   return fill({
     TITLE: "Chip errata and development kits, digested | SourceCraft", URL: `${HOME}/docs`, DESC: h(desc), HEAD: head, LICENSE: h(license), NAME: "Errata and makers' kits, digested",
