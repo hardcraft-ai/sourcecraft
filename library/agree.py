@@ -7,7 +7,7 @@ names, and measures within 0.02 mm. Everything else is told, with the reason, an
 written ~{NAME}, as KiCad has it: text taken out of a PDF loses it, so the reader looks at the page.
 
 What the datasheet leaves open can be settled from another document of the same maker: SETTLED_DIR holds, one file a part, what to lay over
-both readings (package, land_pattern, pins by number, drop_pins, number_by_name, pins_doc with its url, a later datasheet with its pages) and a `note` that says where it was found. The note
+both readings (package, land_pattern or null for none, pins by number, drop_pins, number_by_name, pins_doc with its url, a later datasheet with its pages) and a `note` that says where it was found. The note
 is published with the part.
 """
 import glob
@@ -266,6 +266,8 @@ def lay(d, s):
     pins = [{**p, "num": named[p["name"]]} if not str(p["num"]).isdigit() or int(p["num"]) >= min(int(k) for k in named.values()) else p for p in pins] if named else pins
     pins = sorted(pins, key=lambda p: int(p["num"])) if named else pins
     newer = {k: s[k] for k in ("datasheet", "pin_page", "package_url", "attributes", "coils", "contacts") if k in s}      # a later issue of the datasheet: its pages with it
+    if "land_pattern" in s and not s["land_pattern"]:
+        d = {**d, "land_pattern": None}          # the drawing one reader took is of no use for this package: the note says why
     return {**d, **newer, "blocker": None, "pins": pins, "package": {**d["package"], **(s.get("package") or {})}, "land_pattern": {**(s.get("land_pattern") or d.get("land_pattern") or {}), "as_printed": True} if s.get("land_as_printed") else s.get("land_pattern") or d.get("land_pattern"), **({"board_map": s["board_map"]} if s.get("board_map") else {"board_map": {**d["board_map"], "blocks": s["blocks"]}} if s.get("blocks") and d.get("board_map") else {})}
 
 
