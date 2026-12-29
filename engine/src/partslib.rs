@@ -259,7 +259,50 @@ pub fn brief(p: &Json) -> Json {
     for k in ["source", "attributes", "proven"] {
         j.set(k, p.get(k).cloned().unwrap_or(Json::Null));
     }
+    // The maker's errata sheets and development kits, digested: where each is read.
+    let papers: Vec<Json> = papers(p).into_iter().map(|(id, mut d)| {
+        d.set("read", format!("{at}/doc/{id}.md").into());
+        d
+    }).collect();
+    if !papers.is_empty() {
+        j.set("docs", Json::Arr(papers));
+    }
     j
+}
+
+/// The digests the library has of the documents beside the part's datasheet: (id, what the index tells of it).
+pub fn papers(p: &Json) -> Vec<(String, Json)> {
+    p.get("docs").map(|d| d.as_arr()).unwrap_or(&[]).iter().map(|d| (text(d, "id"), d.clone())).filter(|(id, _)| name_ok(id)).collect()
+}
+
+/// One digest as text.
+pub fn paper(id: &str) -> Result<String, String> {
+    let from = address().ok_or("the parts library is turned off here")?;
+    match get(&format!("{from}/doc/{}.md", id.replace('+', "%2B")), None, 60)? {
+        (200, t, _) if t.starts_with("# ") => Ok(t.trim_end().to_string() + "\n"),
+        (0, ..) => Err(format!("{from} does not answer")),
+        (c, ..) => Err(format!("{id}: {from} answered {c}")),
+    }
+}
+
+/// The digests of these parts into the project, lib/notes/ID.md, beside what is drawn. The parts are of use without
+/// them: what could not be fetched is told and no more.
+pub fn notes(dir: &Path, parts: &[&Json]) -> Vec<String> {
+    let mut of: BTreeMap<String, (Json, Vec<String>)> = BTreeMap::new();
+    for p in parts {
+        for (id, d) in papers(p) {
+            of.entry(id).or_insert_with(|| (d, Vec::new())).1.push(text(p, "id"));
+        }
+    }
+    let to = dir.join("lib/notes");
+    of.into_iter().map(|(id, (d, whose))| {
+        let what = if text(&d, "kind") == "kit" { "how the maker uses it" } else { "errata" };
+        let put = |t: String| std::fs::create_dir_all(&to).and_then(|_| std::fs::write(to.join(format!("{id}.md")), t)).map_err(|e| format!("{}: {e}", to.display()));
+        match paper(&id).and_then(put) {
+            Ok(()) => format!("{}: {what}, read it before drawing: lib/notes/{id}.md", whose.join(", ")),
+            Err(e) => format!("{}: {what} not taken: {e}", whose.join(", ")),
+        }
+    }).collect()
 }
 
 // ---- into a project ------------------------------------------------------------------------------------------
@@ -478,6 +521,15 @@ mod tests {
         assert!(find(&i, "REG33/NOPB", Some("Acme")).is_none() && find(&i, "REG33", None).is_none() && find(&i, "", None).is_none());
         assert!(find(&i, "r_0603", None).is_some() && find(&i, "R_0603", Some("Yageo")).is_none());
         assert_eq!(search(&i, &["resistor 0603".into()]).len(), 1);
+    }
+
+    #[test]
+    fn a_part_tells_where_its_errata_are_read() {
+        let p = Json::parse(r#"{"id":"M1","docs":[{"id":"ES1","kind":"errata","title":"M1 errata","revision":"2"},{"id":"../x","kind":"kit"}]}"#).unwrap();
+        assert_eq!(papers(&p).len(), 1, "a name that is no file name is left out");
+        let b = brief(&p);
+        assert!(text(&b.get("docs").unwrap().as_arr()[0], "read").ends_with("/doc/ES1.md"));
+        assert!(brief(&index().get("parts").unwrap().as_arr()[0]).get("docs").is_none());
     }
 
     #[test]

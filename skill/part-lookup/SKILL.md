@@ -39,6 +39,11 @@ from its maker's datasheet and free to use: `sourcecraft parts add PROJECT NUMBE
 the name to draw with. The line also tells when the maker has ended the part. (No line at all may only mean that the
 index has never been taken: `sourcecraft parts sync`.)
 
+An `errata` or `maker's use` line means that the library has digested the maker's errata sheet or development kit for this
+part: `sourcecraft parts notes NUMBER` prints them. Read them before the part is chosen or drawn, tell the user the faults
+that touch the circuit, and open the maker's own page before a decision rests on one. No such line does not
+mean that there are no errata: look at the maker's.
+
 Some catalogues take a part into use only through the parts library (`sourcecraft settings` says `drawings library`).
 There a part goes on a board with `sourcecraft parts add`, never with a symbol or footprint of KiCad's libraries, and
 `lookup` offers no other. A new part is added as any (step 1 below) and waits: `lookup` says `not in the parts library`,
