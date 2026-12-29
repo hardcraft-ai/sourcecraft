@@ -296,7 +296,7 @@ def footprint(p, pretty, shapes, seen, land=None, bar=None, chip=None, can=False
                 gap = max(gap, between(*((odd.get(str(q[0])) or {}).get("polygon") or corners(q) for q in (a, b))))
             if gap < (LEAST if m else GAP) - .001:
                 raise No(f"pads {a[0]} and {b[0]} would be {gap:.2f} mm apart")
-    key = tuple((str(k), *(round(v, 3) for v in r)) for k, *r in pads) + (json.dumps([m.get("shapes"), m.get("paste_margin")]),)
+    key = tuple((str(k), *(round(v, 3) for v in r)) for k, *r in pads) + (json.dumps([m.get("shapes"), m.get("paste_margin"), m.get("keepouts") or None]),)
     bw, bl, h = sum(p["body_across"]) / 2, sum(p["body_along"]) / 2, p["height_max"]
     body = (round(bw, 1), round(bl, 1), round(h, 1))
     if can:
@@ -369,6 +369,8 @@ def footprint(p, pretty, shapes, seen, land=None, bar=None, chip=None, can=False
             shaped(foot, k, x, y, odd[str(k)])
         else:
             foot.pad(k, x, y, w, h_, more=f"(solder_paste_margin {f(m['paste_margin'])})" if m.get("paste_margin") else "")
+    for k in m.get("keepouts") or []:              # a module's antenna: no copper under it on any layer
+        foot.keepout(*k)
     foot.write(name)
 
     solids = [box("black", -bw / 2, bw / 2, -bl / 2, bl / 2, .02 if kind == "leadless" else .08, h)]
