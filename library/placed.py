@@ -264,7 +264,7 @@ def mapped(r, seen, No, strokes):
             if gap < LEAST - .001:
                 raise No(f"pads {'/'.join(a['pins']) or 'hole'} and {'/'.join(b['pins']) or 'hole'} would be {gap:.2f} mm apart")
         dx, dy = max(x0 - a["at"][0], a["at"][0] - x1, 0), max(y0 - a["at"][1], a["at"][1] - y1, 0)
-        if max(dx, dy) > 4:
+        if max(dx, dy) > 4.5:                    # two rows of bent legs behind a socket stand 1.6 + 2.54 away
             raise No(f"pad {'/'.join(a['pins']) or 'hole'} stands {max(dx, dy):.1f} mm outside the body")
     key = ("placed", json.dumps([[(q["pins"], q["kind"], q.get("layer"), q["at"], q["size"], q.get("drill"), q.get("shape")) for q in P], [round(v, 1) for v in (x0, y0, x1, y1)], round(p["height_max"], 1), edge] + ([m["can"]] if m.get("can") else [])
                                 + ([keep, [q.get("paste") for q in P], m.get("blocks")] if keep or m.get("blocks") or any("paste" in q for q in P) else [])))
