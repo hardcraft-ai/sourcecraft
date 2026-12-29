@@ -8,6 +8,8 @@
                                                                       "package_page", "reads", "package_url"?, "note"?,
                                                                       "fetched"?, "checked"?, "sha256"?, "pins_url"?, "pins_doc"?}]
     python3 library/load.py --proven FILE.json                        [{"part", "same_footprint", "who", "board", "day", "link"?}]
+    python3 library/load.py --docs FILE.json..                        digests of errata sheets and development kits, one a file:
+                                                                      docs/part-documents.md tells the form
 
 PARTS_DB is the database (an address psql takes; the password in PGPASSWORD). KiCad draws the previews (kicad-cli: KICAD_CLI,
 or where it is on a Mac) and with that shows that it can open them. Each run is one transaction, and none takes a part
@@ -324,6 +326,50 @@ def rows(table, path, cols, key):
     print(f"{table}: {len(P)}")
 
 
+IMPACT, KINDS = ("circuit", "limits", "firmware"), ("errata", "kit")
+DOC = ("id", "kind", "maker", "title", "url", "revision", "day", "fetched", "sha256", "reads", "covers", "facts")
+
+
+def plain(n):
+    return re.sub(r"[^A-Z0-9]", "", n.upper())
+
+
+def doc(o):
+    """A digest as it was written, looked through, as a row of the table; what is wrong with it is told."""
+    wrong = [k for k in ("id", "maker", "title", "url", "revision", "fetched", "summary", "covers", "items") if not o.get(k)]
+    if o.get("kind") not in KINDS:
+        wrong.append("kind")
+    if o.get("reads") not in (1, 2):
+        wrong.append("reads")
+    for k in ("url", "page_url", "schematic_url"):
+        if o.get(k) and not re.match(r'https://[^\s"<>]+$', o[k]):
+            wrong.append(k)
+    covers = [plain(c) for c in o.get("covers") or []]
+    if any(len(c) < 5 for c in covers):              # a shorter one would take in half of the maker's parts
+        wrong.append("covers")
+    for i, e in enumerate(o.get("items") or [], 1):
+        need = ("block", "title", "what", "affects", "impact") if o.get("kind") == "errata" else ("block", "text")
+        wrong += [f"item {i}: {k}" for k in need if not e.get(k)]
+        if o.get("kind") == "errata" and e.get("impact") not in IMPACT:
+            wrong.append(f"item {i}: impact {e.get('impact')}")
+        if not (e.get("page") is None or isinstance(e["page"], int) and e["page"] > 0):
+            wrong.append(f"item {i}: page")
+        for d in e.get("only") or []:
+            if not any(plain(d).startswith(c) or c.startswith(plain(d)) for c in covers):
+                wrong.append(f"item {i}: only {d}, which the document does not cover")
+    if wrong:
+        sys.exit(f"{o.get('id')}: {', '.join(wrong)}")
+    more = {k: o[k] for k in ("summary", "silicon", "items", "page_url", "schematic_url", "mounted", "note") if o.get(k)}
+    return {**{k: o.get(k) for k in DOC}, "day": o.get("date"), "covers": "{" + ",".join(covers) + "}", "facts": json.dumps(more, ensure_ascii=False)}
+
+
+def docs(files):
+    s = [doc(json.load(open(f))) for f in files]
+    psql(SCHEMA + "\n".join(upsert("doc", o, DOC, ("id",)) for o in s))
+    for i, kind, n in json.loads(psql("select json_agg(json_build_array(d.id, d.kind, (select count(*) from part_doc where doc = d.id)) order by d.kind, d.id) from doc d where id in (" + ", ".join(q(o["id"]) for o in s) + ");")):
+        print(f"{i} ({kind}): {n} parts{'' if n else ', NONE: look at maker and covers'}")
+
+
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--drawn"]:
         drawn(sys.argv[2])
@@ -331,6 +377,8 @@ if __name__ == "__main__":
         families()
     elif sys.argv[1:2] == ["--source"]:
         rows("source", sys.argv[2], SOURCE, ("part",))
+    elif sys.argv[1:2] == ["--docs"] and sys.argv[2:]:
+        docs(sys.argv[2:])
     elif sys.argv[1:2] == ["--proven"]:
         rows("proven", sys.argv[2], PROVEN, ("part", "board", "who"))
     elif len(sys.argv) == 2:

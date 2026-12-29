@@ -403,6 +403,7 @@ https://parts.hardcraft.ai has symbols, footprints and 3D models drawn from the 
 
 ```sh
 sourcecraft parts find buck 3 A                # name, number, maker, footprint; the words must all fit
+sourcecraft parts notes NUMBER                 # the maker's errata and the maker's own kit, digested, where the library has them
 sourcecraft parts add DIR LP5907MFX-3.3/NOPB   # into the KiCad project DIR: DIR/lib, and the project's library tables
 sourcecraft parts add DIR --product ID         # every part of the product's bill that the library has
 sourcecraft parts wanted                       # the catalogue's parts it does not have yet, those of products first
@@ -411,6 +412,11 @@ sourcecraft parts update DIR                   # drawn anew since, or ended by i
 
 - `add` prints the names to draw with (`demo:LP5907MFX-3.3-NOPB`): `pcbcraft schematic add FILE THAT-NAME` puts the part on
   with its footprint, maker, number and datasheet already in its fields. It leaves the schematics and the board alone.
+- `add` also puts the digests of the maker's errata sheet and development kit into `DIR/lib/notes/`, where the library has
+  them. Read them before the part is drawn on: the faults under "Know these before the board is drawn" change the circuit, and
+  the kit shows how the maker itself feeds, clocks, resets and programs the part. Tell the user which of them touch this
+  board, with the silicon revisions they are in. They are a digest: open the maker's document at the page told before
+  a decision rests on it.
 - A part is known by its maker and the maker's number. One whose maker has ended it (nrnd, last time buy, obsolete) says
   so: tell the user before it goes on a new board.
 - `update` tells first. Go through the changes with the user before `--write`: a part already on the board keeps its old

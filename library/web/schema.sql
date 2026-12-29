@@ -47,3 +47,17 @@ create table if not exists proven (
   id int generated always as identity primary key, part text not null references part on delete cascade,
   same_footprint boolean not null, who text not null check (who <> ''), board text not null check (board <> ''), day date not null,
   link text check (link like 'https://%'), unique (part, board, who));
+-- Digests, in our own words, of what the maker writes beside the datasheet: its errata sheets, and its development kits,
+-- which show how the part is meant to be used. One row a document, for all the parts it covers.
+create table if not exists doc (
+  id text primary key check (id ~ '^[A-Za-z0-9][A-Za-z0-9_.+-]*$'), kind text not null check (kind in ('errata', 'kit')),
+  maker text not null check (maker <> ''), title text not null check (title <> ''), url text not null check (url like 'https://%'),
+  revision text not null, day text, fetched date not null, sha256 text,
+  reads int not null check (reads in (1, 2)),               -- 2: another reader held the digest against the document
+  covers text[] not null check (cardinality(covers) > 0),   -- how the order numbers of the parts begin, capitals and digits only
+  facts jsonb not null);
+-- Which parts a document tells of: found by the number, so that a part drawn later has its errata at once.
+create or replace view part_doc as
+  select p.id as part, d.id as doc from part p join source s on s.part = p.id left join reading r on r.part = p.id
+    join doc d on d.maker = s.maker and exists (select from unnest(d.covers) c
+      where starts_with(regexp_replace(upper(coalesce(r.facts->>'mpn', p.id)), '[^A-Z0-9]', '', 'g'), c));

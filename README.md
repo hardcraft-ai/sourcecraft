@@ -98,6 +98,7 @@ sourcecraft currency EUR                   # prices summed in euros, at the ECB'
 sourcecraft settings                       # every setting, where it is kept, how it is changed
 sourcecraft parts wanted                  # what the catalogue has and the library does not, yet
 sourcecraft parts find can transceiver     # the public parts library (parts.hardcraft.ai), searched on this machine
+sourcecraft parts notes ATSAMD21G18A-MU    # its maker's errata, digested, and how the maker's own kit uses the part
 sourcecraft parts add DIR TCAN1042HGVDR    # its symbol, footprint and 3D model into the KiCad project DIR, in DIR/lib
 sourcecraft parts add DIR --product board  # the same for every part of a product's bill that the library has; a chip resistor is drawn as the library's R_0603
 sourcecraft parts update DIR               # what the library has drawn anew since, and what its maker has ended

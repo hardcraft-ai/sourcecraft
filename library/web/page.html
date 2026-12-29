@@ -63,6 +63,17 @@ a.chip { border:1px solid var(--line); border-radius:8px; background:var(--panel
 .go:hover { filter:brightness(1.1); }
 .go { width:100%; }
 .go:disabled { opacity:.45; cursor:default; filter:none; }
+.doc { margin:1.6rem 0; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:1.1rem; overflow-wrap:break-word; scroll-margin-top:4.5rem; }
+.doc h2 { margin:0 0 .4rem; font-size:1.2rem; }
+.doc h3, .doc summary { margin:1rem 0 .3rem; font-size:1rem; font-weight:600; }
+.doc summary { cursor:pointer; }
+.doc p { margin:.4rem 0; max-width:60rem; }
+.doc ul { margin:0; padding-left:1.1rem; max-width:60rem; }
+.doc li { margin:.6rem 0; }
+.doc dl { display:grid; grid-template-columns:minmax(6rem,max-content) minmax(0,60rem); gap:.5rem 1.2rem; margin:.8rem 0; }
+.doc dt { font-weight:600; }
+.doc dd { margin:0; }
+.doc .from, .doc small { color:var(--dim); font-size:.86rem; }
 .wish { margin:2.2rem 0; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:1.1rem; max-width:52rem; }
 .wish h2 { margin:0 0 .3rem; font-size:1.2rem; }
 .wish p { margin:0 0 .8rem; color:var(--dim); font-size:.92rem; }
@@ -81,6 +92,8 @@ details pre { white-space:pre-wrap; font:.72rem/1.45 var(--mono); }
 @media (max-width:56rem) {
   main { grid-template-columns:minmax(0,1fr); padding-bottom:7rem; }
   .wish form { grid-template-columns:minmax(0,1fr); }
+  .doc dl { grid-template-columns:minmax(0,1fr); gap:.1rem; }
+  .doc dd { margin-bottom:.6rem; }
   .basket { position:fixed; left:0; right:0; bottom:0; top:auto; z-index:5; border-radius:14px 14px 0 0; padding:.7rem var(--edge); max-height:60vh; }
   .basket ul, .basket p { display:none; }
 }
@@ -101,6 +114,7 @@ details pre { white-space:pre-wrap; font:.72rem/1.45 var(--mono); }
     <ul class="shelf" id="shelf" data-total="@@TOTAL@@" data-shown="@@SHOWN@@">
 @@CARDS@@
     </ul>
+@@DOCS@@
     <p id="none" hidden>Nothing by that name yet.@@ASK@@</p>
     <button type="button" id="more" hidden>Show more</button>
 <!--wish-->
@@ -142,6 +156,7 @@ details pre { white-space:pre-wrap; font:.72rem/1.45 var(--mono); }
     <h2>How they are made</h2>
     <p>Pads follow the land pattern in the maker's datasheet. Where the maker gives none, they are calculated with the IPC-7351B formulas from the package's measures; the footprint's description says which. The 3D models are drawn from the same measures. Pin orders are read from the makers' datasheets. They are plain likenesses, with a small SC on top. Check a part against its datasheet before you order boards, as with any library.</p>
     <p>Solder paste is drawn into each footprint. Leads get their whole pad, unless the maker says otherwise. The centre pad of a no-lead package gets windows with gaps between them, so that the gas gets out and the part does not float: the maker's share of paste where one is told, otherwise 80 % of a pad under 2 mm, 72 % up to 4 mm and 65 % of a larger one, meant for a 0.125 mm stencil. Each part says what it has.</p>
+    <p>Many parts have two more things on their own page: the maker's errata sheet, digested so that what matters before a board is drawn comes first, and the maker's own development kit as an example of how the part is fed, clocked and programmed. Both are told in our own words with links to the maker's documents, and come along in the ZIP as <code>notes</code>.</p>
     <p>Each part names the datasheet and the pages it was read from. "Works on a real board" means that someone made a board with this very footprint, soldered it, and it works. Built one? Press "I built one" on the part and tell us.</p>
   </div>
   <p>Made by <a href="https://github.com/hardcraft-ai/sourcecraft">SourceCraft</a>, open source, part of <a href="https://hardcraft.ai">hardcraft.ai</a>.</p>

@@ -164,6 +164,8 @@ A part looked up once (before a symbol, a footprint or a datasheet is searched f
   sourcecraft parts sync                       take its index anew now (else once a day, when it is used); it is searched
                                                on this machine, nothing of the catalogue is sent out
   sourcecraft parts find WORD.. [--json]       its parts by name, number, maker or footprint
+  sourcecraft parts notes NUMBER [--maker M]   the maker's errata of a part and how the maker's own kit uses it, digested:
+                                               read it before the part is drawn on a board; add puts it in DIR/lib/notes too
   sourcecraft parts wanted [--json]            the catalogue's parts the library does not have yet, those of products first
   sourcecraft parts add DIR NUMBER.. [--maker M] [--name LIB]  their symbols, footprints and 3D models into the KiCad project
                                                DIR, in its own library DIR/lib; schematics and board are not touched
@@ -1208,6 +1210,9 @@ fn lookup_cmd(argv: &[String]) -> Result<bool, String> {
     if let Some(l) = j.get("library") {
         let s = text(l, "status");
         println!("  library    {}: symbol, footprint {} and 3D model, free{}", text(l, "page"), text(l, "footprint"), if s.is_empty() { String::new() } else { format!("; {s}, says the maker") });
+        for d in l.get("docs").map(|d| d.as_arr()).unwrap_or(&[]) {
+            println!("  {:<10} {}: sourcecraft parts notes {}", if text(d, "kind") == "kit" { "maker's use" } else { "errata" }, text(d, "title"), text(l, "id"));
+        }
     }
     if !text(&j, "use").is_empty() {
         println!("  use        {}", text(&j, "use"));
@@ -1443,6 +1448,19 @@ fn parts_cmd(argv: &[String]) -> Result<bool, String> {
             }
             return Ok(!found.is_empty());
         }
+        Some("notes") => {
+            let w = a.pos.get(1).ok_or("sourcecraft parts notes NUMBER [--maker M]")?;
+            let i = partslib::index()?;
+            let p = partslib::find(&i, w, a.get("maker")).ok_or_else(|| format!("{w}: not in the parts library"))?;
+            let papers = partslib::papers(p);
+            for (id, _) in &papers {
+                println!("{}", partslib::paper(id)?);
+            }
+            if papers.is_empty() {
+                println!("{w}: no errata sheet or development kit has been digested for it yet: look at the maker's own");
+            }
+            return Ok(!papers.is_empty());
+        }
         Some("add") => {
             let dir = Path::new(a.pos.get(1).ok_or("sourcecraft parts add DIR NUMBER.. | --product ID")?);
             let i = partslib::index()?;
@@ -1475,6 +1493,9 @@ fn parts_cmd(argv: &[String]) -> Result<bool, String> {
                 return Err("sourcecraft parts add DIR NUMBER.. | --product ID".into());
             }
             for s in partslib::add(dir, &take, a.get("name"), false)? {
+                println!("{s}");
+            }
+            for s in partslib::notes(dir, &take) {
                 println!("{s}");
             }
             for w in &not {
@@ -1510,7 +1531,7 @@ fn parts_cmd(argv: &[String]) -> Result<bool, String> {
                 println!("--write takes the new drawings into {}/lib", dir.display());
             }
         }
-        Some(w) => return Err(format!("parts {w}: sync, find, wanted, add or update")),
+        Some(w) => return Err(format!("parts {w}: sync, find, notes, wanted, add or update")),
     }
     Ok(true)
 }
