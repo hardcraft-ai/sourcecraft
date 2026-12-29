@@ -7,7 +7,7 @@ names, and measures within 0.02 mm. Everything else is told, with the reason, an
 written ~{NAME}, as KiCad has it: text taken out of a PDF loses it, so the reader looks at the page.
 
 What the datasheet leaves open can be settled from another document of the same maker: SETTLED_DIR holds, one file a part, what to lay over
-both readings (package, land_pattern, pins by number, drop_pins, number_by_name, pins_doc with its url, a later datasheet with its pages) and a `note` that says where it was found. The note
+both readings (package, land_pattern or null for none, pins by number, all_pins (the whole list, where the readers numbered nameless terminals in two ways), drop_pins, number_by_name, pins_doc with its url, a later datasheet with its pages) and a `note` that says where it was found. The note
 is published with the part.
 """
 import glob
@@ -17,7 +17,7 @@ import re
 import sys
 
 MEASURES = ("pitch", "body_along", "body_across", "span_across", "lead_width", "foot_length", "height_max", "exposed_pad")
-MAY = ("sides", "lead_form", "lead_end", "row_spacing", "span_along", "other_leads", "places", "radial")
+MAY = ("sides", "lead_form", "lead_end", "row_spacing", "span_along", "other_leads", "places", "radial", "cut")
 # Kinds two careful readers may give the same pin, and the one that is right for both. Any other pair is a difference.
 KINDS = {("input", "passive"): "passive", ("output", "power_out"): "power_out", ("output", "tri_state"): "tri_state", ("open_collector", "output"): "open_collector",
          ("passive", "power_out"): "passive", ("output", "passive"): "passive", ("input", "power_in"): "power_in", ("bidirectional", "input"): "bidirectional",
@@ -246,16 +246,29 @@ def one_map(m, n):
     return u, off
 
 
+def ring(points):
+    """A polygon told from its uppermost left corner on and clockwise, wherever the reader began and whichever way round."""
+    if not points:
+        return points
+    if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(points, points[1:] + points[:1])) < 0:
+        points = points[::-1]
+    i = min(range(len(points)), key=lambda k: (round(points[k][0] + points[k][1], 2), points[k][0]))
+    return points[i:] + points[:i]
+
+
 def lay(d, s):
     """What was settled from the maker's other documents, over a reading."""
     gone = set(s.get("drop_pins") or [])
     over = s.get("pins") or {}
     pins = [{**p, **over.get(str(p["num"]), {})} for p in d["pins"] if str(p["num"]) not in gone]
+    pins = s.get("all_pins") or pins
     # Terminals the maker gives no number, numbered in two ways by the readers: known by name, they get the settled number.
     named = {v: k for k, v in (s.get("number_by_name") or {}).items()}
     pins = [{**p, "num": named[p["name"]]} if not str(p["num"]).isdigit() or int(p["num"]) >= min(int(k) for k in named.values()) else p for p in pins] if named else pins
     pins = sorted(pins, key=lambda p: int(p["num"])) if named else pins
     newer = {k: s[k] for k in ("datasheet", "pin_page", "package_url", "attributes", "coils", "contacts") if k in s}      # a later issue of the datasheet: its pages with it
+    if "land_pattern" in s and not s["land_pattern"]:
+        d = {**d, "land_pattern": None}          # the drawing one reader took is of no use for this package: the note says why
     return {**d, **newer, "blocker": None, "pins": pins, "package": {**d["package"], **(s.get("package") or {})}, "land_pattern": {**(s.get("land_pattern") or d.get("land_pattern") or {}), "as_printed": True} if s.get("land_as_printed") else s.get("land_pattern") or d.get("land_pattern"), **({"board_map": s["board_map"]} if s.get("board_map") else {"board_map": {**d["board_map"], "blocks": s["blocks"]}} if s.get("blocks") and d.get("board_map") else {})}
 
 
@@ -377,7 +390,7 @@ def agree(a, b, settled=None):
         off = [k for k in ask if (m.get(k) is not None or n.get(k) is not None) and not close(m.get(k), n.get(k))]
         u, v = ({**each_pad(d), **{f"{k} (one of several, {i + 1})": q for i, (k, q) in enumerate(more_pads(d))}} for d in (m, n))
         off += [f"pad {k}" for k in sorted(set(u) | set(v)) if k not in u or k not in v or not close(u[k], v[k])]
-        if (m.get("odd_shapes") or n.get("odd_shapes")) and not (m.get("shapes") and n.get("shapes") and near(*([{k: v for k, v in x.items() if k != "anchor"} for x in d["shapes"]] for d in (m, n)))):   # the anchor is the reader's own choice
+        if (m.get("odd_shapes") or n.get("odd_shapes")) and not (m.get("shapes") and n.get("shapes") and near(*([{k: ring(v) if k == "polygon" else v for k, v in x.items() if k != "anchor"} for x in d["shapes"]] for d in (m, n)))):   # the anchor is the reader's own choice
             why.append("the maker's land pattern has pads that are not plain rectangles")
         elif off:
             why.append("land pattern: " + ", ".join(f"{k} {m.get(k)} or {n.get(k)}" if k in LAND else k for k in off[:4]))

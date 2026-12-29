@@ -17,10 +17,14 @@ boxes its model is built of in place of the one plain box, measured from the mid
 A can standing on two leads (`lead_form` "can") and a part with a wire at each end (`lead_form` "axial") have `package.round`:
 {"d": [nominal, greatest], "length" (axial: the greatest), "lead": the wire's diameter, "hole": the maker's or null, "snap": true
 for snap-in terminals, "lead" being their greatest width}. Pin 1 of a polarised capacitor is its plus.
+A round lamp (a 3 or 5 mm LED) is a can with a "dome": {"d": the lens's diameter, "flange": the flange's height, "bottom": the flange's
+underside above the board}; "d" is then the flange's. Pin 1 is the cathode, and the outline is flat on that side whether or not the
+flange is: a lamp without the flat tells its cathode by the shorter lead alone.
 """
 import json
 import math
 import re
+import unicodedata
 
 import agree
 import make
@@ -31,9 +35,15 @@ LEAST = .1                                       # copper to copper where the ma
 COLOURS = {"black": "black", "white": "white", "metal": "steel", "beige": "tan", "blue": "black", "green": "green"}
 
 
+def plain(s):
+    """Letters without their marks, for a file's name: Würth is Wurth."""
+    return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
+
+
 def short(mpn):
-    """The part's number without what a maker prints after a space; a module's name is whole, for the first word is its chip's."""
-    return mpn if re.search(r"\bmodule\b", mpn, re.I) else mpn.split(" ")[0]
+    """The part's number without what a maker prints after a space; a module's name is whole, for the first word is its chip's,
+    and so is one that begins with a word without a digit, the maker's own."""
+    return mpn if re.search(r"\bmodule\b", mpn, re.I) or not re.search(r"\d", mpn.split(" ")[0]) else mpn.split(" ")[0]
 
 
 def ball_land(d):
@@ -111,6 +121,9 @@ def wires(r, kind, seen, No):
     if not kind:
         raise No("neither a resistor, a capacitor, a coil nor a diode: how it is drawn is not known")
     d, most, lead, h = *o["d"], o["lead"], p["height_max"]
+    dome = o.get("dome") if can else None
+    if dome and kind != "D":
+        raise No("a lamp whose cathode is not on pin 1")
     hole = o.get("hole")
     if not hole and o.get("snap"):
         raise No("the maker's hole for the snap-in terminals is not told")
@@ -120,8 +133,8 @@ def wires(r, kind, seen, No):
         raise No(f"a hole of {f(hole)} mm is too tight for a wire of {f(lead)} mm")
     e = p.get("pitch")
     bent = not can and not e
-    if bent:                                     # room to bend the wire: straight for 0.8 mm at least, then a radius of 1.5 wires
-        e = math.ceil((o["length"] + 2 * (max(.8, lead) + 1.5 * lead)) / 2.54 - 1e-6) * 2.54
+    if bent:                                     # room to bend the wire: straight for 0.8 mm at least (3 mm from glass that seals a contact), then a radius of 1.5 wires
+        e = math.ceil((o["length"] + 2 * (max(3 if kind == "SW" else .8, lead) + 1.5 * lead)) / 2.54 - 1e-6) * 2.54
     if not can and e < o["length"] + 2 * lead:
         raise No("the holes stand closer than the body lets the wires be bent")
     pad = round(hole + (2 if o.get("snap") else .8), 2)
@@ -129,24 +142,39 @@ def wires(r, kind, seen, No):
         pad = round(hole + .6, 2)
     if e - pad < .3 or can and e > most:
         raise No(f"holes at {f(e)} mm do not suit a can of {f(d)} mm and pads of {f(pad)} mm")
-    key = ("wires", kind, can, bool(o.get("snap")), d, most, h, lead, hole, e, o.get("length"))
+    key = ("wires", kind, can, bool(o.get("snap")), d, most, h, lead, hole, e, o.get("length"), *([json.dumps(dome, sort_keys=True)] if dome else []))
     if key in seen:
         return seen[key]
     n, mid = (lambda v: f(round(v, 2))), e / 2
-    if can:
+    if dome:
+        name = named(f"LED_Round_D{n(dome['d'])}mm_H{n(h)}mm_P{n(e)}mm", seen, key)
+        what = f"Round LED, lens {n(dome['d'])} mm, flange {n(d)} mm (at most {n(most)}), {n(h)} mm high, leads at {n(e)} mm, cathode on pin 1 at the flat side"
+    elif can:
         name = named(f"{kind}_{'SnapIn' if o.get('snap') else 'Radial'}_D{n(d)}mm_H{n(h)}mm_P{n(e)}mm", seen, key)
         what = f"{'Polarised capacitor, plus on pin 1' if kind == 'CP' else 'Round part'}, {'snap-in' if o.get('snap') else 'radial'} can {n(d)} mm (at most {n(most)}), {n(h)} mm high, leads {n(lead)} mm at {n(e)} mm"
     else:
         name = named(f"{kind}_Axial_D{n(d)}mm_L{n(o['length'])}mm_P{n(e)}mm", seen, key)
-        what = f"Axial part lying down, body {n(d)} x {n(o['length'])} mm, wires {n(lead)} mm" + (", bent as short as the wire allows on a 2.54 mm grid" if bent else f", holes at {n(e)} mm as the maker has them")
+        what = f"Axial part lying down, body {n(d)} x {n(o['length'])} mm, wires {n(lead)} mm" + (", bent 3 mm from the glass or farther, on a 2.54 mm grid" if bent and kind == "SW" else ", bent as short as the wire allows on a 2.54 mm grid" if bent else f", holes at {n(e)} mm as the maker has them")
     what += f", holes {n(hole)} mm" + ("" if ours else " as in the maker's drawing")
-    foot, R = Foot(name, what, ("capacitor electrolytic radial" if kind == "CP" else "axial" if not can else "radial"), "tht"), most / 2
+    foot, R = Foot(name, what, ("capacitor electrolytic radial" if kind == "CP" else "axial" if not can else "led" if dome else "radial"), "tht"), most / 2
     up = lambda v: math.ceil(v * 100 - 1e-6) / 100
     if can:
-        foot.circle("F.CrtYd", (mid, 0), up(R + .25), .05)
-        foot.circle("F.Fab", (mid, 0), d / 2, .1)
-        foot.circle("F.SilkS", (mid, 0), R + .11, .12)
-        foot.top, foot.low = -up(R + .25), up(R + .25)
+        wide = max(R, math.hypot(mid + pad / 2, pad / 2) if kind in ("CP", "D") else mid + pad / 2)      # on a small body the pads reach out farther
+        foot.circle("F.CrtYd", (mid, 0), up(wide + .25), .05)
+        if dome:                                 # flat on the cathode's side, as far out as the lens reaches
+            for layer, q, x, w in (("F.Fab", d / 2, dome["d"] / 2, .1), ("F.SilkS", R + .11, dome["d"] / 2 + .11, .12)):
+                a = math.acos(x / q)
+                edge = [(mid - q * math.cos(t), q * math.sin(t)) for t in (a + (2 * math.pi - 2 * a) * i / 72 for i in range(73))]
+                cuts = max(1, round(2 * q * math.sin(a) / .1))
+                edge += [(edge[-1][0], edge[-1][1] + (edge[0][1] - edge[-1][1]) * i / cuts) for i in range(1, cuts)]
+                clear = lambda u: layer == "F.Fab" or max(abs(u[0]), abs(u[1])) > pad / 2 + .16 and math.hypot(u[0] - e, u[1]) > pad / 2 + .16
+                for u, v in zip(edge, edge[1:] + edge[:1]):
+                    if clear(u) and clear(v):
+                        foot.line(layer, u, v, w)
+        else:
+            foot.circle("F.Fab", (mid, 0), d / 2, .1)
+            foot.circle("F.SilkS", (mid, 0), R + .11, .12)
+        foot.top, foot.low = -up(wide + .25), up(wide + .25)
         if kind == "CP":                         # a plus outside, where the can does not hide it, and one on the drawing
             a, s = (R + 1.0) * math.cos(math.pi / 4), .4
             for layer, x, y, w in (("F.SilkS", mid - a, -a, .12), ("F.Fab", mid - d * .3, -d * .22, .1)):
@@ -172,6 +200,13 @@ def wires(r, kind, seen, No):
     foot.write(name)
 
     about = lambda x, y, q, k=32: [(x + u, y + v) for u, v in disc(q, k)]
+    if dome:                                     # the flange, the barrel and the dome in slices
+        q, low, steps = dome["d"] / 2, dome["bottom"], 8
+        z = h - q
+        solids = [plate("lens", [(max(x, mid - q), y) for x, y in about(mid, 0, d / 2)], low, low + dome["flange"]), plate("lens", about(mid, 0, q), low + dome["flange"] - .01, z)]
+        solids += [plate("lens", about(mid, 0, q * math.sqrt(1 - ((i + .5) / steps) ** 2)), z + q * i / steps, z + q * (i + 1) / steps) for i in range(steps)]
+        solids += [plate("tin", about(x, 0, lead / 2, 12), -3, low + .01) for x in (0, e)]
+        return make.save(name, what, solids + mark("mark", mid, 0, h, q * .3)) or name
     if can:
         r0 = d / 2
         solids = [plate("black", about(mid, 0, r0), .05, h - .02), plate("steel", about(mid, 0, r0 * .88), h - .02, h)]
@@ -182,7 +217,7 @@ def wires(r, kind, seen, No):
         return make.save(name, what, solids + mark("etch", mid, 0, h, min(r0 * .6, 3))) or name
     l, b = o["length"] / 2, lead / 2
     lie = lambda col, x0, x1, q, k=24: (col, [(x0, u, R + v) for u, v in disc(q, k)], [(x1, u, R + v) for u, v in disc(q, k)])
-    solids = [lie({"R": "tan", "D": "black"}.get(kind, "green"), mid - l, mid + l, R)]
+    solids = [lie({"R": "tan", "D": "black", "SW": "lens"}.get(kind, "green"), mid - l, mid + l, R)]
     if kind == "D":
         solids.append(lie("mark", mid - l * .8, mid - l * .55, R + .01))
     for s in (-1, 1):
@@ -235,14 +270,14 @@ def mapped(r, seen, No, strokes):
             if gap < LEAST - .001:
                 raise No(f"pads {'/'.join(a['pins']) or 'hole'} and {'/'.join(b['pins']) or 'hole'} would be {gap:.2f} mm apart")
         dx, dy = max(x0 - a["at"][0], a["at"][0] - x1, 0), max(y0 - a["at"][1], a["at"][1] - y1, 0)
-        if max(dx, dy) > 4:
+        if max(dx, dy) > 4.5:                    # two rows of bent legs behind a socket stand 1.6 + 2.54 away
             raise No(f"pad {'/'.join(a['pins']) or 'hole'} stands {max(dx, dy):.1f} mm outside the body")
     key = ("placed", json.dumps([[(q["pins"], q["kind"], q.get("layer"), q["at"], q["size"], q.get("drill"), q.get("shape")) for q in P], [round(v, 1) for v in (x0, y0, x1, y1)], round(p["height_max"], 1), edge] + ([m["can"]] if m.get("can") else [])
                                 + ([keep, [q.get("paste") for q in P], m.get("blocks")] if keep or m.get("blocks") or any("paste" in q for q in P) else [])))
     if key in seen:
         return seen[key]
     word = lambda s: re.sub(r"[^A-Za-z0-9.+-]+", "-", s).strip("-")
-    name = named(f"{word(r['maker'].split('(')[0].strip().split(' ')[0])}_{word(short(r['mpn']))}", seen, key)
+    name = named(f"{word(plain(r['maker']).split('(')[0].strip().split(' ')[0])}_{word(short(r['mpn']))}", seen, key)
     what = f"{p['name']}, {r['maker']} {r['mpn']}, pads as in the maker's drawing".replace('"', "'")
     foot = Foot(name, what, word(p["name"]).lower().replace("-", " "), "smd" if smd else "tht")
     lo = [min([v0] + [q["at"][k] - q["size"][k] / 2 for q in P]) for k, v0 in ((0, x0), (1, y0))]
