@@ -427,7 +427,11 @@ def radial(p, seen):
     lead = math.hypot(p["lead_width"][1], r["lead_thickness"])
     hole = math.ceil((lead + .2) * 10) / 10      # IPC-2222 level B: 0.2 over the largest lead
     pad = tall = round(hole + .6, 1)
-    if e - pad < .5:                             # TO-92 at 1.27 mm: oval pads, longer across the row, 0.2 mm apart
+    if r.get("hole") and r.get("pad"):           # the maker's own, told together: the pad's width along the row, then its length
+        hole, (pad, tall) = r["hole"], r["pad"]
+        if hole < p["lead_width"][1] + .1 or pad - hole < .2 or e - pad < .15:
+            raise No("the maker's holes do not suit the leads or the pitch")
+    elif e - pad < .5:                             # TO-92 at 1.27 mm: oval pads, longer across the row, 0.2 mm apart
         pad, tall = round(e - .2, 2), round(hole + .8, 1)
         if pad - hole < .2:
             raise No("the leads stand too close for pads of their own")
