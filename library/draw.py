@@ -131,6 +131,28 @@ def title(p):
     return s + (f"_EP{f(p['exposed_pad'][1])}x{f(p['exposed_pad'][0])}mm" if p.get("exposed_pad") else "")
 
 
+def corners(pad):
+    _, x, y, w, h = pad
+    return [(x - w / 2, y - h / 2), (x + w / 2, y - h / 2), (x + w / 2, y + h / 2), (x - w / 2, y + h / 2)]
+
+
+def between(u, v):
+    """The room between two outlines, 0 where they touch or one lies in the other."""
+    sides = lambda o: list(zip(o, [*o[1:], o[0]]))
+    cross = lambda p, q, r: (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    def inside(p, o):
+        return sum((a[1] > p[1]) != (b[1] > p[1]) and p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) for a, b in sides(o)) % 2
+
+    def to(p, a, b):
+        t = max(0, min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (math.dist(a, b) ** 2 or 1)))
+        return math.dist(p, (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+
+    if inside(u[0], v) or inside(v[0], u) or any(cross(a, b, c) * cross(a, b, d) < 0 and cross(c, d, a) * cross(c, d, b) < 0 for a, b in sides(u) for c, d in sides(v)):
+        return 0
+    return min(to(p, a, b) for one, other in ((u, v), (v, u)) for p in one for a, b in sides(other))
+
+
 def apart(a, b):
     """Copper to copper between two pads (number, x, y, w, h), along the wider of the two ways."""
     return max(abs(a[1] - b[1]) - (a[3] + b[3]) / 2, abs(a[2] - b[2]) - (a[4] + b[4]) / 2)
@@ -269,6 +291,8 @@ def footprint(p, pretty, shapes, seen, land=None, bar=None, chip=None):
             for (k, x, y, w, _), (_, u, v, uw, vh) in ((a, b), (b, a)):      # a ring is round: its corners are not there
                 if (odd.get(str(k)) or {}).get("ring"):
                     gap = max(gap, math.hypot(max(abs(x - u) - uw / 2, 0), max(abs(y - v) - vh / 2, 0)) - w / 2)
+            if any((odd.get(str(q[0])) or {}).get("polygon") for q in (a, b)):      # a corner cut off is room too
+                gap = max(gap, between(*((odd.get(str(q[0])) or {}).get("polygon") or corners(q) for q in (a, b))))
             if gap < (LEAST if m else GAP) - .001:
                 raise No(f"pads {a[0]} and {b[0]} would be {gap:.2f} mm apart")
     key = tuple((str(k), *(round(v, 3) for v in r)) for k, *r in pads) + (json.dumps([m.get("shapes"), m.get("paste_margin")]),)
