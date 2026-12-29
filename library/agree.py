@@ -395,7 +395,10 @@ def agree(a, b, settled=None):
             why.append("the maker's land pattern has pads that are not plain rectangles")
         elif off:
             why.append("land pattern: " + ", ".join(f"{k} {m.get(k)} or {n.get(k)}" if k in LAND else k for k in off[:4]))
-        one["land_pattern"] = {k: v for k, v in m.items() if v is not None and (v == n.get(k) or k in LAND or k in ("other_pads", "shapes"))}
+        free = [sorted(d.get("keepouts") or []) for d in (m, n)]
+        if len(free[0]) != len(free[1]) or any(abs(x - y) > .11 for p, q in zip(*free) for x, y in zip(p, q)):
+            why.append(f"kept free of copper: {free[0]} or {free[1]}")
+        one["land_pattern"] = {k: v for k, v in m.items() if v is not None and (v == n.get(k) or k in LAND or k in ("other_pads", "shapes", "keepouts") and v)}
     elif m or n:
         why.append(f"land pattern: found by one reader only, p. {(m or n).get('page')}")
     if settled:
