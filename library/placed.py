@@ -4,6 +4,8 @@
 A grid package (`lead_form` "ball") has `package.grid`: {"rows": ["A", "B", ...], "cols": ["1", "2", ...], "pitch": [x, y],
 "ball": [min, max], "offset": [x, y] or null, "at": {"A1": [x, y]} or null}, seen from above with A1 at the upper left. The pads are
 the maker's `ball_land`, or by IPC-7351B from the ball: 25 % less than a ball of 0.55 mm or more, 20 % less than a smaller one.
+With `exposed_pad` [along, across] the package is an aQFN: "ball" is then the diameter of its flat round terminals, whose pads are
+as large as they are when the maker gives none, "at" has the exposed pad's middle as "EP", and "sizes" {"A1": d} those of another size.
 
 A part placed pad by pad (`lead_form` "placed") has `board_map`: {"page", "pads": [{"pins": ["A1", "B12"], "kind": "smd" | "tht" |
 "hole", "layer": "front" | "back", "at": [x, y], "size": [w, h], "shape": "rect" | "oval" | "round", "drill": d or [w, h]}],
@@ -51,6 +53,19 @@ def ball_land(d):
     return max(.1, round(d * (.75 if d >= .55 else .8) * 20 + 1e-6) / 20)
 
 
+def windows(ep, kind, share=None):
+    """The paste on an exposed pad: (how many across, along, their size). No-lead packages stand on it, so less for a larger
+    pad and room for the gas between; a gull wing's pad hangs above the board and gets it whole (0.125 mm stencil)."""
+    if kind != "leadless":
+        return 1, 1, ep[1], ep[0]
+    share = share or (.80 if min(ep) < 2 else .72 if min(ep) <= 4 else .65)
+    out = []
+    for v in (ep[1], ep[0]):
+        n = 1 if v < 2 else max(2, round(v / 1.35))
+        out.append((n, round(v / n - max(.2 if n > 1 else 0, v / n * (1 - share ** .5)), 3)))
+    return out[0][0], out[1][0], out[0][1], out[1][1]
+
+
 def named(name, seen, key):
     base, n = name, 1
     while name in seen.values():
@@ -65,14 +80,22 @@ def grid(p, seen, m, No, strokes):
     for k in ("body_along", "body_across", "height_max"):
         if not p.get(k):
             raise No(f"{k} is not told")
-    g, at = p["grid"], p["balls"]
+    g, at, ep = p["grid"], dict(p["balls"]), p.get("exposed_pad")
+    if bool(ep) != ("EP" in at):
+        raise No("an exposed pad without its place, or a place without a pad")
+    mid = at.pop("EP", None)
     ball, e = sum(g["ball"]) / 2, min(v for v in g["pitch"] if v)
-    d = m.get("ball_land") or ball_land(ball)
+    d = m.get("ball_land") or (ball if ep else ball_land(ball))
+    size = lambda k: (g.get("sizes") or {}).get(k, d)
     if len({(round(x, 3), round(y, 3)) for x, y in at.values()}) != len(at):
         raise No("two balls in one place")
-    near = min((math.dist(a, b) for i, a in enumerate(at.values()) for b in list(at.values())[i + 1:]), default=9)
-    if near - d < LEAST - .001:
-        raise No(f"pads of {f(d)} mm would be {near - d:.2f} mm apart")
+    near = min((math.dist(at[a], at[b]) - (size(a) + size(b)) / 2 for i, a in enumerate(at) for b in list(at)[i + 1:]), default=9)
+    if near < LEAST - .001:
+        raise No(f"pads of {f(d)} mm would be {near:.2f} mm apart")
+    if ep:
+        near = min(math.hypot(*(max(abs(v[i] - mid[i]) - ep[1 - i] / 2, 0) for i in (0, 1))) - size(k) / 2 for k, v in at.items())
+        if near < LEAST - .001:
+            raise No(f"the exposed pad would be {near:.2f} mm from a terminal")
     if ball > e:
         raise No(f"balls of {f(ball)} mm do not fit at {f(e)} mm")
     bw, bl, h = sum(p["body_across"]) / 2, sum(p["body_along"]) / 2, p["height_max"]
@@ -84,14 +107,18 @@ def grid(p, seen, m, No, strokes):
         more += f" (solder_mask_margin {f((m['mask_opening'] - d) / 2)})"
     if m.get("paste"):
         more += f" (solder_paste_margin {f((m['paste'] - d) / 2)})"
-    key = ("ball", tuple(sorted((k, round(x, 3), round(y, 3)) for k, (x, y) in at.items())), round(d, 3), more, round(bw, 1), round(bl, 1), round(h, 1))
+    key = ("ball", tuple(sorted((k, round(x, 3), round(y, 3)) for k, (x, y) in at.items())), round(d, 3), more, round(bw, 1), round(bl, 1), round(h, 1), *([json.dumps([ep, mid, g.get("sizes")])] if ep else []))
     if key in seen:
         return seen[key]
-    base = re.sub(r"[^A-Z]", "", (re.search(r"[A-Z]*(BGA|CSP|WLP)\w*", p["name"].upper()) or ["BGA"])[0]) or "BGA"
+    base = "AQFN" if ep else re.sub(r"[^A-Z]", "", (re.search(r"[A-Z]*(BGA|CSP|WLP)\w*", p["name"].upper()) or ["BGA"])[0]) or "BGA"
     pitch = f(e) if len(set(g["pitch"])) == 1 else "x".join(f(v) for v in g["pitch"])
-    name = named(f"{base}-{len(at)}_{f(round(bw, 2))}x{f(round(bl, 2))}mm_Layout{len(g['cols'])}x{len(g['rows'])}_P{pitch}mm", seen, key)
+    if ep:                                       # its pitch is that along a row, not the step of the grid its two rows share
+        pitch = f(round(min(math.dist(a, b) for i, a in enumerate(at.values()) for b in list(at.values())[i + 1:] if a[0] == b[0] or a[1] == b[1]), 3))
+    name = named(f"{base}-{len(at)}_{f(round(bw, 2))}x{f(round(bl, 2))}mm_P{pitch}mm_EP{f(ep[1])}x{f(ep[0])}mm" if ep else f"{base}-{len(at)}_{f(round(bw, 2))}x{f(round(bl, 2))}mm_Layout{len(g['cols'])}x{len(g['rows'])}_P{pitch}mm", seen, key)
     what = f"{p['name']}, {len(at)} balls at {pitch} mm, body {f(round(bw, 2))} x {f(round(bl, 2))} mm, pads {f(d)} mm " + ("as in the maker's land pattern" if m.get("ball_land") else f"by IPC-7351B for balls of {f(round(ball, 2))} mm")
-    foot, room = Foot(name, what, "package bga"), 1 if e >= .5 else .5
+    if ep:
+        what = f"{p['name']}, {len(at)} flat round terminals at {pitch} mm in two rows, body {f(round(bw, 2))} x {f(round(bl, 2))} mm, pads {f(d)} mm " + ("as in the maker's land pattern" if m.get("ball_land") else "as large as the terminals")
+    foot, room = Foot(name, what, "package aqfn" if ep else "package bga"), .25 if ep else 1 if e >= .5 else .5
     foot.yard(bw / 2 + room, bl / 2 + room)      # room to lift the part off again
     cut = min(1, bw / 4, bl / 4)
     foot.path("F.Fab", [(-bw / 2 + cut, -bl / 2), (bw / 2, -bl / 2), (bw / 2, bl / 2), (-bw / 2, bl / 2), (-bw / 2, -bl / 2 + cut)], .1)
@@ -101,13 +128,21 @@ def grid(p, seen, m, No, strokes):
             foot.path("F.SilkS", [(x * sx, y * (sy - c)), (x * sx, y * sy), (x * (sx - c), y * sy)], .12, close=False)
     foot.circle("F.SilkS", (-sx - .25, -sy - .25), .1, .12, "yes")
     for k, (x, y) in at.items():
-        foot.pad(k, x, y, d, d, shape="circle", more=more.strip())
+        foot.pad(k, x, y, size(k), size(k), shape="circle", more=more.strip())
+    if ep:
+        foot.pad(p["leads"] + 1, *mid, ep[1], ep[0], '"F.Cu" "F.Mask"', "rect", more="(property pad_prop_heatsink) (zone_connect 2)")
+        nx, ny, pw, ph = windows(ep, "leadless")
+        for i in range(nx):
+            for j in range(ny):
+                foot.pad("", mid[0] + (i - (nx - 1) / 2) * ep[1] / nx, mid[1] + (j - (ny - 1) / 2) * ep[0] / ny, pw, ph, '"F.Paste"', radius=.05)
     foot.write(name)
-    low = min(ball * .75, h * .4)
+    low = .02 if ep else min(ball * .75, h * .4)
     solids = [box("black", -bw / 2, bw / 2, -bl / 2, bl / 2, low, h)]
-    for x, y in at.values():                     # of a large field only the outer rows: the rest is never seen
+    if ep:
+        solids.append(box("tin", mid[0] - ep[1] / 2, mid[0] + ep[1] / 2, -mid[1] - ep[0] / 2, -mid[1] + ep[0] / 2, 0, .03))
+    for k, (x, y) in at.items():                 # of a large field only the outer rows: the rest is never seen
         if len(at) <= 120 or X - abs(x) < 1.5 * e or Y - abs(y) < 1.5 * e:
-            solids.append(plate("tin", [(x + a, b - y) for a, b in disc(ball / 2, 8)], 0, low + .01))
+            solids.append(plate("tin", [(x + a, b - y) for a, b in disc((g.get("sizes") or {}).get(k, ball) / 2, 16 if ep else 8)], 0, low + .01))
     r = min(bw, bl) * .03
     solids.append(plate("mark", [(x - bw / 2 + r * 3, y + bl / 2 - r * 3) for x, y in disc(r, 16)], h, h + .01))
     make.save(name, what, solids + mark("mark", 0, 0, h, min(bw * .3, bl * .5, 3)))
@@ -266,7 +301,7 @@ def mapped(r, seen, No, strokes):
                 continue
             gx, gy = (abs(a["at"][k] - b["at"][k]) - (a["size"][k] + b["size"][k]) / 2 for k in (0, 1))
             round_ = all(q["kind"] == "hole" or q.get("shape") == "round" for q in (a, b))
-            gap = math.dist(a["at"], b["at"]) - (a["size"][0] + b["size"][0]) / 2 if round_ else max(gx, gy)
+            gap = math.dist(a["at"], b["at"]) - (a["size"][0] + b["size"][0]) / 2 if round_ else math.hypot(gx, gy) if min(gx, gy) > 0 else max(gx, gy)
             if gap < LEAST - .001:
                 raise No(f"pads {'/'.join(a['pins']) or 'hole'} and {'/'.join(b['pins']) or 'hole'} would be {gap:.2f} mm apart")
         dx, dy = max(x0 - a["at"][0], a["at"][0] - x1, 0), max(y0 - a["at"][1], a["at"][1] - y1, 0)

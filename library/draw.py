@@ -28,7 +28,7 @@ LEAST = .1                                      # the same where the maker has s
 GAP = .15                                       # the least copper to copper between two pads of a part
 
 
-MAKERS = {"TI": "Texas Instruments", "ST": "STMicroelectronics", "Diodes Inc": "Diodes Incorporated", "Diodes Inc.": "Diodes Incorporated", "NXP": "NXP Semiconductors", "Microchip Technology": "Microchip",
+MAKERS = {"TI": "Texas Instruments", "ST": "STMicroelectronics", "Diodes Inc": "Diodes Incorporated", "Diodes Inc.": "Diodes Incorporated", "NXP": "NXP Semiconductors", "Nordic": "Nordic Semiconductor", "Microchip Technology": "Microchip",
           **dict.fromkeys(("Korean Hroparts (HRO)", "Korean Hroparts", "Korean Hroparts Elec"), "HRO")}
 
 
@@ -210,19 +210,6 @@ def on_pads(pads, L):
             raise No(f"lead {k} does not stand on the maker's pad: one of them is read wrong")
 
 
-def windows(ep, kind, share=None):
-    """The paste on an exposed pad: (how many across, along, their size). No-lead packages stand on it, so less for a larger
-    pad and room for the gas between; a gull wing's pad hangs above the board and gets it whole (0.125 mm stencil)."""
-    if kind != "leadless":
-        return 1, 1, ep[1], ep[0]
-    share = share or (.80 if min(ep) < 2 else .72 if min(ep) <= 4 else .65)
-    out = []
-    for v in (ep[1], ep[0]):
-        n = 1 if v < 2 else max(2, round(v / 1.35))
-        out.append((n, round(v / n - max(.2 if n > 1 else 0, v / n * (1 - share ** .5)), 3)))
-    return out[0][0], out[1][0], out[0][1], out[1][1]
-
-
 def footprint(p, pretty, shapes, seen, land=None, bar=None, chip=None, can=False):
     """Draw the package; the same pads drawn before are used again. Returns the footprint's name. `bar`: the lead a diode's
     cathode bar stands by, 0 when it works both ways and has none; None for all else, which gets a dot at pin 1.
@@ -300,6 +287,8 @@ def footprint(p, pretty, shapes, seen, land=None, bar=None, chip=None, can=False
             if any({str(a[0]), str(b[0])} <= s for s in one):
                 continue
             gap = apart(a, b)
+            if m and abs(a[1] - b[1]) > (a[3] + b[3]) / 2 and abs(a[2] - b[2]) > (a[4] + b[4]) / 2:      # the maker's pads round a corner: what lies between them runs aslant
+                gap = between(corners(a), corners(b))
             for (k, x, y, w, _), (_, u, v, uw, vh) in ((a, b), (b, a)):      # a ring is round: its corners are not there
                 if (odd.get(str(k)) or {}).get("ring"):
                     gap = max(gap, math.hypot(max(abs(x - u) - uw / 2, 0), max(abs(y - v) - vh / 2, 0)) - w / 2)
@@ -366,13 +355,13 @@ def footprint(p, pretty, shapes, seen, land=None, bar=None, chip=None, can=False
                 continue
             foot.polygon(k, ears, o["anchor"][2], o["anchor"][:2], layers='"F.Cu" "F.Mask"')
             el = m.get("ep_land") or ep
-            nx, ny, pw, ph = windows(el, kind, (m.get("paste_coverage") or 0) / 100)
+            nx, ny, pw, ph = placed.windows(el, kind, (m.get("paste_coverage") or 0) / 100)
             for i in range(nx):
                 for j in range(ny):
                     foot.pad("", o["anchor"][0] + (i - (nx - 1) / 2) * el[1] / nx, o["anchor"][1] + (j - (ny - 1) / 2) * el[0] / ny, pw, ph, '"F.Paste"', radius=.05)
         elif ep and k > p["leads"]:
             foot.pad(k, x, y, w, h_, '"F.Cu" "F.Mask"', "rect", more="(property pad_prop_heatsink) (zone_connect 2)")
-            nx, ny, pw, ph = windows((h_, w), kind, (m.get("paste_coverage") or 0) / 100)
+            nx, ny, pw, ph = placed.windows((h_, w), kind, (m.get("paste_coverage") or 0) / 100)
             for i in range(nx):
                 for j in range(ny):
                     foot.pad("", x + (i - (nx - 1) / 2) * w / nx, y + (j - (ny - 1) / 2) * h_ / ny, pw, ph, '"F.Paste"', radius=.05)
