@@ -24,6 +24,7 @@ flange is: a lamp without the flat tells its cathode by the shorter lead alone.
 import json
 import math
 import re
+import unicodedata
 
 import agree
 import make
@@ -32,6 +33,11 @@ from step import box, disc, mark, plate
 
 LEAST = .1                                       # copper to copper where the maker has set the pads
 COLOURS = {"black": "black", "white": "white", "metal": "steel", "beige": "tan", "blue": "black", "green": "green"}
+
+
+def plain(s):
+    """Letters without their marks, for a file's name: Würth is Wurth."""
+    return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
 
 
 def short(mpn):
@@ -271,7 +277,7 @@ def mapped(r, seen, No, strokes):
     if key in seen:
         return seen[key]
     word = lambda s: re.sub(r"[^A-Za-z0-9.+-]+", "-", s).strip("-")
-    name = named(f"{word(r['maker'].split('(')[0].strip().split(' ')[0])}_{word(short(r['mpn']))}", seen, key)
+    name = named(f"{word(plain(r['maker']).split('(')[0].strip().split(' ')[0])}_{word(short(r['mpn']))}", seen, key)
     what = f"{p['name']}, {r['maker']} {r['mpn']}, pads as in the maker's drawing".replace('"', "'")
     foot = Foot(name, what, word(p["name"]).lower().replace("-", " "), "smd" if smd else "tht")
     lo = [min([v0] + [q["at"][k] - q["size"][k] / 2 for q in P]) for k, v0 in ((0, x0), (1, y0))]
