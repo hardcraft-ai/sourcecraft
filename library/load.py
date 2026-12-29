@@ -344,6 +344,7 @@ def doc(o):
     for k in ("url", "page_url", "schematic_url"):
         if o.get(k) and not re.match(r'https://[^\s"<>]+$', o[k]):
             wrong.append(k)
+    exact = [c.startswith("=") for c in o.get("covers") or []]          # "=ESP32C6": that number alone, not ESP32-C61
     covers = [plain(c) for c in o.get("covers") or []]
     if any(len(c) < 5 for c in covers):              # a shorter one would take in half of the maker's parts
         wrong.append("covers")
@@ -362,7 +363,7 @@ def doc(o):
     if wrong:
         sys.exit(f"{o.get('id')}: {', '.join(wrong)}")
     more = {k: o[k] for k in ("summary", "silicon", "items", "page_url", "schematic_url", "mounted", "note") if o.get(k)}
-    return {**{k: o.get(k) for k in DOC}, "day": o.get("date"), "covers": "{" + ",".join(covers) + "}", "facts": json.dumps(more, ensure_ascii=False)}
+    return {**{k: o.get(k) for k in DOC}, "day": o.get("date"), "covers": "{" + ",".join("=" * e + c for e, c in zip(exact, covers)) + "}", "facts": json.dumps(more, ensure_ascii=False)}
 
 
 def docs(files):

@@ -12,7 +12,7 @@ parts are found by the maker and by how their order numbers begin (`covers`), so
 | `id`, `kind` | the maker's number of the document or of the kit; `errata` or `kit` |
 | `maker`, `title`, `url`, `revision`, `date`, `sha256`, `fetched` | the document, as it was read |
 | `reads` | 1: read once. 2: another reader, working apart, held every line against the document |
-| `covers` | how the order numbers begin, as `AVR128DB48`; at least five letters and digits |
+| `covers` | how the order numbers begin, as `AVR128DB48`; at least five letters and digits. `=ESP32C6` is that number alone, not `ESP32C61` |
 | `summary` | what a board's designer must know first, then the firmware's writer |
 | `silicon` | errata: the revisions the sheet tells of |
 | `page_url`, `schematic_url`, `mounted` | kit: its page, its schematic, the exact number of the part on it |
@@ -29,3 +29,13 @@ Use, Files, Limits) and `text`, with values as the maker prints them; `doc` is `
 
 Programs get them from `/api/docs?part=ID` (JSON) and `/doc/ID.md` (text); `/api/index` tells which parts have which.
 A wrong way round is worse than none: what the document leaves unclear is told as unclear.
+
+## Where they are read
+
+| Address | |
+|---|---|
+| `/part/ORDER-NUMBER.md` | everything told of a part, its errata and kits with it, as text for an AI agent; the number with or without its dashes |
+| `/doc/ID`, `/doc/ID.md` | one digest, as a page and as text |
+| `/docs`, `/docs.md` | all of them, with the parts they tell of |
+| `/llms.txt` | how an agent is to use these |
+| `/api/docs?part=ID` | the digests of a part, JSON |

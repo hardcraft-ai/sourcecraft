@@ -10,7 +10,7 @@
 <meta property="og:url" content="@@URL@@">
 <meta property="og:title" content="@@TITLE@@">
 <meta property="og:description" content="@@DESC@@">
-@@HEAD@@<style>
+@@META@@@@HEAD@@<style>
 :root { --bg:#eae1cd; --panel:#f4eddc; --ink:#2a241b; --dim:#6a6050; --line:#d2c7ae; --go:#176f41; --stop:#a3271b; --dot:#1f9d5c;
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace; --edge:clamp(16px,3.4vw,5rem); color-scheme:light; }
 * { box-sizing:border-box; }
@@ -102,8 +102,9 @@ details pre { white-space:pre-wrap; font:.72rem/1.45 var(--mono); }
 <body>
 <header>
   <a class="brand" href="https://hardcraft.ai/sourcecraft/">Source<b>Craft</b></a>
-  <h1>KiCad parts you can use for anything</h1>
-  <p>Symbol, footprint and 3D model, drawn to belong together. Put the parts you need in the basket and take them home as one ZIP. CC0: no account, no credit, no conditions.</p>
+  <h1>@@NAME@@</h1>
+  <p>@@LEAD@@</p>
+  <p>With <a href="/docs">the makers' errata sheets and development kits</a> digested beside the parts, <a href="/#ai">as plain text for your AI agent</a> too.</p>
 </header>
 <main>
   <div>
@@ -153,6 +154,15 @@ details pre { white-space:pre-wrap; font:.72rem/1.45 var(--mono); }
       <li>The same in Manage Footprint Libraries with <code>sourcecraft/sourcecraft.pretty</code>.</li>
     </ol>
     <p>Each symbol brings its footprint, and each footprint its 3D model. Paths start from the project, so the folder opens the same on any machine. Needs KiCad 9 or newer.</p>
+    <h2 id="ai">For your AI agent: errata and makers' kits as text</h2>
+    <p>Each part has its page as Markdown too: the datasheet with its pages, the maker's errata sheet with what changes the circuit first, and how the maker's own development kit uses the part. Tell your agent, for one:</p>
+    <blockquote>Before you draw a part into the schematic, read <code>https://parts.hardcraft.ai/part/ORDER-NUMBER.md</code>. Tell me each fault that changes the circuit, and its way round.</blockquote>
+    <ul>
+      <li><a href="/part/STM32U575RIT6.md"><code>/part/STM32U575RIT6.md</code></a>: everything of one part, by its order number</li>
+      <li><a href="/docs.md"><code>/docs.md</code></a> (<a href="/docs">to read here</a>): every errata sheet and kit digested so far, and the parts they tell of; <a href="/doc/ES0499.md"><code>/doc/ES0499.md</code></a> is one of them whole</li>
+      <li><a href="/llms.txt"><code>/llms.txt</code></a>: these instructions for the agent itself, with the search and the other addresses</li>
+    </ul>
+    <p>In the ZIP the digests are in <code>sourcecraft/notes</code>, so an agent that works in your project finds them there. A part without them may still have errata that nobody has read for us yet: look at the maker's.</p>
     <h2>How they are made</h2>
     <p>Pads follow the land pattern in the maker's datasheet. Where the maker gives none, they are calculated with the IPC-7351B formulas from the package's measures; the footprint's description says which. The 3D models are drawn from the same measures. Pin orders are read from the makers' datasheets. They are plain likenesses, with a small SC on top. Check a part against its datasheet before you order boards, as with any library.</p>
     <p>Solder paste is drawn into each footprint. Leads get their whole pad, unless the maker says otherwise. The centre pad of a no-lead package gets windows with gaps between them, so that the gas gets out and the part does not float: the maker's share of paste where one is told, otherwise 80 % of a pad under 2 mm, 72 % up to 4 mm and 65 % of a larger one, meant for a 0.125 mm stencil. Each part says what it has.</p>
