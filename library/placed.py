@@ -35,8 +35,9 @@ COLOURS = {"black": "black", "white": "white", "metal": "steel", "beige": "tan",
 
 
 def short(mpn):
-    """The part's number without what a maker prints after a space; a module's name is whole, for the first word is its chip's."""
-    return mpn if re.search(r"\bmodule\b", mpn, re.I) else mpn.split(" ")[0]
+    """The part's number without what a maker prints after a space; a module's name is whole, for the first word is its chip's,
+    and so is one that begins with a word without a digit, the maker's own."""
+    return mpn if re.search(r"\bmodule\b", mpn, re.I) or not re.search(r"\d", mpn.split(" ")[0]) else mpn.split(" ")[0]
 
 
 def ball_land(d):

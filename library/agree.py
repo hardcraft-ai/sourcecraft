@@ -7,7 +7,7 @@ names, and measures within 0.02 mm. Everything else is told, with the reason, an
 written ~{NAME}, as KiCad has it: text taken out of a PDF loses it, so the reader looks at the page.
 
 What the datasheet leaves open can be settled from another document of the same maker: SETTLED_DIR holds, one file a part, what to lay over
-both readings (package, land_pattern or null for none, pins by number, drop_pins, number_by_name, pins_doc with its url, a later datasheet with its pages) and a `note` that says where it was found. The note
+both readings (package, land_pattern or null for none, pins by number, all_pins (the whole list, where the readers numbered nameless terminals in two ways), drop_pins, number_by_name, pins_doc with its url, a later datasheet with its pages) and a `note` that says where it was found. The note
 is published with the part.
 """
 import glob
@@ -261,6 +261,7 @@ def lay(d, s):
     gone = set(s.get("drop_pins") or [])
     over = s.get("pins") or {}
     pins = [{**p, **over.get(str(p["num"]), {})} for p in d["pins"] if str(p["num"]) not in gone]
+    pins = s.get("all_pins") or pins
     # Terminals the maker gives no number, numbered in two ways by the readers: known by name, they get the settled number.
     named = {v: k for k, v in (s.get("number_by_name") or {}).items()}
     pins = [{**p, "num": named[p["name"]]} if not str(p["num"]).isdigit() or int(p["num"]) >= min(int(k) for k in named.values()) else p for p in pins] if named else pins
