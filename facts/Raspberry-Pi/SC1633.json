@@ -1,0 +1,80 @@
+{
+  "mpn": "SC1633",
+  "maker": "Raspberry Pi",
+  "description": "Raspberry Pi Pico 2 W: RP2350 microcontroller board with 4 MB flash, 2.4 GHz Wi-Fi 4 and Bluetooth 5.2, on-board antenna, 21 x 51 mm module with 40 castellated pins (KiCad's symbols and footprints are those of the pin-compatible Pico W)",
+  "package": {
+    "name": "Module 21 x 51 mm, 40 castellated pins",
+    "pins": 40,
+    "pitch": 2.54,
+    "body": [
+      21,
+      51
+    ]
+  },
+  "lifecycle": "active",
+  "footprints": [
+    "Module:RaspberryPi_Pico_W_SMD",
+    "Module:RaspberryPi_Pico_W_SMD_HandSolder"
+  ],
+  "symbols": [
+    "MCU_Module:RaspberryPi_Pico_W",
+    "MCU_Module:RaspberryPi_Pico_W_Extensive"
+  ],
+  "design": [
+    "Antenna: the module stands at an edge of the carrier board with its antenna end at the edge, and the carrier is cut away under the antenna, 14 x 9 mm from the antenna end (the datasheet's keep-out area)",
+    "Nothing near the antenna in any direction: no copper, cells, display, screws or shield, and no metal box. Ground at the two sides of the antenna is allowed",
+    "KiCad's footprints for it keep copper out under the antenna with rule areas, but none cuts the board away and no design rule check sees a module standing in the middle of a board: look when placing",
+    "VSYS (pin 39) is the supply input, 1.8 to 5.5 V. VBUS (pin 40) is the USB socket's 5 V and feeds VSYS through a Schottky diode on the module",
+    "3V3 (pin 36) is an output: 3.3 V from the module's buck-boost regulator, outside load under 300 mA",
+    "3V3_EN (pin 37): 100 kohm pull-up to VSYS on the module; low switches the 3.3 V and the RP2350 off. RUN (pin 30): low resets, pull-up in the chip",
+    "I/O is 3.3 V. GP26 to GP28 have a diode to the 3.3 V rail: never above it, and no voltage on them while the module is unpowered. GP0 to GP22 take up to 3.3 V unpowered",
+    "A second supply beside USB goes into VSYS through a Schottky diode, or through a P-channel FET with its gate on VBUS (a Schottky across it when the source's voltage is low)",
+    "As a USB host the module must be fed 5 V at VBUS",
+    "The ADC's reference is the filtered 3.3 V rail, with about 30 mV of offset: a 3.0 V shunt reference at ADC_VREF (pin 35) for better. AGND (pin 33) to ground",
+    "GPIO23, 24, 25 and 29 are used inside the module. The LED, the regulator's mode and the VBUS sense are pins of the radio chip: firmware needs the radio driver for them",
+    "Reflow: paste openings 163 % of the pads, and pads under the USB socket's shell (A to D) so that the module sits flat. USB is also on test points TP2 and TP3, BOOTSEL on TP6",
+    "Debug: SWCLK, GND, SWDIO pads near the antenna end, pull-ups in the chip",
+    "Operating temperature -20 to 70 C, self-heating included",
+    "Do not lean on the RP2350's internal pull-down: in chip stepping A2 an input pad between the logic thresholds sources about 120 uA (erratum E9, fixed from A3). An outside pull-down of 8.2 kohm or less holds",
+    "FCC and ISED modular approvals (2ABCB-PICO2W, 20953-PICO2W) ask for 20 cm to persons, no transmitter beside it and fitting by the maker's instructions. The EU declaration covers the module alone"
+  ],
+  "read": [
+    {
+      "doc": "https://pip-assets.raspberrypi.com/categories/1214-rp2350/documents/RP-008373-DS-4-rp2350-datasheet.pdf",
+      "where": "RP2350 Datasheet, release 9 (19 November 2026): tables 1673, 1674 and 1680, appendix D.5.1 (RP2350-E9)",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-29"
+    },
+    {
+      "doc": "https://pip-assets.raspberrypi.com/categories/1263-pcn/documents/RP-008771-CC-2-RP235x%20A4%20stepping%20PCN.pdf",
+      "where": "PCN 28, A4 stepping, release 2 (29 July 2025): the errata fixed and the transition date",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-29"
+    },
+    {
+      "doc": "https://pip-assets.raspberrypi.com/categories/1090-approvals/documents/RP-007503-CF-1-rpi-pico2w%20United%20States%20of%20America%20(USA)%20FCC%20DTS.pdf",
+      "where": "FCC grant of equipment authorization 2ABCB-PICO2W (25 November 2024): the grant notes. Also the ISED certificate 20953-PICO2W and the EU declaration of conformity in the same folder of the maker",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-29"
+    },
+    {
+      "doc": "https://pip-assets.raspberrypi.com/categories/1088-raspberry-pi-pico-2-w/documents/RP-008304-DS-4-pico-2-w-datasheet.pdf",
+      "where": "Raspberry Pi Pico 2 W Datasheet, release 3 (19 November 2026): sections 1, 2, 2.1, 2.2, 2.2.1, 2.3, 3.1 to 3.9, appendix A, Figures 2, 3, 5, 6 and 7",
+      "facts": [
+        "description",
+        "package",
+        "lifecycle",
+        "footprints",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-30"
+    }
+  ]
+}
