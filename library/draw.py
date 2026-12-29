@@ -225,13 +225,19 @@ def footprint(p, pretty, shapes, seen, land=None, bar=None, chip=None):
         if p.get("radial"):
             return radial(p, seen)
         raise No("through-hole: not drawn yet")
-    if form(p) == "leadless" and land and land.get("pad"):      # terminals no measure is printed for: as wide and long as the maker's pads under the body
-        w, l = land["pad"]
+    if form(p) == "leadless" and land and not land.get("pad") and p["leads"] == 2 and len(land.get("other_pads") or []) == 2:      # two shaped pads: their bounding box
+        (x, _), (w, h) = land["other_pads"][0]["at"], land["other_pads"][0]["size"]
+        box_ = {"pad": [h, w], "centre_across": 2 * abs(x)} if x else {}
+    else:
+        box_ = {}
+    if form(p) == "leadless" and land and (land.get("pad") or box_):      # terminals no measure is printed for: as wide and long as the maker's pads under the body
+        told = {**land, **box_}
+        w, l = told["pad"]
         if not p.get("lead_width"):
             row = max(p.get("sides") or [1])
             p = {**p, "lead_width": [round(min(w, sum(p["body_along"]) / 2 - (row - 1) * (p.get("pitch") or 0)), 3)] * 2}
-        if not p.get("foot_length") and land.get("centre_across"):
-            foot = round(min(l, sum(p["body_across"]) / 4 - (land["centre_across"] - l) / 2), 3)
+        if not p.get("foot_length") and told.get("centre_across"):
+            foot = round(min(l, sum(p["body_across"]) / 4 - (told["centre_across"] - l) / 2), 3)
             p = {**p, "foot_length": [foot, foot]} if foot > .05 else p
     for k in ("body_along", "body_across", "span_across", "lead_width", "height_max"):
         if not p.get(k):

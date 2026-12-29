@@ -246,6 +246,16 @@ def one_map(m, n):
     return u, off
 
 
+def ring(points):
+    """A polygon told from its uppermost left corner on and clockwise, wherever the reader began and whichever way round."""
+    if not points:
+        return points
+    if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(points, points[1:] + points[:1])) < 0:
+        points = points[::-1]
+    i = min(range(len(points)), key=lambda k: (round(points[k][0] + points[k][1], 2), points[k][0]))
+    return points[i:] + points[:i]
+
+
 def lay(d, s):
     """What was settled from the maker's other documents, over a reading."""
     gone = set(s.get("drop_pins") or [])
@@ -377,7 +387,7 @@ def agree(a, b, settled=None):
         off = [k for k in ask if (m.get(k) is not None or n.get(k) is not None) and not close(m.get(k), n.get(k))]
         u, v = ({**each_pad(d), **{f"{k} (one of several, {i + 1})": q for i, (k, q) in enumerate(more_pads(d))}} for d in (m, n))
         off += [f"pad {k}" for k in sorted(set(u) | set(v)) if k not in u or k not in v or not close(u[k], v[k])]
-        if (m.get("odd_shapes") or n.get("odd_shapes")) and not (m.get("shapes") and n.get("shapes") and near(*([{k: v for k, v in x.items() if k != "anchor"} for x in d["shapes"]] for d in (m, n)))):   # the anchor is the reader's own choice
+        if (m.get("odd_shapes") or n.get("odd_shapes")) and not (m.get("shapes") and n.get("shapes") and near(*([{k: ring(v) if k == "polygon" else v for k, v in x.items() if k != "anchor"} for x in d["shapes"]] for d in (m, n)))):   # the anchor is the reader's own choice
             why.append("the maker's land pattern has pads that are not plain rectangles")
         elif off:
             why.append("land pattern: " + ", ".join(f"{k} {m.get(k)} or {n.get(k)}" if k in LAND else k for k in off[:4]))
