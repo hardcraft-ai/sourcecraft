@@ -40,7 +40,7 @@ the name to draw with. The line also tells when the maker has ended the part. (N
 index has never been taken: `sourcecraft parts sync`.)
 
 An `errata` or `maker's use` line means that the library has digested the maker's errata sheet or development kit for this
-part: `sourcecraft parts notes NUMBER` prints them. Read them before the part is chosen or drawn, tell the user the faults
+part: `sourcecraft parts notes NUMBER` prints them. (Without the command: `https://parts.hardcraft.ai/part/NUMBER.md`.) Read them before the part is chosen or drawn, tell the user the faults
 that touch the circuit, and open the maker's own page before a decision rests on one. No such line does not
 mean that there are no errata: look at the maker's.
 

@@ -121,8 +121,8 @@ function facts(p) {
 // ---- errata sheets and development kits, digested ----------------------------------------------------------------
 
 const bare = n => String(n).toUpperCase().replace(/[^A-Z0-9]/g, "");
-/** The document's items that tell of this part: some errata are of one size or package of the family only. */
-const own = (d, p) => (d.items || []).filter(e => !e.only?.length || e.only.some(o => bare(p.mpn || p.id).startsWith(bare(o)) || bare(o).startsWith(bare(p.mpn || p.id))));
+/** The document's items that tell of this part (all of them without one): some errata are of one size or package of the family only. */
+const own = (d, p) => (d.items || []).filter(e => !p || !e.only?.length || e.only.some(o => bare(p.mpn || p.id).startsWith(bare(o)) || bare(o).startsWith(bare(p.mpn || p.id))));
 const touches = (d, p) => own(d, p).filter(e => e.impact === "circuit").length;
 const counted = (d, p) => { const n = own(d, p).length, c = touches(d, p); return `${n} known fault${n === 1 ? "" : "s"}${c ? `, ${c} to know before the board is drawn` : ""}`; };
 const DOCS = `select d.id, d.kind, d.maker, d.title, d.url, d.revision, d.day, d.fetched::text, d.reads, d.covers, d.facts from doc d`;
@@ -135,7 +135,7 @@ const place = e => [e.page && `${e.doc === "schematic" ? "schematic " : ""}p. ${
 /** The digests on the part's own page. */
 function digests(D, p) {
   const at = (d, e) => { const w = place(e), u = (e.doc === "schematic" ? d.schematic_url : d.url) || ""; return !w ? "" : ` <small>(${e.page && /\.pdf($|[?#])/i.test(u) ? a(w, `${u.split("#")[0]}#page=${e.page}`) : h(w)})</small>`; };
-  const foot = d => `${d.note ? `<p>${h(d.note)}</p>` : ""}<p class="from">In our own words from ${a(`${d.maker} ${d.id}`, d.url)}, revision ${h(d.revision)}${d.day ? ` (${h(d.day)})` : ""}, fetched ${h(d.fetched)}; ${d.reads === 2 ? "held against the document by a second reader" : "read once"}. The maker's document is what counts. <a href="/doc/${encodeURIComponent(d.id)}.md">As text</a></p>`;
+  const foot = d => `${d.note ? `<p>${h(d.note)}</p>` : ""}<p class="from">In our own words from ${a(`${d.maker} ${d.id}`, d.url)}, revision ${h(d.revision)}${d.day ? ` (${h(d.day)})` : ""}, fetched ${h(d.fetched)}; ${d.reads === 2 ? "held against the document by a second reader" : "read once"}. The maker's document is what counts. <a href="/doc/${encodeURIComponent(d.id)}.md">As text</a>${p ? `, <a href="/doc/${encodeURIComponent(d.id)}">on a page of its own</a>` : ""}</p>`;
   const fault = (d, e) => `<li><b>${h(e.block)}: ${h(e.title)}</b>${at(d, e)}<br>${h(e.what)}<br><b>Way round:</b> ${h(e.workaround || "none given")}${e.affects?.length ? `<br><small>Silicon ${h(e.affects.join(", "))}${d.silicon?.length && e.affects.length < d.silicon.length ? `; not in ${h(d.silicon.filter(s => !e.affects.includes(s)).join(", "))}` : ""}</small>` : ""}</li>`;
   return D.map(d => {
     const top = `<section class="doc" id="${h(d.id)}"><h2>${d.kind === "kit" ? "How the maker uses it: " : "Errata: "}${h(d.title)}</h2><p>${h(d.summary)}</p>`;
@@ -156,8 +156,52 @@ function written(d) {
   const w = e => place(e) && ` (${place(e)})`, list = l => l.map(e => `- **${e.block}: ${e.title}**${w(e)}\n  ${e.what}\n  Way round: ${e.workaround || "none given"}\n  Silicon: ${(e.affects || []).join(", ")}${e.only?.length ? `; only ${e.only.join(", ")}` : ""}\n`).join("");
   const body = d.kind === "kit" ? d.items.map(e => `- **${e.block}**${w(e)}: ${e.text}\n`).join("") + [["Mounted", d.mounted], ["Kit", d.page_url], ["Schematic", d.schematic_url]].filter(x => x[1]).map(([k, u]) => `\n${k}: ${u}\n`).join("")
     : IMPACT.map(([k, name]) => [name, d.items.filter(e => e.impact === k)]).filter(x => x[1].length).map(([name, l]) => `## ${name}\n\n${list(l)}`).join("\n");
-  return `# ${d.title}\n\n${d.summary}\n\nCovers: ${d.covers.join(", ")}\nFrom: ${d.maker} ${d.id}, revision ${d.revision}${d.day ? ` (${d.day})` : ""}, ${d.url}, fetched ${d.fetched}\nA digest in SourceCraft's own words, ${d.reads === 2 ? "held against the document by a second reader" : "read once"}; the maker's document is what counts. CC0.\n${d.note ? `\n${d.note}\n` : ""}\n${body}`;
+  return `# ${d.title}\n\n${d.summary}\n\nCovers: ${d.covers.map((c) => c.replace(/^=/, "")).join(", ")}\nFrom: ${d.maker} ${d.id}, revision ${d.revision}${d.day ? ` (${d.day})` : ""}, ${d.url}, fetched ${d.fetched}\nA digest in SourceCraft's own words, ${d.reads === 2 ? "held against the document by a second reader" : "read once"}; the maker's document is what counts. CC0.\n${d.note ? `\n${d.note}\n` : ""}\n${body}`;
 }
+
+/** Everything told of a part, as plain text for an AI agent or a script, and its id; nothing when there is no such part. Its own id, or its order number however written. */
+async function spoken(name) {
+  const id = (await db.query(`select p.id from part p left join reading r on r.part = p.id where p.id = $1 or regexp_replace(upper(coalesce(r.facts->>'mpn', p.id)), '[^A-Z0-9]', '', 'g') = $2
+    order by (p.id = $1) desc, p.id limit 1`, [name, bare(name)])).rows[0]?.id;
+  if (!id) return [];
+  const p = (await db.query(`${DRAWN} where p.id = $1`, [id])).rows[0], s = p.source, D = p.docs ? await docsOf(id) : [];
+  const row = (k, v) => v ? `- ${k}: ${v}\n` : "", pg = n => n ? ` (p. ${n})` : "", ours = p.proven.filter(b => b.same_footprint);
+  const mine = D.map(d => ({ ...d, items: own(d, p) })).filter(d => d.items.length);
+  return [`# ${p.title}\n\n${row("Maker", s?.maker)}${row("Order number", p.mpn || (s && p.id))}${row("Datasheet", s && `${s.url} (${s.revision})`)}${row("Pins read from", s && (s.pins_url ? `${s.pins_doc}, ${s.pins_url}` : s.pins_page && `p. ${s.pins_page}`))}${row("Package read from", s && `${s.package_url ? `${s.package_url} ` : ""}p. ${s.package_page}`)}${said(p).map(([text, page]) => row("The maker says", text + pg(page))).join("")}${s?.note ? row("Note", s.note) : ""}`
+    + `${row("Same pins, other makers", (p.others || []).map(o => `${o.maker} ${o.mpn}${o.status ? ` (${LIFE[o.status] || o.status})` : ""}`).join(", "))}${row("KiCad footprint", p.footprint)}${row("3D model", p.model && "yes")}${row("Works on a real board", ours.map(b => `${b.board} (${b.who}, ${b.day})`).join(", ") || "not yet proven")}${row("Page", `${HOME}/part/${encodeURIComponent(id)}`)}${row("Symbol, footprint and 3D model as a ZIP", `${HOME}/zip?parts=${encodeURIComponent(id)}`)}\n`
+    + (mine.length ? mine.map(d => written(d).replace(/^(#+) /gm, "#$1 ")).join("\n") : "No errata sheet or kit of the maker is digested here for this part. That does not mean that there are none: look at the maker's.\n"), id];
+}
+
+/** What is digested, a line a document. */
+async function papers() {
+  const r = await db.query(PAPERS);
+  const l = k => r.rows.filter(d => d.kind === k).map(d => `- [${d.title}](${HOME}/doc/${encodeURIComponent(d.id)}.md): ${d.maker} ${d.id}, revision ${d.revision}${d.day ? ` (${d.day})` : ""}. Parts: ${d.parts.length > 8 ? `${d.parts.slice(0, 8).join(", ")} and ${d.parts.length - 8} more` : d.parts.join(", ") || "none here yet"}`).join("\n");
+  return `# Errata sheets and makers' kits, digested\n\nIn SourceCraft's own words, each with the page of the maker's document. The maker's document is what counts. CC0.\n\n## Errata sheets\n\n${l("errata")}\n\n## The makers' own kits: how the part is meant to be used\n\n${l("kit")}\n`;
+}
+
+const GUIDE = `# SourceCraft parts
+
+> Free KiCad symbols, footprints and 3D models (CC0), with digests of the makers' errata sheets and development kits. Plain text for AI agents and scripts; no account, no key.
+
+Before a part is chosen or drawn into a schematic:
+
+1. Read ${HOME}/part/ORDER-NUMBER.md, as ${HOME}/part/STM32U575RIT6.md: datasheet and pages, what the maker says of the part, its errata and how the maker's own kit uses it, in one file. The order number may be written with or without its dashes.
+2. Look first at "${IMPACT[0][1]}": those faults change the circuit. Tell the person you work for of each one and of its way round. Compare the silicon revisions named with the parts they will get.
+3. No errata on the page does not mean that there are none: look at the maker's. The maker's document counts, a digest is a way to it; the page number is told with each line.
+
+## Addresses
+
+- [Every digest](${HOME}/docs.md): errata sheets and kits, with the parts they tell of
+- ${HOME}/doc/DOCUMENT.md: one digest whole, as ${HOME}/doc/ES0499.md
+- ${HOME}/api/parts?q=WORDS: search, JSON (\`total\`, \`parts\`; go on with \`&from=N\`)
+- ${HOME}/api/docs?part=ID: the digests of a part, JSON
+- [Every part](${HOME}/api/index): number, maker, footprint, datasheet and digests, JSON, one large file: fetch it once, not a part at a time
+- ${HOME}/zip?parts=ID,ID: symbols, footprints, 3D models and the digests (\`sourcecraft/notes/\`) for a KiCad project
+
+## With the sourcecraft command
+
+\`sourcecraft parts notes NUMBER\` prints the digests of a part, \`sourcecraft parts add DIR NUMBER\` puts the part and its digests into a project. https://hardcraft.ai/sourcecraft/
+`;
 
 function card(p) {
   const big = p.model ? `<img alt="3D model of ${h(p.title)}" loading="lazy" width="440" height="330" src="/img/${encodeURIComponent(p.footprint)}.png">` : `<div class="pic">${p.foot_svg}</div>`;
@@ -169,6 +213,49 @@ function card(p) {
 const asked = WISH ? page : page.replace(/<!--wish-->[^]*<!--\/wish-->\n/, "");
 const fill = o => asked.replace(/@@([A-Z]+)@@/g, (m, k) => ({ WISH, ASK: WISH && ' <a href="#wish">Ask for it</a>.', ...o })[k] ?? "");
 
+// ---- what search engines and shared links read of a page -----------------------------------------------------------
+
+/** The longest of the texts, given from the fullest to the barest, that fits. */
+const fits = (n, ...l) => { const s = l.find(x => x.length <= n) ?? l.at(-1); return s.length <= n ? s : `${s.slice(0, n - 1).replace(/[\s,;:(]+\S*$/, "")}\u2026`; };
+const LEAD = "Symbol, footprint and 3D model, drawn to belong together. Put the parts you need in the basket and take them home as one ZIP. CC0: no account, no credit, no conditions.";
+/** Structured data, and the same page as text. `trail`: [name, path] from the top down, the page itself last. */
+function meta(o, trail, md) {
+  const crumbs = { "@type": "BreadcrumbList", itemListElement: trail.map(([name, path], i) => ({ "@type": "ListItem", position: i + 1, name, item: HOME + path })) };
+  return `${md ? `<link rel="alternate" type="text/markdown" href="${h(HOME + md)}">\n` : ""}<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": trail.length > 1 ? [o, crumbs] : [o] }).replace(/</g, "\\u003c")}</script>\n`;
+}
+const MAKER_ = { "@type": "Organization", name: "SourceCraft", url: "https://hardcraft.ai/sourcecraft/" }, CC0 = "https://creativecommons.org/publicdomain/zero/1.0/";
+const PAPERS = "select d.id, d.kind, d.maker, d.title, d.revision, d.day, d.fetched::text, jsonb_array_length(d.facts->'items') as items, array(select part from part_doc where doc = d.id order by part) as parts from doc d order by d.maker, d.title, d.id";
+
+/** One digest on a page of its own: people look for "STM32U575 errata", not for an order number. */
+async function paper(id) {
+  const r = (await db.query(`${DOCS} where d.id = $1`, [id])).rows[0];
+  if (!r) return null;
+  const d = open_(r), url = `/doc/${encodeURIComponent(d.id)}`, kit = d.kind === "kit", parts = (await db.query("select p.id, p.title from part_doc x join part p on p.id = x.part where x.doc = $1 order by p.pos, p.id", [id])).rows;
+  const title = kit ? fits(65, `${d.title}: how the maker uses the part | SourceCraft`, `${d.title}: how the maker uses the part`, `${d.title}: the maker's kit`, d.title) : fits(65, `${d.title}: known faults and workarounds | SourceCraft`, `${d.title}: faults and workarounds`, `${d.title}, workarounds`, d.title);
+  const desc = kit ? fits(160, `${d.title} by ${d.maker}, digested: supply, decoupling, clock, programming and pins as the maker drew them, for a board of your own.`, `${d.title}, digested: the circuit as ${d.maker} drew it, for a board of your own.`)
+    : fits(160, `${d.title} (${d.maker} ${d.id}, revision ${d.revision}), digested: ${d.items.length} known fault${d.items.length === 1 ? "" : "s"}, those that change the circuit first, each with its workaround.`, `${d.title}, digested: ${d.items.length} known faults, those that change the circuit first, with workarounds.`);
+  return fill({
+    TITLE: h(title), URL: HOME + url, DESC: h(desc), HEAD: head, LICENSE: h(license), NAME: h(d.title), LEAD: `${h(d.maker)} ${h(d.id)}, digested in our own words${parts.length ? `, and the KiCad parts it tells of` : ""}. CC0.`,
+    META: meta({ "@type": "TechArticle", headline: d.title, description: desc, url: HOME + url, dateModified: d.fetched, inLanguage: "en", license: CC0, author: MAKER_, publisher: MAKER_, isBasedOn: d.url, about: d.covers.map(c => c.replace(/^=/, "")) }, [["KiCad parts", "/"], ["Errata and makers' kits", "/docs"], [d.title, url]], `${url}.md`),
+    CHIPS: `<a class="chip" href="/docs">All errata sheets and kits</a>`, TOTAL: 1, SHOWN: 1, ALL: await parts_(),
+    DOCS: digests([d], null) + (parts.length ? `<section class="doc"><h2>KiCad parts it tells of</h2><ul>${parts.map(p => `<li><a href="/part/${encodeURIComponent(p.id)}">${h(p.title)}</a></li>`).join("")}</ul></section>` : ""),
+  });
+}
+
+async function shelfOfPapers() {
+  const r = (await db.query(PAPERS)).rows, n = k => r.filter(d => d.kind === k).length;
+  const l = k => `<ul>${r.filter(d => d.kind === k).map(d => `<li><a href="/doc/${encodeURIComponent(d.id)}">${h(d.title)}</a> <small>${h(d.maker)} ${h(d.id)}, revision ${h(d.revision)}${d.day ? ` (${h(d.day)})` : ""}: ${d.items} ${k === "kit" ? "lines" : `fault${d.items === 1 ? "" : "s"}`}, ${d.parts.length} part${d.parts.length === 1 ? "" : "s"} here</small></li>`).join("")}</ul>`;
+  const desc = `${n("errata")} errata sheets and ${n("kit")} development kits of chip makers, digested: faults that change the circuit first, workarounds, pages. CC0.`;
+  return fill({
+    TITLE: "Chip errata and development kits, digested | SourceCraft", URL: `${HOME}/docs`, DESC: h(desc), HEAD: head, LICENSE: h(license), NAME: "Errata and makers' kits, digested",
+    LEAD: "What the makers write beside the datasheet, in our own words with the page of each: known faults and the ways round them, and how the maker's own kit uses the part.",
+    META: meta({ "@type": "CollectionPage", name: "Errata and makers' kits, digested", description: desc, url: `${HOME}/docs`, license: CC0, publisher: MAKER_ }, [["KiCad parts", "/"], ["Errata and makers' kits", "/docs"]], "/docs.md"),
+    CHIPS: `<a class="chip" href="/">All ${await parts_()} parts</a>`, TOTAL: 1, SHOWN: 1, ALL: await parts_(),
+    DOCS: `<section class="doc"><h2>Errata sheets</h2>${l("errata")}</section><section class="doc"><h2>The makers' own kits: how the part is meant to be used</h2>${l("kit")}</section>`,
+  });
+}
+const parts_ = async () => (await db.query("select count(*)::int n from part")).rows[0].n;
+
 async function home(q) {
   const [l, g, n] = await Promise.all([list(q), db.query("select grp, min(pos) from part group by grp order by 2"),
     db.query(`select count(*)::int n, count(*) filter (where ${PROVED})::int ok from part p`)]);
@@ -179,6 +266,8 @@ async function home(q) {
   return fill({
     TITLE: "Free KiCad symbols, footprints and 3D models, CC0 | SourceCraft", URL: HOME + "/", HEAD: head, LICENSE: h(license),
     DESC: `${all} KiCad parts with symbol, footprint and 3D model that belong together. Pick the ones you need, download them as one ZIP. CC0: free for any use.`,
+    NAME: "KiCad parts you can use for anything", LEAD, META: meta({ "@type": "WebSite", name: "SourceCraft parts", url: HOME + "/", description: "Free KiCad symbols, footprints and 3D models, with the makers' errata and kits digested", license: CC0, publisher: MAKER_,
+      potentialAction: { "@type": "SearchAction", target: { "@type": "EntryPoint", urlTemplate: `${HOME}/?q={search_term_string}` }, "query-input": "required name=search_term_string" } }, [["KiCad parts", "/"]], "/llms.txt"),
     CHIPS: chips.join(" "), Q: h((q.get("q") || "").slice(0, 200)), CARDS: l.rows.map(card).join("\n"), TOTAL: l.total, SHOWN: l.from + l.rows.length, ALL: all,
   });
 }
@@ -186,11 +275,16 @@ async function home(q) {
 async function one(id) {
   const r = await db.query(`${DRAWN} where p.id = $1`, [id]), p = r.rows[0];
   if (!p) return null;
-  const all = (await db.query("select count(*)::int n from part")).rows[0].n;
+  const all = await parts_(), D = p.docs ? await docsOf(id) : [], url = `/part/${encodeURIComponent(p.id)}`, name = p.source ? p.mpn || p.id : p.title;
+  const errata = D.some(d => d.kind === "errata"), has = p.model ? "symbol, footprint and 3D model" : "symbol and footprint", faults = D.filter(d => d.kind === "errata").reduce((n, d) => n + own(d, p).length, 0);
+  const title = fits(65, ...(errata ? [`${name} KiCad ${has}, errata | SourceCraft`, `${name} KiCad ${has}, errata`, `${name} KiCad symbol, footprint, errata`] : []), `${name} KiCad ${has} | SourceCraft`, `${name} KiCad ${has}`, `${name} KiCad symbol and footprint`, `${name} KiCad footprint`);
+  const more = ` Free KiCad ${has}, CC0.${faults ? ` ${faults} known fault${faults === 1 ? "" : "s"}${D.some(d => d.kind === "kit") ? " and the maker's kit" : ""} digested.` : D.some(d => d.kind === "kit") ? " The maker's kit digested." : ""}`;
+  const what = fits(159 - more.length, p.title), desc = `${what}${what.endsWith("\u2026") ? "" : "."}${more}`;
   return fill({
-    TITLE: `${h(p.title)}: KiCad symbol and footprint | SourceCraft`, URL: `${HOME}/part/${encodeURIComponent(p.id)}`, HEAD: head, LICENSE: h(license),
-    DESC: `${h(p.title)}: free KiCad symbol, footprint ${h(p.footprint)}${p.model ? " and 3D model" : ""} that belong together, CC0. Download as a ZIP.`,
-    CHIPS: `<a class="chip" href="/">All ${all} parts</a>`, CARDS: card(p), DOCS: digests(p.docs ? await docsOf(id) : [], p), TOTAL: 1, SHOWN: 1, ALL: all,
+    TITLE: h(title), URL: HOME + url, HEAD: head, LICENSE: h(license), DESC: h(desc), NAME: h(p.title), LEAD,
+    META: meta({ "@type": "TechArticle", headline: title, description: desc, url: HOME + url, inLanguage: "en", license: CC0, author: MAKER_, publisher: MAKER_, ...(p.model ? { image: `${HOME}/img/${encodeURIComponent(p.footprint)}.png` } : {}), about: { "@type": "Thing", name: p.title, ...(p.source ? { identifier: name } : {}) }, ...(p.source ? { isBasedOn: p.source.url } : {}) },
+      [["KiCad parts", "/"], [p.title, url]], `${url}.md`),
+    CHIPS: `<a class="chip" href="/">All ${all} parts</a>`, CARDS: card(p), DOCS: `${digests(D, p)}\n<p class="from"><a href="/part/${encodeURIComponent(p.id)}.md">This page as text</a>, for an AI agent or a script</p>`, TOTAL: 1, SHOWN: 1, ALL: all,
   });
 }
 
@@ -286,7 +380,7 @@ ${P.map(p => `  ${p.id}: ${p.title}\n    ${src(p)}${p.mpn ? `\n    order number 
 
 // ---- answering ---------------------------------------------------------------------------------------------
 
-const HTML = "text/html; charset=utf-8", TEXT = "text/plain; charset=utf-8", JSON_ = "application/json; charset=utf-8";
+const HTML = "text/html; charset=utf-8", TEXT = "text/plain; charset=utf-8", JSON_ = "application/json; charset=utf-8", MD = "text/markdown; charset=utf-8", same = path => ({ Link: `<${HOME}${path}>; rel="canonical"` });
 
 async function answer(req, res) {
   const u = new URL(req.url, "http://x"), path = u.pathname;
@@ -328,12 +422,16 @@ async function answer(req, res) {
     return out(JSON_, JSON.stringify(await drawings(ids)));
   }
   if (path === "/api/docs") return out(JSON_, JSON.stringify(await docsOf((u.searchParams.get("part") || "").slice(0, 100))));
+  if (path === "/docs") return out(HTML, await shelfOfPapers());
+  if (path === "/docs.md") return out(MD, await papers(), same("/docs"));
+  if (path === "/llms.txt") return out(TEXT, GUIDE);
   if (path === "/healthz") { const n = (await db.query("select count(*)::int n from part")).rows[0].n; return out(JSON_, JSON.stringify({ ok: n > 0, parts: n }), {}, n ? 200 : 503); }
   if (path === "/robots.txt") return out(TEXT, `User-agent: *\nAllow: /\nDisallow: /u/\nDisallow: /zip\nDisallow: /cards\n\nSitemap: ${HOME}/sitemap.xml\n`);
   if (path === "/sitemap.xml") {
-    const r = (await db.query("select id, to_char(changed, 'YYYY-MM-DD') d from part order by pos, id limit 49000")).rows;
-    const last = r.reduce((m, x) => x.d > m ? x.d : m, "2026-12-26"), line = (l, d) => `<url><loc>${l}</loc><lastmod>${d}</lastmod></url>`;
-    return out("application/xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[line(HOME + "/", last), ...r.map(x => line(`${HOME}/part/${encodeURIComponent(x.id)}`, x.d))].join("\n")}\n</urlset>\n`);
+    const r = (await db.query("select p.id, to_char(greatest(p.changed, (select max(d.fetched) from part_doc x join doc d on d.id = x.doc where x.part = p.id)), 'YYYY-MM-DD') d from part p order by p.pos, p.id limit 40000")).rows;
+    const D = (await db.query("select id, fetched::text d from doc order by id limit 9000")).rows;
+    const last = [...r, ...D].reduce((m, x) => x.d > m ? x.d : m, "2026-12-26"), line = (l, d) => `<url><loc>${l}</loc><lastmod>${d}</lastmod></url>`;
+    return out("application/xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[line(HOME + "/", last), line(HOME + "/docs", last), ...D.map(x => line(`${HOME}/doc/${encodeURIComponent(x.id)}`, x.d)), ...r.map(x => line(`${HOME}/part/${encodeURIComponent(x.id)}`, x.d))].join("\n")}\n</urlset>\n`);
   }
   let m = path.match(/^\/img\/([^/]+)\.png$/);
   if (m) {
@@ -347,8 +445,12 @@ async function answer(req, res) {
   m = path.match(/^\/doc\/([^/]+)\.md$/);
   if (m) {
     const r = (await db.query(`${DOCS} where d.id = $1`, [decodeURIComponent(m[1])])).rows[0];
-    return r ? out("text/markdown; charset=utf-8", written(open_(r))) : out(TEXT, "Not here.\n", {}, 404);
+    return r ? out(MD, written(open_(r)), same(`/doc/${encodeURIComponent(r.id)}`)) : out(TEXT, "Not here.\n", {}, 404);
   }
+  m = path.match(/^\/doc\/([^/]+)$/);
+  if (m) { const t = await paper(decodeURIComponent(m[1])); return t ? out(HTML, t) : out(TEXT, "Not here.\n", {}, 404); }
+  m = path.match(/^\/part\/([^/]+)\.md$/);
+  if (m) { const [text, id] = await spoken(decodeURIComponent(m[1])); return text ? out(MD, text, same(`/part/${encodeURIComponent(id)}`)) : out(TEXT, `Not here. Search: ${HOME}/api/parts?q=WORDS\n`, {}, 404); }
   m = path.match(/^\/part\/([^/]+)$/);
   const t = m && await one(decodeURIComponent(m[1]));
   return t ? out(HTML, t) : out(TEXT, "Not here.\n", {}, 404);

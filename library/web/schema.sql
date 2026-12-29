@@ -54,10 +54,11 @@ create table if not exists doc (
   maker text not null check (maker <> ''), title text not null check (title <> ''), url text not null check (url like 'https://%'),
   revision text not null, day text, fetched date not null, sha256 text,
   reads int not null check (reads in (1, 2)),               -- 2: another reader held the digest against the document
-  covers text[] not null check (cardinality(covers) > 0),   -- how the order numbers of the parts begin, capitals and digits only
+  covers text[] not null check (cardinality(covers) > 0),   -- how the order numbers of the parts begin, capitals and digits only; =NUMBER is that number alone
   facts jsonb not null);
 -- Which parts a document tells of: found by the number, so that a part drawn later has its errata at once.
 create or replace view part_doc as
   select p.id as part, d.id as doc from part p join source s on s.part = p.id left join reading r on r.part = p.id
+    cross join lateral (select regexp_replace(upper(coalesce(r.facts->>'mpn', p.id)), '[^A-Z0-9]', '', 'g') as mpn) n
     join doc d on d.maker = s.maker and exists (select from unnest(d.covers) c
-      where starts_with(regexp_replace(upper(coalesce(r.facts->>'mpn', p.id)), '[^A-Z0-9]', '', 'g'), c));
+      where case when c like '=%' then '=' || n.mpn = c else starts_with(n.mpn, c) end);
