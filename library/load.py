@@ -354,6 +354,8 @@ def doc(o):
             wrong.append(f"item {i}: impact {e.get('impact')}")
         if not (e.get("page") is None or isinstance(e["page"], int) and e["page"] > 0):
             wrong.append(f"item {i}: page")
+        if e.get("doc") not in (None, "schematic"):
+            wrong.append(f"item {i}: doc")
         for d in e.get("only") or []:
             if not any(plain(d).startswith(c) or c.startswith(plain(d)) for c in covers):
                 wrong.append(f"item {i}: only {d}, which the document does not cover")

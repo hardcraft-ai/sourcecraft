@@ -130,18 +130,18 @@ const DOCS = `select d.id, d.kind, d.maker, d.title, d.url, d.revision, d.day, d
 const open_ = r => { const { facts, ...d } = r, n = e => e.affects?.length || 0; return { ...d, ...facts, items: d.kind === "kit" ? facts.items : [...facts.items].sort((x, y) => n(y) - n(x)) }; };
 const docsOf = async part => (await db.query(`${DOCS} join part_doc x on x.doc = d.id where x.part = $1 order by d.kind, d.id`, [part])).rows.map(open_);
 const IMPACT = [["circuit", "Know these before the board is drawn"], ["limits", "Figures worse than the datasheet's"], ["firmware", "For the firmware"]];
-const place = e => [e.page && `p. ${e.page}`, e.section && `section ${e.section}`].filter(Boolean).join(", ");
+const place = e => [e.page && `${e.doc === "schematic" ? "schematic " : ""}p. ${e.page}`, e.section && `section ${e.section}`].filter(Boolean).join(", ");
 
 /** The digests on the part's own page. */
 function digests(D, p) {
-  const at = (d, e) => { const w = place(e); return !w ? "" : ` <small>(${e.page && /\.pdf($|[?#])/i.test(d.url) ? a(w, `${d.url.split("#")[0]}#page=${e.page}`) : h(w)})</small>`; };
+  const at = (d, e) => { const w = place(e), u = (e.doc === "schematic" ? d.schematic_url : d.url) || ""; return !w ? "" : ` <small>(${e.page && /\.pdf($|[?#])/i.test(u) ? a(w, `${u.split("#")[0]}#page=${e.page}`) : h(w)})</small>`; };
   const foot = d => `${d.note ? `<p>${h(d.note)}</p>` : ""}<p class="from">In our own words from ${a(`${d.maker} ${d.id}`, d.url)}, revision ${h(d.revision)}${d.day ? ` (${h(d.day)})` : ""}, fetched ${h(d.fetched)}; ${d.reads === 2 ? "held against the document by a second reader" : "read once"}. The maker's document is what counts. <a href="/doc/${encodeURIComponent(d.id)}.md">As text</a></p>`;
   const fault = (d, e) => `<li><b>${h(e.block)}: ${h(e.title)}</b>${at(d, e)}<br>${h(e.what)}<br><b>Way round:</b> ${h(e.workaround || "none given")}${e.affects?.length ? `<br><small>Silicon ${h(e.affects.join(", "))}${d.silicon?.length && e.affects.length < d.silicon.length ? `; not in ${h(d.silicon.filter(s => !e.affects.includes(s)).join(", "))}` : ""}</small>` : ""}</li>`;
   return D.map(d => {
     const top = `<section class="doc" id="${h(d.id)}"><h2>${d.kind === "kit" ? "How the maker uses it: " : "Errata: "}${h(d.title)}</h2><p>${h(d.summary)}</p>`;
     if (d.kind === "kit") {
-      const more = [d.page_url && a("the kit's page", d.page_url), d.schematic_url && a("its schematic", d.schematic_url)].filter(Boolean).join(", ");
-      return `${top}<dl>${d.items.map(e => `<dt>${h(e.block)}</dt><dd>${h(e.text)}${at(d, e)}</dd>`).join("")}</dl>${more ? `<p>From the maker: ${more}.</p>` : ""}${foot(d)}</section>`;
+      const more = [d.mounted && h(`${d.mounted} is mounted`), d.page_url && a("the kit's page", d.page_url), d.schematic_url && a("its schematic", d.schematic_url)].filter(Boolean).join(", ");
+      return `${top}<dl>${d.items.map(e => `<dt>${h(e.block)}</dt><dd>${h(e.text)}${at(d, e)}</dd>`).join("")}</dl>${more ? `<p>The kit: ${more}.</p>` : ""}${foot(d)}</section>`;
     }
     const mine = own(d, p), rest = d.items.length - mine.length;
     return top + IMPACT.map(([k, name]) => {
@@ -154,7 +154,7 @@ function digests(D, p) {
 /** The same as plain text, for the ZIP, a project's own library and programs. */
 function written(d) {
   const w = e => place(e) && ` (${place(e)})`, list = l => l.map(e => `- **${e.block}: ${e.title}**${w(e)}\n  ${e.what}\n  Way round: ${e.workaround || "none given"}\n  Silicon: ${(e.affects || []).join(", ")}${e.only?.length ? `; only ${e.only.join(", ")}` : ""}\n`).join("");
-  const body = d.kind === "kit" ? d.items.map(e => `- **${e.block}**${w(e)}: ${e.text}\n`).join("") + [["Kit", d.page_url], ["Schematic", d.schematic_url]].filter(x => x[1]).map(([k, u]) => `\n${k}: ${u}\n`).join("")
+  const body = d.kind === "kit" ? d.items.map(e => `- **${e.block}**${w(e)}: ${e.text}\n`).join("") + [["Mounted", d.mounted], ["Kit", d.page_url], ["Schematic", d.schematic_url]].filter(x => x[1]).map(([k, u]) => `\n${k}: ${u}\n`).join("")
     : IMPACT.map(([k, name]) => [name, d.items.filter(e => e.impact === k)]).filter(x => x[1].length).map(([name, l]) => `## ${name}\n\n${list(l)}`).join("\n");
   return `# ${d.title}\n\n${d.summary}\n\nCovers: ${d.covers.join(", ")}\nFrom: ${d.maker} ${d.id}, revision ${d.revision}${d.day ? ` (${d.day})` : ""}, ${d.url}, fetched ${d.fetched}\nA digest in SourceCraft's own words, ${d.reads === 2 ? "held against the document by a second reader" : "read once"}; the maker's document is what counts. CC0.\n${d.note ? `\n${d.note}\n` : ""}\n${body}`;
 }

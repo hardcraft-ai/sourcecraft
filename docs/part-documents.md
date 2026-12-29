@@ -25,7 +25,7 @@ figure is worse than the datasheet's, `firmware` otherwise. The page shows them 
 Every erratum of the sheet is an item: the count is held against the sheet's own table.
 
 An item of a kit has `block` (Supply, Decoupling, Clock, Reset and boot, Programming, USB, Radio, Memory and peripherals, Pins,
-Use, Files, Limits) and `text`, with values as the maker prints them.
+Use, Files, Limits) and `text`, with values as the maker prints them; `doc` is `schematic` when the page is of the schematic, not of the guide.
 
 Programs get them from `/api/docs?part=ID` (JSON) and `/doc/ID.md` (text); `/api/index` tells which parts have which.
 A wrong way round is worse than none: what the document leaves unclear is told as unclear.
