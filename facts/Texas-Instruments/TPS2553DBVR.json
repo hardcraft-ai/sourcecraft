@@ -1,0 +1,55 @@
+{
+  "mpn": "TPS2553DBVR",
+  "maker": "Texas Instruments",
+  "description": "Current-limited high-side power switch for USB VBUS, 2.5 to 6.5 V, limit set by a resistor 75 mA to 1.7 A, 85 mohm, enable active high, holds the limit in overload (no latch), open-drain fault flag, reverse-voltage protection. KiCad has no symbol of its own for it: the symbol listed is ROHM's pin-compatible BD2222G (same pin numbers; its pin 4 is named OC where TI says FAULT)",
+  "package": {
+    "name": "SOT-23-6",
+    "pins": 6,
+    "pitch": 0.95,
+    "body": [
+      1.6,
+      2.9
+    ]
+  },
+  "marking": "2553",
+  "lifecycle": "active",
+  "footprints": [
+    "Package_TO_SOT_SMD:SOT-23-6"
+  ],
+  "symbols": [
+    "Power_Management:BD2222G"
+  ],
+  "design": [
+    "IN 2.5 to 6.5 V, 7 V absolute on every pin; 1.2 A continuous with junction to 125 C, 1.5 A to 105 C",
+    "Pins: 1 IN, 2 GND, 3 EN, 4 FAULT, 5 ILIM, 6 OUT; the WSON (DRV) version has another pin order",
+    "EN is active high on TPS2553 (TPS2552 active low): on from 1.1 V, off up to 0.66 V; no pull inside, never left open",
+    "0.1 uF ceramic or more from IN to GND close to the pins; USB asks at least 120 uF per hub on the downstream ports",
+    "RILIM from ILIM to GND, 15 k to 232 k, 1 %, short tracks; ILIM never driven by a signal; ILIM tied to IN gives 75 mA",
+    "Limit in mA with R in kohm: lowest 25230 / R^1.016, nominal 23950 / R^0.977, highest 22980 / R^0.94",
+    "23.2 k 1 % gives 1024 / 1110 / 1208 mA (lowest / nominal / highest); 26.1 k gives 908 / 989 / 1081 mA; 21.5 k gives 1106 / 1195 / 1297 mA",
+    "In overload the current is held at the limit and the output voltage falls; no latch-off, it heats up and cycles on thermal shutdown (135 C) until the overload goes",
+    "FAULT is open drain, active low, needs a pull-up (10 k to 100 k): low after 7.5 ms (3 to 11) of overcurrent, after 4 ms (2 to 7) of reverse voltage, at once on overtemperature; released by itself with the same delay",
+    "Output more than 135 mV above the input for about 4 ms opens the switch; it closes again by itself; leakage from OUT into an unpowered IN 1 uA at most",
+    "No output discharge inside: with EN low the output falls only as the load lets it (TPS25530-1 has a 33 ohm discharge)",
+    "On-resistance 85 mohm typical, 135 mohm at most hot; on and off within 3 ms of EN, output rise about 1 ms; short-circuit response 2 us",
+    "Undervoltage lockout 2.35 V; own current 120 uA on, under 1 uA off; 182.6 C/W junction to ambient",
+    "The -1 numbers (TPS2553DBVR-1, marked CHZ) latch off after the fault delay until EN is toggled: not interchangeable in behaviour",
+    "TI's land pattern has pads 1.1 x 0.6 mm in rows 2.6 mm apart; KiCad's SOT-23-6 has 1.32 x 0.6 mm pads in rows 2.28 mm apart, reaching 0.28 mm further under the body"
+  ],
+  "read": [
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/tps2553.pdf",
+      "where": "SLVS841G (revised October 2026): sections 1, 4, 5, 6.1 to 6.5, 8.3, 8.5, 9.1, 9.2, 9.4, the packaging table and the DBV0006A drawings",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "lifecycle",
+        "footprints",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

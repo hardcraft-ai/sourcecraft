@@ -1,0 +1,52 @@
+{
+  "mpn": "MAYA-W266-00B",
+  "maker": "u-blox",
+  "description": "Wi-Fi 6 (2.4/5 GHz, 1x1) and Bluetooth 5.3 module on NXP IW611, SDIO + UART, internal antenna or one RF pin, LGA-86",
+  "package": {
+    "name": "LGA-86",
+    "pins": 86,
+    "pitch": 1.1,
+    "body": [
+      10.4,
+      14.3
+    ]
+  },
+  "lifecycle": "active",
+  "design": [
+    "Supplies: 3V3 3.14 to 3.46 V (peak 400 mA), 1V8 1.71 to 1.89 V (peak 1 A), VIO and VIO_SD each 1.8 or 3.3 V",
+    "No supply order asked; PDn must be low until all supplies are stable",
+    "PDn has a 10 kOhm pull-up to 1V8 inside and takes 1.8 to 4.5 V; left open the module starts with 1V8; low for 1 us resets it and the firmware must be loaded again",
+    "Host gives pull-ups: SD_DAT0..3 10 to 100 kOhm (47 typical), SD_CMD 10 to 50 kOhm (10 typical); series resistors at the host end 0 Ohm typical",
+    "The SDR104 section states VIO_SD must be 1.8 V; at 3.3 V plan for default and high speed (25 and 50 MHz)",
+    "UART for Bluetooth: 115200 after reset, RTS and CTS must be wired (module CTS is an input, RTS an output)",
+    "CONFIG0 and CONFIG1 left open give SDIO + UART (11); RF_CNTL3 and RF_CNTL4 are read at reset too: leave open or high",
+    "Internal antenna: 0 Ohm between RF_ANT1 (K9) and ANT_FEED (L9); external antenna: 50 Ohm line from RF_ANT1",
+    "Internal antenna: module at the board edge with the antenna end outwards, ground 10 mm past both sides, no copper on any layer in the keep-out of the footprint figure, nothing tall within 10 mm",
+    "Seen from above column 9 is on the left and row M (antenna end) at the top; pads are under the module",
+    "Module height 2.0 mm; may be reflowed twice, peak 245 to 250 C; no vacuum reflow, no washing, no hand soldering or rework",
+    "Moisture sensitive: datasheet says MSL 4 and 168 h floor life; bake when the indicator card shows over 10 %",
+    "Same footprint and pin table as MAYA-W276 (IW612, adds 802.15.4 over SPI)",
+    "Bypass: 100 nF to 1 uF at each supply pin and at least 10 uF bulk on 3V3 and on 1V8, DC bias counted in; supply noise above 1 MHz at most 10 mV peak to peak",
+    "SDIO lines 50 Ohm, at most 100 mm, CMD and data within 3 mm of the clock; radio approval is carried over only with the antenna layout of application note UBX-23009119"
+  ],
+  "read": [
+    {
+      "doc": "https://content.u-blox.com/sites/default/files/documents/MAYA-W2_SIM_UBX-22011459.pdf",
+      "where": "UBX-22011459 R04: chapters 2, 3 and 5",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-17"
+    },
+    {
+      "doc": "https://content.u-blox.com/sites/default/files/documents/MAYA-W2_DataSheet_UBX-22009721.pdf",
+      "where": "UBX-22009721 R07: sections 1 to 4, 6, 8 and 9",
+      "facts": [
+        "package",
+        "design",
+        "description"
+      ],
+      "on": "2026-12-17"
+    }
+  ]
+}

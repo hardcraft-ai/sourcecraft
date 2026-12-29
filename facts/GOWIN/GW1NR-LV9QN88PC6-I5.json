@@ -1,0 +1,81 @@
+{
+  "mpn": "GW1NR-LV9QN88PC6/I5",
+  "maker": "GOWIN",
+  "description": "Flash-based FPGA with 64 Mbit PSRAM in the package, 8,640 LUT4, 468 Kbit block RAM, 20 multipliers 18x18, 2 PLLs, 608 Kbit user flash, 71 I/O with 17 true LVDS output pairs, 1.2 V core, QFN-88, speed grade C6/I5",
+  "package": {
+    "name": "QN88P (QFN88P)",
+    "pins": 88,
+    "pitch": 0.4,
+    "body": [
+      10,
+      10
+    ]
+  },
+  "footprints": [
+    "Package_DFN_QFN:ArtInChip_QFN-88-1EP_10x10mm_P0.4mm_EP6.74x6.74mm"
+  ],
+  "design": [
+    "Three rails: VCC 1.14 to 1.26 V; VCCIO3 (pin 12) 1.71 to 1.89 V for bank 3 and the PSRAM; 2.5 or 3.3 V on VCCX/VCCIO0, VCCIO1 and VCCIO2",
+    "VCCX is joined with VCCIO0 (pins 64, 67, 78), 2.375 to 3.6 V, and must not be below any VCCIO",
+    "Bank 3 is fixed at 1.8 V: JTAG (pins 5 to 8), JTAGSEL_N, RECONFIG_N, MODE0, MODE1, clock pin 10 and 23 I/O are 1.8 V logic",
+    "No bank 0 pin is bonded; usable for LVDS are bank 2 (11 pairs, pins 17 to 42) and bank 1 (4 pairs: 49/48, 52/51, 54/53, 62/61)",
+    "True LVDS outputs need VCCIO 2.5 or 3.3 V: 350 mV at 1.2 V offset, no resistors",
+    "Differential inputs: common mode 0.05 to 2.1 V, threshold +/-100 mV; 100 ohm across every input pair on the board, no internal termination in this package",
+    "Differential clock input pairs 35/36 (bank 2) and 52/51 (bank 1); PLL inputs pin 4 (1.8 V) and pin 63",
+    "DDR registers 400 Mbit/s typical, 1:8 or 1:10 gearing 1000 Mbit/s; input delay 128 steps of about 30 ps",
+    "PSRAM 64 Mbit, 16 bits wide, 1.8 V, wired to FPGA pads inside the package; needs the maker's controller core, takes no package pins",
+    "Starts alone from internal flash; loading takes about 178 ms at the default 2.5 MHz clock, 17 ms when set to 25 MHz",
+    "Internal flash is written through JTAG only; 4.7 k from TCK (pin 6) to ground",
+    "DONE and READY are not bonded: no pin shows the end of configuration",
+    "SPI slave loading is not usable by the pin list: SCLK and SI are not bonded",
+    "MODE2 is grounded inside; MODE1 pin 87 and MODE0 pin 88 have pull-ups: 1 k to ground on both for boot from internal flash",
+    "Part number does not tell GW1NR-9 from GW1NR-9C (date code does); QN88 without P is a different part with SDRAM and all rails at 3.3 V",
+    "On-chip oscillator is +/-5 % (0 to 85 C) or +/-10 % (-40 to 100 C): not a frequency reference"
+  ],
+  "read": [
+    {
+      "doc": "https://cdn.gowinsemi.com.cn/UG803E.pdf",
+      "where": "UG803-1.6.5E (03/14/2025), GW1NR-9 Pinout: pin definitions, power sheet, QN88P column of the pin list, True LVDS sheet",
+      "facts": [
+        "description",
+        "design"
+      ],
+      "on": "2026-12-21"
+    },
+    {
+      "doc": "https://cdn.gowinsemi.com.cn/UG290E.pdf",
+      "where": "UG290-2.9.2E (10/30/2026), Programming and Configuration Guide: sections 3.3, 3.4, 4, 5.1, 6, 7.1, 7.2.1, 7.3, 7.4 start, Table A-1",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-21"
+    },
+    {
+      "doc": "https://cdn.gowinsemi.com.cn/UG289E.pdf",
+      "where": "UG289-2.3E (11/27/2026), Programmable IO User Guide: sections 3.1 to 3.4.1, 3.5.9",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-21"
+    },
+    {
+      "doc": "https://cdn.gowinsemi.com.cn/UG119E.pdf",
+      "where": "UG119-1.8.4E (07/31/2026), GW1NR Package and Pinout User Guide: Table 3-8, figures 4-1 and 4-2",
+      "facts": [
+        "package"
+      ],
+      "on": "2026-12-21"
+    },
+    {
+      "doc": "https://cdn.gowinsemi.com.cn/DS117E.pdf",
+      "where": "DS117-3.2.7E (12/18/2026): sections 1, 2.1, 2.2, 2.4, 2.5 notes, 2.6, 2.12, 2.13, 3.1 to 3.4, 4.1, 5.2",
+      "facts": [
+        "description",
+        "package",
+        "design",
+        "footprints"
+      ],
+      "on": "2026-12-21"
+    }
+  ]
+}

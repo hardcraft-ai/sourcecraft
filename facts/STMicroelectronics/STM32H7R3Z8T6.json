@@ -1,0 +1,78 @@
+{
+  "mpn": "STM32H7R3Z8T6",
+  "maker": "STMicroelectronics",
+  "description": "32-bit Cortex-M7 microcontroller, up to 600 MHz, 64 Kbyte flash (program runs from an external XSPI flash), 620 Kbyte RAM, 98 I/Os, USB OTG HS with the Hi-Speed PHY on chip, USB OTG FS, UCPD, Ethernet MAC (RMII), 16-bit camera input or PSSI parallel port, one octal XSPI port, LDO only, 1.71 to 3.6 V, -40 to 85 C",
+  "package": {
+    "name": "LQFP144",
+    "pins": 144,
+    "pitch": 0.5,
+    "body": [
+      20,
+      20
+    ]
+  },
+  "lifecycle": "active",
+  "footprints": [
+    "Package_QFP:LQFP-144_20x20mm_P0.5mm"
+  ],
+  "symbols": [
+    "MCU_ST_STM32H7:STM32H7R3Z8Tx"
+  ],
+  "design": [
+    "One LQFP144 pinout (LQFP144 GP), LDO only: no SMPS pins and no VDDLDO pin, the regulator is fed from VDD; the 144-ball STM32H7R3Z8J6 has the switching regulator",
+    "VDD 1.71 to 3.6 V on twelve pins, 100 nF at each plus one 4.7 uF; VDDA 1 uF + 100 nF; VREF+ 1 uF + 100 nF or to VDDA through 47 ohm; VREF- to VSSA",
+    "VCAP1 to VCAP4 (pins 43, 79, 98, 137) are one net: three 2.2 uF, ESR under 100 mohm; the fourth pin needs no capacitor of its own",
+    "600 MHz only at VOS high, RAM ECC off, junction up to 105 C; with ECC on 400 MHz (VOS high) or 300 MHz (VOS low); typical 175 mA at 600 MHz, all through the LDO; 36.4 C/W to ambient",
+    "Hi-Speed USB with on-chip PHY: DM PM5 (118), DP PM6 (119), no series resistors; DVDD (120) to the VCAP net with 100 nF; VSSUSB (117) to ground",
+    "VDD33USB (116) 3.0 to 3.6 V: 5 V into VDD50USB (115) with 4.7 uF and 1 uF on VDD33USB, or 3.3 V into both with 1 uF + 100 nF; PM0 to PM3, PM5, PM6 are powered from VDD33USB",
+    "The Hi-Speed PHY needs 16, 19.2, 20, 24, 26 or 32 MHz from HSE, HSE/2 or PLL3 Q (not HSI48): USBPHYCSEL and USBREFCKSEL in RCC_CCIPR1, reset value 24 MHz; no accuracy stated",
+    "HSE may be a clock from another chip into OSC_IN (PH0, pin 13), OSC_OUT open: 4 to 50 MHz, full-swing digital (HSEBYP, HSEEXT set) or low-swing 0.2 V to 2/3 VDD p-p (HSEEXT clear)",
+    "Full-Speed USB is a second port on PM12 (DM, 124) and PM11 (DP, 125); the ROM bootloader's USB DFU works there only, not on the Hi-Speed pins; PA11 and PA12 are not USB pins",
+    "XSPI port 1 only (no port 2 here): CLK PO4, NCS1 PO0, DQS0 PO2, IO0 to IO7 PP0 to PP7, AF9; own supply VDDXSPI1 (pins 45, 51, 57, 63) 1.62 to 3.6 V, 3 x 100 nF plus 1 to 4.7 uF",
+    "Reset always starts in the internal 64 Kbyte flash (0x0800 0000) or the ROM; code there must set up the external flash, which then appears at 0x9000 0000",
+    "PSSI: clock from outside, 100 MHz receiving and 80 MHz transmitting at most, never above 0.4 x the AHB clock; all its pins are in the VDD domain; not together with the camera input",
+    "PSSI D15 is only on PC5 (pin 37), which is also the only RMII RXD1 pin: 16-bit PSSI and Ethernet exclude each other on LQFP144; 8-bit PSSI and RMII fit together",
+    "RMII only; MDC PC1, CRS_DV PA7, RXD0 PC4, RXD1 PC5, TXD0 PB0 have no other pin; 50 MHz from the PHY on REF_CLK (PA1, PB6 or PD7), from OSC_IN, or out of ETH_CLK (PD6) from HSE or PLL3",
+    "Never set the I/O HSLV option with the rail above 2.7 V: the maker warns of damage; SPI master up to 90 MHz from 1.71 V, SPI slave transmits at 45 MHz at most",
+    "BOOT0 (pin 128) needs a level from the board (low = user flash, high = ROM bootloader); NRST (15) has a pull-up inside, 100 nF to ground; SWD PA13/PA14, SWO PB3; ROM UART PA9 TX / PA10 RX"
+  ],
+  "read": [
+    {
+      "doc": "https://www.st.com/resource/en/reference_manual/rm0477-stm32h7rx7sx-armbased-32bit-mcus-stmicroelectronics.pdf",
+      "where": "RM0477 Rev 10 (June 2026): section 2.3.2 table 6 (page 152), section 2.6 with table 15 (pages 163 to 164), section 7.5.2 HSE bypass with figure 42 (page 356), section 7.5.9 USB and Ethernet clock distribution with figure 63 (pages 401 to 404), section 7.8.24 RCC_CCIPR1 (pages 458 to 459), section 62.4 with table 669",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-21"
+    },
+    {
+      "doc": "https://www.st.com/resource/en/application_note/an5935-getting-started-with-stm32h7rx7sx-mcu-hardware-development-stmicroelectronics.pdf",
+      "where": "AN5935 Rev 3 (January 2025): figure 1 note, sections 3.4 and 3.6, table 4, figure 3, sections 4, 6, 7, 10.4.3, 10.4.6, table 8",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-21"
+    },
+    {
+      "doc": "https://www.st.com/resource/en/application_note/an2606-stm32-microcontroller-system-memory-boot-mode-stmicroelectronics.pdf",
+      "where": "AN2606 Rev 71 (November 2026): table 2 (pattern 17) and section 65",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-21"
+    },
+    {
+      "doc": "https://www.st.com/resource/en/datasheet/stm32h7r3z8.pdf",
+      "where": "DS14360 Rev 7 (December 2026): front page, sections 2, 3.3 to 3.8, 3.18, 3.19, 3.27, 3.39, 3.43, 3.45 to 3.48, tables 2, 3, 6 (USB rows), 18, 19 and 20 (LQFP144 GP column; LQFP176 column for signals missing on LQFP144), figure 20, sections 6.1.6, 6.2, 6.3.1, 6.3.2, tables 21 to 26, 30, 31, 34 to 39, 44, 52, 53, 56, 58 to 63, 65 to 67, 70, 72 to 74, 81, 82, 101 to 103, 118 to 120, 127, 128, 130, 132 to 136, 138, 139, 142, section 7.5 (table 147, figure 90), table 159, section 8, table 160; the Rev 6 text read first and compared with Rev 7 line by line",
+      "facts": [
+        "description",
+        "package",
+        "lifecycle",
+        "design",
+        "symbols",
+        "footprints"
+      ],
+      "on": "2026-12-21"
+    }
+  ]
+}

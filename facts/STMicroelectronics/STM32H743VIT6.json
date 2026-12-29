@@ -1,0 +1,62 @@
+{
+  "mpn": "STM32H743VIT6",
+  "maker": "STMicroelectronics",
+  "description": "32-bit Cortex-M7 microcontroller, up to 480 MHz, 2 Mbyte flash, 1 Mbyte RAM, 82 I/Os, USB OTG FS and HS (HS through an external ULPI PHY), Ethernet MAC, DCMI, FMC, 1.71 to 3.6 V, -40 to 85 C",
+  "package": {
+    "name": "LQFP100",
+    "pins": 100,
+    "pitch": 0.5,
+    "body": [
+      14,
+      14
+    ]
+  },
+  "lifecycle": "active",
+  "footprints": [
+    "Package_QFP:LQFP-100_14x14mm_P0.5mm"
+  ],
+  "symbols": [
+    "MCU_ST_STM32H7:STM32H743VITx"
+  ],
+  "design": [
+    "VDD 1.71 to 3.6 V on five pins, 100 nF at each plus one 4.7 uF; 3.0 to 3.6 V when the on-chip USB transceiver is used, because LQFP100 has no VDD33USB pin",
+    "VCAP pins 48 and 73: 2.2 uF low-ESR (under 100 mohm) each, nothing else on them; core runs from the internal LDO, no switching regulator",
+    "VDDA 100 nF + 1 uF, VREF+ 100 nF + 1 uF (1.62 V to VDDA); VBAT to VDD when there is no battery",
+    "480 MHz only on revision V silicon at VOS0 with junction up to 105 C; 400 MHz at VOS1 up to 125 C; revision Y stops at 400 MHz",
+    "Typical run current 220 mA at 480 MHz with all peripherals on (110 mA with them off); thermal resistance 45 C/W",
+    "No Hi-Speed PHY inside: OTG_HS needs an external ULPI PHY; OTG_FS on PA11/PA12 has its transceiver on chip",
+    "ULPI on LQFP100: CK PA5, STP PC0, DIR PC2_C (pin 17), NXT PC3_C (pin 18), D0 PA3, D1 PB0, D2 PB1, D3 PB10, D4 PB11, D5 PB12, D6 PB13, D7 PB5, all AF10, no alternatives",
+    "ULPI and Ethernet exclude each other on LQFP100: RMII TX_EN, TXD0, TXD1 exist only on PB11, PB12, PB13, which are ULPI D4, D5, D6",
+    "ULPI DIR and NXT go through the PC2_C/PC3_C analog-switch pads: setup 4.5 ns, hold 2 ns; keep these two tracks no shorter than the clock track",
+    "DCMI on LQFP100 has D0 to D11 only (8, 10 or 12 bit), pixel clock up to 80 MHz and at most 0.4 of the AHB clock; with ULPI in use DCMI_D10 goes to PD6",
+    "FMC on LQFP100: only the 16-bit multiplexed address/data bus, no SDRAM; its NL pin PB7 is also the only DCMI_VSYNC pin",
+    "SPI as slave receives up to 100 MHz on revision V, but transmits at 31 MHz at most",
+    "ROM bootloader USB DFU works on PA11/PA12 only (not through ULPI); also USART1 PA9/PA10, USART2 PA2/PA3, USART3 PB10/PB11; do not hold PB15 low at reset",
+    "BOOT0 (pin 94) needs a level from the board; NRST has an internal pull-up, 100 nF to ground recommended; SWD on PA13/PA14, SWO on PB3",
+    "HSE crystal 4 to 48 MHz or external clock 4 to 50 MHz on PH0; USB needs 48 MHz from a PLL on HSE or from HSI48",
+    "ESD 1000 V HBM and 250 V CDM; PA4, PA5, PA7, PB1, PC4, PC5, PE7 to PE9 and PC2_C/PC3_C are not 5 V tolerant"
+  ],
+  "read": [
+    {
+      "doc": "https://www.st.com/resource/en/application_note/an2606-stm32-microcontroller-system-memory-boot-mode-stmicroelectronics.pdf",
+      "where": "AN2606 Rev 71 (November 2026): table 2 and section 63 (tables 145 and 146)",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-21"
+    },
+    {
+      "doc": "https://www.st.com/resource/en/datasheet/stm32h743vi.pdf",
+      "where": "DS12110 Rev 11 (January 2026): features, sections 2, 3.3 to 3.8, 3.15, 3.24, 3.33, 3.40, 3.41, tables 2, 7 to 10 (LQFP100 column, ports A to E and H), sections 7.1.6, 7.2, 7.3.1 to 7.3.5, 7.3.7 to 7.3.9, 7.3.13 to 7.3.16, tables 161, 171, 172, 189, 194 to 207, 8.2, 8.10, 9; from section 6 only tables 20, 91, 96, 103",
+      "facts": [
+        "description",
+        "package",
+        "lifecycle",
+        "design",
+        "symbols",
+        "footprints"
+      ],
+      "on": "2026-12-21"
+    }
+  ]
+}

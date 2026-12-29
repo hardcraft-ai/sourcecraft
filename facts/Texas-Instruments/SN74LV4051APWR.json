@@ -1,0 +1,54 @@
+{
+  "mpn": "SN74LV4051APWR",
+  "maker": "Texas Instruments",
+  "description": "8-channel analog multiplexer/demultiplexer, single supply 1.65 to 5.5 V, 30 ohm typical on-resistance at 3 V, TSSOP-16 (the KiCad symbol is that of the pin-compatible CD4051B)",
+  "package": {
+    "name": "TSSOP-16 (PW)",
+    "pins": 16,
+    "pitch": 0.65,
+    "body": [
+      4.4,
+      5
+    ]
+  },
+  "marking": "LW051A",
+  "lifecycle": "active",
+  "footprints": [
+    "Package_SO:TSSOP-16_4.4x5mm_P0.65mm"
+  ],
+  "symbols": [
+    "Analog_Switch:CD4051B"
+  ],
+  "design": [
+    "Supply 1.65 to 5.5 V, single rail only: there is no VEE pin, pins 7 and 8 are both GND and both go to ground",
+    "Switch pins (Y0 to Y7, COM) carry 0 V to VCC only; absolute limit -0.5 V to VCC + 0.5 V and never over 5.5 V",
+    "Switch pins are diode-clamped to both rails and have no power-off isolation figure: a signal above VCC, also while VCC is off, needs a series resistor (clamp current 50 mA at most)",
+    "A, B, C and INH: high at least 0.7 x VCC, low at most 0.3 x VCC (2.31 V and 0.99 V at 3.3 V); they take up to 5.5 V whatever VCC is, also at VCC 0 V",
+    "INH low turns the addressed channel on, INH high turns all off; INH, A, B and C never left open (INH to GND when not driven)",
+    "Address C B A with C the highest bit: L H H is Y3, H L L is Y4",
+    "On-resistance at VCC 3 V: 30 ohm typical, 150 ohm max at 25 C, 190 ohm max from -40 to 125 C, peak over the signal range 225 ohm max; the datasheet has no 3.3 V row",
+    "Leakage of a channel, on or off: at most 0.1 uA at 25 C, 1 uA up to 85 C, 2 uA up to 125 C (given at VCC 5.5 V); times the source impedance it is the DC error",
+    "Timing is given only from INH (on or off within 25 ns at 3.3 V, 50 pF) and through the switch (14 ns): no time from the address inputs is specified",
+    "No break-before-make is specified: where two channels must never meet, raise INH over the change of address",
+    "COM has about 23 pF and a channel pin 5 pF: with a source of kilo-ohms the settling after switching is the source's RC, not the switch",
+    "Control edges no slower than 100 ns/V at VCC 3 to 3.6 V: no RC filters on the address lines",
+    "Continuous current through a switch 25 mA at most",
+    "The datasheet has no application section and gives no decoupling value",
+    "KiCad symbol Analog_Switch:CD4051B: same functions on the same pin numbers; its X0 to X7 and X are Y0 to Y7 and COM, VDD is VCC, and its VEE (pin 7) and VSS (pin 8) both go to GND",
+    "KiCad footprint TSSOP-16_4.4x5mm_P0.65mm has pads of 1.475 x 0.4 mm in rows 5.725 mm apart; the maker's example land pattern (PW0016A) has 1.5 x 0.45 mm and 5.8 mm"
+  ],
+  "read": [
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/sn74lv4051a.pdf",
+      "where": "SCLS428K: sections 1, 4, 5.1 to 5.9, 6 and 7.4, package addendum, PW0016A drawings (pages 31 to 33)",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "lifecycle",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

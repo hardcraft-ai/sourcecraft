@@ -1,0 +1,58 @@
+{
+  "mpn": "FXL0630-3R3-M",
+  "maker": "Cjiang",
+  "description": "Moulded power inductor (alloy powder, wire wound), 3.3 uH +-20 %, 22 mohm max, saturation 8.7 A, heating current 8.0 A, 7.0 x 6.6 x 3.0 mm, -55 to +125 C",
+  "package": {
+    "name": "FXL0630, 7.0 x 6.6 x 3.0 mm, two terminals",
+    "pins": 2,
+    "body": [
+      6.6,
+      7
+    ]
+  },
+  "marking": "3R3",
+  "footprints": [
+    "Inductor_SMD:L_Changjiang_FXL0630"
+  ],
+  "symbols": [
+    "Device:L"
+  ],
+  "design": [
+    "3.3 uH +-20 % at 100 kHz, DC resistance 22 mohm max",
+    "Saturation current (inductance down about 30 %): 9.5 A typical, 8.7 A in the maker's lower column",
+    "Heating current: 8.5 A typical for a 40 K rise, 8.0 A for a 20 K rise, both from 25 C",
+    "At most 30 V across the part; the -MV75 version allows 75 V",
+    "-55 to +125 C with the part's own warming included: check the part's temperature in the application",
+    "7.0 +-0.3 x 6.6 +-0.2 mm, 3.0 mm high at most; terminals 1.6 x 3.0 mm at the two ends, no polarity",
+    "Maker's land pattern: two lands 2.35 x 3.5 mm, 3.7 mm between them, 8.4 mm over both; KiCad's L_Changjiang_FXL0630 has exactly these",
+    "Self-resonant frequency 16 MHz min",
+    "FXL0640-3R3-M (4.0 mm high, 20 mohm) fits the same lands; the sizes FXL0615 to FXL0650 share outline and land pattern",
+    "Not for ultrasonic welding or cleaning"
+  ],
+  "read": [
+    {
+      "doc": "https://www.lcsc.com/datasheet/lcsc_datasheet_2404260921_cjiang--Changjiang-Microelectronics-Tech-FXL0630-3R3-M_C167219.pdf",
+      "where": "the maker's FXL series specification rev 7.0 (2026/9/10): pages 1 to 6, the FXL0630 table and the notes after the tables",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "footprints",
+        "design"
+      ],
+      "on": "2026-12-22"
+    },
+    {
+      "doc": "http://www.cjiang.com.cn/En_Pr_download_id_1495.html",
+      "where": "the maker's FXL0630 series specification rev 1.0 (2019/11/21): dimensions, land pattern, table and notes",
+      "facts": [
+        "description",
+        "package",
+        "footprints",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

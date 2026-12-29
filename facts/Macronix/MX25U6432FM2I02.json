@@ -1,0 +1,48 @@
+{
+  "mpn": "MX25U6432FM2I02",
+  "maker": "Macronix",
+  "description": "Serial NOR flash, 64 Mbit, 1.65 to 2.0 V, SPI / dual / quad / QPI up to 133 MHz, 8-SOP 200 mil, -40 to +85 C (KiCad symbol is that of the pin-compatible MX25R3235F in the same package with RESET# on pin 7)",
+  "package": {
+    "name": "8-SOP (200mil)",
+    "pins": 8,
+    "pitch": 1.27,
+    "body": [
+      5.28,
+      5.23
+    ]
+  },
+  "footprints": [
+    "Package_SO:SOIC-8_5.3x5.3mm_P1.27mm"
+  ],
+  "symbols": [
+    "Memory_Flash:MX25R3235FM2xx0"
+  ],
+  "design": [
+    "Supply 1.65 to 2.0 V, absolute maximum 2.5 V; 0.1 uF ceramic close to VCC",
+    "Pins: 1 CS#, 2 SO/SIO1, 3 WP#/SIO2, 4 GND, 5 SI/SIO0, 6 SCLK, 7 RESET#/SIO3, 8 VCC; no HOLD# on this number",
+    "CS# must follow VCC at power-up and power-down: the maker suggests a pull-up on CS# (no value given)",
+    "Delivered with QE = 0 (status register 00h): quad commands are refused until QE (status bit 6, non-volatile) is set once with WREN + WRSR; the write takes up to 40 ms",
+    "With QE = 1 pins 3 and 7 are SIO2 and SIO3 only: hardware write protect and hardware reset no longer exist",
+    "While QE = 0 pin 7 is an active-low reset and pin 3 write protect: the host must not hold them low; internal pull-ups act only on unconnected pins",
+    "Clock up to 133 MHz, but plain READ (03h) only 50 MHz; at power-up quad I/O read (EBh) is 6 dummy cycles and 84 MHz, 133 MHz needs DC[1:0] = 11 (10 dummy cycles), a volatile setting",
+    "Wait 800 us after VCC reaches 1.65 V before the first command",
+    "Deep power-down (B9h) 0.03 uA typical, 5 uA maximum; standby 15 uA typical, 50 uA maximum; woken by a CS# low pulse, ready 30 us later",
+    "Read current in quad mode up to 15 mA at 133 MHz; program and erase up to 20 mA, chip erase 25 mA",
+    "Output drive 30 ohm by default, selectable 15, 45 or 90 ohm (volatile)",
+    "TB (configuration register bit 3) and WPSEL (command 68h) are one-time bits: never write them by accident",
+    "JEDEC ID C2h 25h 37h",
+    "The datasheet gives the package outline only, no land pattern: lead span 7.70 to 8.10 mm, foot 0.50 to 0.80 mm"
+  ],
+  "read": [
+    {
+      "doc": "https://www.macronix.com/Lists/Datasheet/Attachments/9209/MX25U6432F,%201.8V,%2064Mb,%20v1.2.pdf",
+      "where": "Rev. 1.2: sections 1, 3, 4, 9 (status and configuration registers, table 10, deep power-down), 10 to 13, 18 to 20-1",
+      "facts": [
+        "description",
+        "package",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

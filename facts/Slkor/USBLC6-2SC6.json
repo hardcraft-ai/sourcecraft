@@ -1,0 +1,44 @@
+{
+  "mpn": "USBLC6-2SC6",
+  "maker": "Slkor",
+  "description": "ESD protection for two data lines and their supply rail, 0.8 pF, 5 V working, SOT-23-6 (Slkor's part of ST's number)",
+  "package": {
+    "name": "SOT-23-6",
+    "pins": 6,
+    "pitch": 0.95,
+    "body": [
+      1.6,
+      2.9
+    ]
+  },
+  "marking": "UL26",
+  "footprints": [
+    "Package_TO_SOT_SMD:SOT-23-6"
+  ],
+  "symbols": [
+    "Power_Protection:USBLC6-2SC6"
+  ],
+  "design": [
+    "Pins 1 and 6 are one node (line 1), pins 3 and 4 another (line 2): run each line in at one and out at the other",
+    "Pin 5 to the rail the lines belong to (USB VBUS), pin 2 to ground",
+    "Working voltage 5.0 V maximum, breakdown from 6.5 V: it does not protect a 6 V part on the rail from overshoot",
+    "Clamps at 11 to 13 V at 6 A: what is behind it must stand that for the length of the pulse",
+    "0.8 pF line to ground, 0.4 pF line to line: fit for USB 2.0 high speed",
+    "The datasheet gives no layout rule"
+  ],
+  "read": [
+    {
+      "doc": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/7833/USBLC6-2SC6%20SOT-23-6L.PDF",
+      "where": "Slkor Rev. 1, 21 November 2018: pages 1 to 3",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "symbols",
+        "footprints",
+        "design"
+      ],
+      "on": "2026-12-17"
+    }
+  ]
+}

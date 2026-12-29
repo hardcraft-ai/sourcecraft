@@ -1,0 +1,50 @@
+{
+  "mpn": "TPS22917DBVR",
+  "maker": "Texas Instruments",
+  "description": "Load switch, 1 to 5.5 V, 2 A, 80 mohm, 0.5 uA on and 10 nA off, adjustable rise time and output discharge, reverse current blocking, ON active high",
+  "package": {
+    "name": "SOT-23-6",
+    "pins": 6,
+    "pitch": 0.95,
+    "body": [
+      1.6,
+      2.9
+    ]
+  },
+  "marking": "1IAF",
+  "lifecycle": "active",
+  "footprints": [
+    "Package_TO_SOT_SMD:SOT-23-6"
+  ],
+  "symbols": [
+    "Power_Management:TPS22917DBV"
+  ],
+  "design": [
+    "VIN 1 to 5.5 V, 6 V absolute on every pin; 2 A continuous",
+    "1 uF ceramic from VIN to ground close to the pin",
+    "ON is active high: on from 1.0 V, off up to 0.35 V; never left open",
+    "The pull-down inside ON (about 750 kohm) is taken away once ON has been high: add a pull-down when the driver can go to high impedance",
+    "CT capacitor goes from CT to VIN, not to ground; open for the fastest rise",
+    "Inrush = slew rate x load capacitance; CT in pF = 1900 / slew rate in mV/us at 3.6 V; turn-on time = CT in pF x 3.8 us",
+    "QOD tied to VOUT discharges the output through about 150 ohm when off; a resistor in between slows it; open leaves the output floating",
+    "Reverse current from output to input is blocked at all times",
+    "Own current 0.5 uA on (1.0 uA at most to 85 C), 10 nA off (100 nA at most to 85 C)",
+    "TI's land pattern has pads 1.1 x 0.6 mm in rows 2.6 mm apart; KiCad's SOT-23-6 has 1.32 x 0.6 mm pads in rows 2.28 mm apart, reaching 0.28 mm further under the body"
+  ],
+  "read": [
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/tps22917.pdf",
+      "where": "sections 1, 6, 7.1 to 7.6, 9.3, 9.4, 10.2, 11 and 14",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "lifecycle",
+        "footprints",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-07"
+    }
+  ]
+}

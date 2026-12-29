@@ -1,0 +1,47 @@
+{
+  "mpn": "SP0505BAHTG",
+  "maker": "Littelfuse",
+  "description": "TVS diode array, 5 lines to a common anode, unidirectional, 5.5 V stand-off, 30 pF, 30 kV ESD, SOT23-6",
+  "package": {
+    "name": "SOT23-6",
+    "pins": 6,
+    "pitch": 0.95,
+    "body": [
+      1.6,
+      2.9
+    ]
+  },
+  "marking": "505B",
+  "footprints": [
+    "Package_TO_SOT_SMD:SOT-23-6"
+  ],
+  "symbols": [
+    "Power_Protection:SP0505BAHT"
+  ],
+  "design": [
+    "Pin 2 is the common node (the anodes of all five diodes) and goes to ground; pins 1, 3, 4, 5, 6 each to one line",
+    "For lines up to 5 V DC: stand-off 5.5 V max, leakage at 5.0 V 1 nA typical, 100 nA max (25 C)",
+    "Clamps at 6.0 to 8.5 V (1 mA); about 12 V during an 8 kV human-body-model discharge",
+    "Unidirectional: a line below pin 2 is clamped by a forward diode, 10 mA at 0.4 to 1.2 V; signals swinging below ground are clipped",
+    "About 30 pF a line at 2.5 V, about 50 pF near 0 V and 26 pF at 5 V",
+    "ESD 30 kV contact (IEC 61000-4-2) and 30 kV human body model; surge 3 A, 25 W peak with an 8/20 us pulse",
+    "Dynamic resistance 1.4 ohm in breakdown, 1.0 ohm forward; reacts in under 1 ns",
+    "Operating -40 to 125 C",
+    "The datasheet gives no application circuit or layout advice"
+  ],
+  "read": [
+    {
+      "doc": "https://www.littelfuse.com/media?resourcetype=datasheets&itemid=15A03DE1-F0C6-457A-95F1-55D449FDD756&filename=Littelfuse-TVS-Diode-Array-SP05-Datasheet",
+      "where": "SP05 Series, revised 10/21/22: pages 1, 2, 5 and 6",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "footprints",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-07"
+    }
+  ]
+}

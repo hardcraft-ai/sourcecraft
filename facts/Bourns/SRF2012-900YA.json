@@ -1,0 +1,40 @@
+{
+  "mpn": "SRF2012-900YA",
+  "maker": "Bourns",
+  "description": "Common mode choke for a signal pair, 90 ohm at 100 MHz, 400 mA, 0.30 ohm, 0805 (2012 metric)",
+  "package": {
+    "name": "0805 (2012 metric), 4 terminals",
+    "pins": 4,
+    "body": [
+      1.2,
+      2
+    ]
+  },
+  "footprints": [
+    "Inductor_SMD:L_CommonModeChoke_Coilank_ACM2012"
+  ],
+  "symbols": [
+    "Filter:Choke_CommonMode_FerriteCore_1423"
+  ],
+  "design": [
+    "Windings run along the long side: terminals 1 to 2 and 4 to 3; the pair goes in at one short end and out at the other",
+    "90 ohm +-25 % at 100 MHz, 0.30 ohm max a winding, 400 mA max, -55 to +125 C with the temperature rise",
+    "With an ESD part on the lines: ESD part at the connector, the choke between it and the chip",
+    "KiCad's symbol Choke_CommonMode_FerriteCore_1423 fits only with the footprint Inductor_SMD:L_CommonModeChoke_Coilank_ACM2012: its pad numbers are not the datasheet's terminal numbers",
+    "That footprint's pads are 0.4 x 0.7 mm with 1.2 mm between them; the maker's land pattern has 0.45 mm wide pads with 1.1 mm between, 2.6 x 1.25 mm over all (taken as it is)",
+    "No marking on the part"
+  ],
+  "read": [
+    {
+      "doc": "https://www.bourns.com/docs/Product-Datasheets/SRF2012A.pdf",
+      "where": "pages 1 and 2",
+      "facts": [
+        "package",
+        "design",
+        "symbols",
+        "footprints"
+      ],
+      "on": "2026-12-17"
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "mpn": "ECS-TXO-20CSMV4-260-AN-TR",
+  "maker": "ECS Inc.",
+  "description": "TCXO 26 MHz, clipped sine wave output, +-0.5 ppm over -40 to +85 C, 1.7 to 3.6 V, 1.5 mA, 2.0 x 1.6 mm, 4 pads",
+  "package": {
+    "name": "2.0 x 1.6 mm ceramic, 4 pads",
+    "pins": 4,
+    "body": [
+      1.6,
+      2
+    ]
+  },
+  "lifecycle": "active",
+  "footprints": [
+    "Oscillator:Oscillator_SMD_SiT_PQFN-4Pin_2.0x1.6mm"
+  ],
+  "design": [
+    "Supply 1.7 to 3.6 V, 1.5 mA at most; the datasheet names no capacitor at VDD",
+    "Pads 1 and 2 are both ground, 3 is the output, 4 is VDD; no enable and no control voltage input",
+    "Output is a clipped sine wave of at least 0.8 V peak to peak into 10 kohm in parallel with 10 pF; no maximum is given",
+    "The datasheet does not give the output's DC level or say whether a series capacitor is needed: measure it on the board",
+    "+-0.5 ppm over temperature, but +-1.0 ppm at 25 C and +-1.0 ppm ageing in the first year: calibrate against a reference where absolute frequency counts",
+    "The frequency cannot be pulled: a correction is made in the receiver's or transmitter's own frequency setting",
+    "Start-up 2 ms at most",
+    "Phase noise typical -140 dBc/Hz at 1 kHz, -155 at 10 kHz, -158 at 100 kHz",
+    "Maker's land pattern: four lands 0.63 x 0.825 mm, 1.19 mm apart along the long side and 0.40 mm apart along the short side",
+    "KiCad's Oscillator_SMD_SiT_PQFN-4Pin_2.0x1.6mm has pads 0.9 x 0.8 mm, 0.6 mm apart along the long side where the maker leaves 1.19 mm; they cover the part's terminals (taken as it is)",
+    "KiCad's own TCXO symbols of four pins have pin 1 as not connected or as an enable; here it is ground"
+  ],
+  "read": [
+    {
+      "doc": "https://ecsxtal.com/store/pdf/ECS-TXO-20CSMV4.pdf",
+      "where": "pages 1 and 2 (all of it)",
+      "facts": [
+        "package",
+        "design",
+        "description"
+      ],
+      "on": "2026-12-21"
+    }
+  ]
+}

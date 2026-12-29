@@ -1,0 +1,64 @@
+{
+  "mpn": "ICE40UP5K-SG48I",
+  "maker": "Lattice",
+  "description": "FPGA, 5280 logic cells, 120 kbit block RAM, 1024 kbit single-port RAM, 8 DSP blocks, 1 PLL, 48 MHz and 10 kHz oscillators, 39 I/O (LVCMOS only), SPI or one-time NVCM configuration, 1.2 V core, QFN-48, industrial",
+  "package": {
+    "name": "QFN-48 (SG48)",
+    "pins": 48,
+    "pitch": 0.5,
+    "body": [
+      7,
+      7
+    ]
+  },
+  "symbols": [
+    "FPGA_Lattice:ICE40UP5K-SG48ITR"
+  ],
+  "design": [
+    "Exposed paddle is the only ground of the package: it must be soldered to ground",
+    "No LVDS: I/O standards are LVCMOS 3.3/2.5/1.8 V (1.2 V out only); no differential output of any kind in the datasheet",
+    "Differential input is a comparator on a pin pair, specified only at VCCIO 2.5 V: at least +/-250 mV, minus input 0.25 V to VCCIO-0.25 V, no termination inside",
+    "13 pairs in SG48 (bank 0: 6, bank 1: 4 of which 2 are the configuration SPI pins, bank 2: 3); pin numbers only in the maker's pinout file",
+    "Rails: VCC and VCCPLL 1.14-1.26 V, three VCCIO 1.71-3.46 V by standard, VPP_2V5 2.30-3.46 V; every supply pin must be powered, unused VCCIO to the VCC rail",
+    "Power-up order VCC+VCCPLL, then SPI_VCCIO1, then VPP_2V5, each after the earlier passed 0.5 V; ramp 0.6 to 10 V/ms monotonic",
+    "VCCPLL from the VCC rail through 100 ohm with 4.7 uF and 100 nF, also when the PLL is unused; 4.7 uF plus 100 nF per pin on the other rails",
+    "Configuration is loaded into SRAM from NVCM (programmable once), from SPI flash as master, or by a processor as SPI slave (1-25 MHz, wait 1200 us after CRESET_B); no JTAG",
+    "CRESET_B has no pull-up: 10 k to SPI_VCCIO1 or driven; hold low at least 200 ns after the rails are up; SPI_SS level at reset chooses outside SPI (low) or NVCM (high)",
+    "Configuration SPI pins (14-17) are on bank 1 and become I/O only after configuration; start-up takes up to 140 ms at the default clock",
+    "All I/O are high impedance with a weak pull-up to VCCIO before and during configuration",
+    "Inputs are diode-clamped to VCCIO: a pin may not be driven above its bank's supply",
+    "RGB0-RGB2 (pins 39-41) are open-drain only (current sink up to 24 mA)",
+    "Global clock inputs in SG48: G0 pin 35, G1 pin 37, G3 pin 20, G6 pin 44; G4 and G5 are not bonded",
+    "One PLL: input 10-133 MHz, output 16-275 MHz; internal 48 MHz oscillator is +/-20 % over the industrial range",
+    "Input register setup -0.5 ns and hold 5.55 ns (with PLL 7.3 and -1.1 ns), given for commercial conditions only: little margin for 128 Mbit/s on both clock edges"
+  ],
+  "read": [
+    {
+      "doc": "https://www.latticesemi.com/view_document?document_id=51971",
+      "where": "iCE40UP5K pinout file iCE40UP-5k-Pinout.xlsx, revision 1.1: column SG48, all rows",
+      "facts": [
+        "design",
+        "symbols"
+      ],
+      "on": "2026-12-21"
+    },
+    {
+      "doc": "https://www.latticesemi.com/view_document?document_id=47779",
+      "where": "iCE40 Hardware Checklist FPGA-TN-02006-2.4 (September 2025): sections 2 to 6",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-21"
+    },
+    {
+      "doc": "https://www.latticesemi.com/view_document?document_id=51968",
+      "where": "iCE40 UltraPlus Family Data Sheet FPGA-DS-02008-2.4 (February 2025): sections 1 to 5 whole, except the DSP figures of pages 21 to 23",
+      "facts": [
+        "description",
+        "package",
+        "design"
+      ],
+      "on": "2026-12-21"
+    }
+  ]
+}

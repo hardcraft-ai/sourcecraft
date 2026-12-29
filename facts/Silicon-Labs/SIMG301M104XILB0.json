@@ -1,0 +1,46 @@
+{
+  "mpn": "SIMG301M104XILB0",
+  "maker": "Silicon Labs",
+  "description": "2.4 GHz wireless SoC (Bluetooth LE, 802.15.4, proprietary), Cortex-M33 150 MHz, 512 KB RAM, no flash inside (outside 1.8 V quad-SPI flash), 22 GPIO, 0 and +10 dBm, QFN40, -40 to 125 °C",
+  "package": {
+    "name": "QFN40",
+    "pins": 40,
+    "pitch": 0.4,
+    "body": [
+      5,
+      5
+    ]
+  },
+  "marking": "301 {Y}",
+  "design": [
+    "DVDD, AVDD, IOVDD, RFVDD, PAVDD each 1.8 to 3.63 V (3.8 V absolute); PAVDD never below RFVDD; ground is the exposed pad (VSS) and RFVSS",
+    "Rail of 1.92 to 3.6 V: FVDD is the on-chip 1.8 V flash regulator's output (40 mA). Rail of 1.8 to 1.98 V: tie FVDD to the rail, the regulator is not used",
+    "FVDD 1 uF (0.7 to 6.1 uF), 2.05 V absolute; DECOUPLE 1 uF to ground and nothing else (0.99 V absolute)",
+    "DVDD 10 uF + 100 nF; IOVDD and AVDD 1 uF + 100 nF each; RFVDD and PAVDD 1 uF + 120 pF + 0.3 pF each",
+    "The one-rail figure says 1.8 V +/-5 % but the tables give 1.8 V as the minimum; DVDD brown-out falls at 1.62 to 1.66 V, releases by 1.71 V",
+    "No program memory inside: a 1.8 V quad-SPI flash on QS_CSn, QS_SCK, QS_IO0 to QS_IO3 (pins 24 to 29), fed from FVDD, at most 20 pF a line; the datasheet names no flash type",
+    "HFXO crystal at pins 9 and 10: 38.4 MHz (38 to 40), load 6 to 10 pF made on chip, ESR 60 ohm at most, +/-50 ppm for Bluetooth LE, +/-40 ppm for Zigbee; no outside capacitors",
+    "LFXO 32.768 kHz optional on PD01 (in) and PD00 (out); without it LFRCO +/-3 %, or +/-500 ppm in precision mode",
+    "RF2G4_IO (pin 14) to 50 ohm: shunt 1.9 pF, series 1.9 nH, shunt 1.8 pF, series 1.8 nH; a series 18 pF only with the 0 dBm amplifier; 2400 to 2483.5 MHz; layout in AN1520",
+    "Debug is two-wire SWD only: SWCLK PA01 (pin 22), SWDIO PA02 (pin 23); SWO, JTAG and trace pins of the other packages are the flash pins here",
+    "RESETn (pin 11) has a 30 to 50 kohm pull-up to DVDD: keep it at or below DVDD; no boot-mode pin is described",
+    "Energy modes EM0, EM1 and EM4 only, no EM2 or EM3: sleep with clocks about 1.8 mA at best (3 V, typical), shut-off 0.26 uA with a wake-up like a reset",
+    "EUSART0 only on ports A and B (five free pins: PA00, PB00 to PB03), EUSART2 and TIMER3 only on C and D, EUSART1 and TIMER0 to TIMER2 on any port",
+    "SPI as main up to 20 MHz (MISO set-up 11 ns), as secondary up to 10 MHz (MISO valid up to 60 ns after the clock), signals on one port pair on consecutive pins",
+    "Clock outputs CLKOUT0 and CLKOUT1 on ports C and D, CLKOUT2 on A and B, 50 MHz at most; packet trace (FRC) on C and D; EM4 wake-up on PB01, PB03, PC00, PC05, PC07, PD02, PD05",
+    "Land pattern: pads 0.22 x 0.74 mm, 4.25 mm between inner ends, centre pad 3.85 mm with paste as 3 x 3 squares of 0.90 mm; KiCad's QFN-40-1EP_5x5mm_P0.4mm_EP3.8x3.8mm is close (pads 0.20 x 0.775, centre 3.8, paste 1.02 mm squares)"
+  ],
+  "read": [
+    {
+      "doc": "https://www.silabs.com/documents/public/data-sheets/simg301-datasheet.pdf",
+      "where": "Rev. 1.1 (July 2026): pages 1 to 4, 9 to 37, 57, 67 to 72, 80 to 82, 95 to 102, 107 to 111, 117 to 123",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

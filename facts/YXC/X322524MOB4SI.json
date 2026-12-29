@@ -1,0 +1,41 @@
+{
+  "mpn": "X322524MOB4SI",
+  "maker": "YXC",
+  "description": "Quartz crystal 24 MHz, AT fundamental, YSX321SL series, 3.2 x 2.5 mm, four pads",
+  "package": {
+    "name": "SMD 3225 4-pad",
+    "pins": 4,
+    "body": [
+      2.5,
+      3.2
+    ]
+  },
+  "footprints": [
+    "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm"
+  ],
+  "symbols": [
+    "Device:Crystal_GND24"
+  ],
+  "design": [
+    "Crystal between pads 1 and 3 (one diagonal); pads 2 and 4 are ground",
+    "Series resistance at most 50 Ohm at 16 to 31 MHz; shunt capacitance at most 3 pF",
+    "Drive level 10 to 200 uW, 100 uW typical",
+    "Works from -40 to +85 C; ageing at most 3 ppm a year",
+    "The series sheet does not decode the order number: load capacitance (10 pF, 20 pF or as ordered) and tolerance of this number come from the seller's listing",
+    "Land: four pads 1.4 x 1.2 mm, centres at +-1.1 and +-0.85 mm; height 0.7 mm"
+  ],
+  "read": [
+    {
+      "doc": "https://www.yxc.hk/uploadfiles/2025/07/YXC-YSX321SL.pdf",
+      "where": "YSX321SL series sheet, its one page",
+      "facts": [
+        "package",
+        "footprints",
+        "symbols",
+        "design",
+        "description"
+      ],
+      "on": "2026-12-17"
+    }
+  ]
+}

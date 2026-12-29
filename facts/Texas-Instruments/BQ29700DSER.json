@@ -1,0 +1,53 @@
+{
+  "mpn": "BQ29700DSER",
+  "maker": "Texas Instruments",
+  "description": "Protection for one Li-ion cell with two external N-channel transistors: overcharge 4.275 V, over-discharge 2.8 V, overcurrent 100 mV, short circuit 0.5 V, 4 uA",
+  "package": {
+    "name": "WSON-6 (DSE)",
+    "pins": 6,
+    "pitch": 0.5,
+    "body": [
+      1.5,
+      1.5
+    ]
+  },
+  "marking": "FA",
+  "lifecycle": "active",
+  "footprints": [
+    "Package_SON:WSON-6_1.5x1.5mm_P0.5mm"
+  ],
+  "symbols": [
+    "Battery_Management:BQ297xy"
+  ],
+  "design": [
+    "Overcharge 4.275 V after 1.25 s, over-discharge 2.80 V (+-50 mV) after 144 ms; each is released 100 mV inside the threshold",
+    "Current is sensed as the voltage across both transistors: 100 mV on discharge (20 ms), -100 mV on charge (8 ms), 0.5 V for a short circuit (250 us)",
+    "Two N-channel transistors in the negative line, drains joined: discharge gate at DOUT with its source at cell minus, charge gate at COUT with its source at pack minus",
+    "Current that trips = 100 mV / sum of both on-resistances, taken at a gate voltage equal to the cell voltage",
+    "BAT from cell plus through 330 ohm, 0.1 uF from BAT to VSS close to the pin",
+    "V- to pack minus through 2.2 kohm; pin 1 (NC) left open; 5 Mohm from each gate to its source is optional",
+    "After a cell is connected for the first time the discharge path may stay off: connect a charger, or short V- to VSS once",
+    "After over-discharge the device powers down (0.1 uA) and comes back only when a charger is connected; the cell recovering by itself is not enough",
+    "After overcharge the charge path stays off as long as the charger is connected",
+    "Own current 4 uA typical, 5.5 uA at most",
+    "BAT 1.5 to 8 V working, 12 V absolute; V- and COUT may go 28 V below BAT",
+    "The outputs swing to about the cell voltage: the transistors must be fully on with 2.8 V at the gate",
+    "TI's land pattern: pads 0.25 x 0.7 mm (pin 1: 0.8 mm) in rows 1.2 mm apart; KiCad's WSON-6 1.5x1.5 has 0.28 x 0.75 mm (pin 1: 0.85 mm) in rows 1.15 mm apart, 0.05 mm further under the body"
+  ],
+  "read": [
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/bq2970.pdf",
+      "where": "sections 1, 4, 5, 6.1 to 6.7, 8.1, 8.4, 9.2 to 9.4, 12 and drawing DSE0006A",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "lifecycle",
+        "footprints",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

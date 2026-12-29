@@ -1,0 +1,46 @@
+{
+  "mpn": "XC6206P332MR",
+  "maker": "UMW",
+  "description": "Low-dropout regulator, 3.3 V +-2.5 %, 6 uA own current, up to 8 V in, SOT-23 (UMW's part of Torex's number)",
+  "package": {
+    "name": "SOT-23",
+    "pins": 3,
+    "pitch": 0.95,
+    "body": [
+      1.3,
+      2.9
+    ]
+  },
+  "marking": "662K",
+  "lifecycle": "active",
+  "footprints": [
+    "Package_TO_SOT_SMD:SOT-23-3"
+  ],
+  "symbols": [
+    "Regulator_Linear:XC6206PxxxMR"
+  ],
+  "design": [
+    "Input 1.8 to 8 V, never above 9 V",
+    "1 uF at the input and at the output (the datasheet's test circuit; it gives no other rule)",
+    "Dropout 160 mV typical at 50 mA; at least 100 mA with 1 V of headroom",
+    "Working temperature -25 to 85 C: not a -40 C part",
+    "No enable pin",
+    "UMW's drawing numbers the single lead 2 (input) and the right lead of the pair 3 (output); KiCad's symbol and the usual SOT-23 numbering have them as 3 and 2. The places on the package are the same",
+    "The drawing does not say it is a top view: check the first board's output before trusting it"
+  ],
+  "read": [
+    {
+      "doc": "https://www.umw-ic.com/static/pdf/8fe08b5cd949bd5c5205e2205462aca4.pdf",
+      "where": "UMW XC6206 March 2025: pages 1 to 5, 11 and the order table on page 12",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "symbols",
+        "footprints",
+        "design"
+      ],
+      "on": "2026-12-17"
+    }
+  ]
+}

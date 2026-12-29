@@ -1,0 +1,54 @@
+{
+  "mpn": "LP5907MFX-2.5/NOPB",
+  "maker": "Texas Instruments",
+  "description": "Low-noise low-dropout regulator, 2.5 V fixed, 250 mA, input 2.2 to 5.5 V, 12 uA quiescent current, enable with output discharge, SOT-23-5, reel of 3000",
+  "package": {
+    "name": "SOT-23-5 (DBV)",
+    "pins": 5,
+    "pitch": 0.95,
+    "body": [
+      1.6,
+      2.9
+    ]
+  },
+  "marking": "LN7B",
+  "lifecycle": "active",
+  "footprints": [
+    "Package_TO_SOT_SMD:SOT-23-5"
+  ],
+  "symbols": [
+    "Regulator_Linear:LP5907MFX-2.5"
+  ],
+  "design": [
+    "Input 2.2 to 5.5 V; absolute maximum 6 V on IN and EN; no undervoltage lockout, the output follows a rising input from about 1 V",
+    "Tolerance +/-2 %, noise and rejection are stated with the input at least 1 V above the output: 3.5 V or more for this version; from a 3.3 V rail it regulates but outside those conditions",
+    "Dropout 50 mV typical at 100 mA, 250 mV maximum at 250 mA in SOT-23: regulates from 2.75 V in at full load",
+    "Output 0 to 250 mA; current limit 250 mA minimum, 500 mA typical, no maximum given; thermal shutdown at 160 C",
+    "Input capacitor 1 uF (0.7 uF effective after tolerance, DC bias and temperature) within 1 cm of IN; 10 uF or more when the feed is long or inductive",
+    "Output capacitance 0.7 to 10 uF effective, ESR 5 to 500 mohm, X7R or X5R; every capacitor on the rail counts and more than 10 uF is outside the stated stable range",
+    "The output capacitor may be up to 10 cm away if the wiring inductance stays under 35 nH",
+    "Both capacitors on the part's side of the board, grounds returned to pin 2 with short wide copper, no vias in these paths",
+    "EN: off below 0.4 V, on above 1.2 V, 1 Mohm pull-down inside (open = off); may be tied to IN",
+    "Disabled: output discharged through about 230 ohm, under 1 uA drawn",
+    "Turn-on 80 us typical, 150 us maximum; no soft start is described and no inrush figure is given",
+    "Output must not be more than 0.3 V above the input (absolute maximum); the datasheet has no reverse-current data, so mind an input that falls first",
+    "Noise 10 Hz to 100 kHz, typical: 10 uV RMS at 1 mA, 6.5 uV RMS at 250 mA; no bypass capacitor",
+    "Supply rejection typical 82 dB at 1 kHz and 60 dB at 100 kHz (20 mA); the curve falls to about 40 dB at 1 MHz and about 10 dB near 3 to 5 MHz, so converter harmonics need filtering outside",
+    "SOT-23 junction to ambient 193.4 C/W: about 0.2 W at 85 C ambient for a 125 C junction; 3.3 V in at 250 mA is 0.2 W",
+    "Pin 4 has no internal connection; maker's land pattern: five pads 1.1 x 0.6 mm, rows 2.6 mm apart; KiCad's SOT-23-5 has 1.325 x 0.6 mm at 2.275 mm, which covers the leads' feet either way (taken as it is)"
+  ],
+  "read": [
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/lp5907.pdf",
+      "where": "sections 1 to 7.4, the ordering table (package option addendum, pages 1 and 2) and package drawing DBV0005A of SNVS798Q (revised July 2025)",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "lifecycle",
+        "design"
+      ],
+      "on": "2026-12-21"
+    }
+  ]
+}

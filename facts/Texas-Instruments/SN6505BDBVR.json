@@ -1,0 +1,42 @@
+{
+  "mpn": "SN6505BDBVR",
+  "maker": "Texas Instruments",
+  "description": "Push-pull transformer driver for isolated supplies, 1 A switches, 424 kHz, 2.25 to 5.5 V, soft start, spread spectrum",
+  "package": {
+    "name": "SOT-23-6 (DBV)",
+    "pins": 6,
+    "pitch": 0.95,
+    "body": [
+      1.6,
+      2.9
+    ]
+  },
+  "marking": "650B",
+  "lifecycle": "active",
+  "design": [
+    "Supply 2.25 to 5.5 V, absolute maximum 6 V",
+    "EN has a pull-down: open or low is off, tie it to VCC when not used",
+    "CLK has a pull-down: left low the part runs on its own 424 kHz oscillator with spread spectrum",
+    "D1 and D2 to the outer ends of a centre-tapped primary, centre tap to the supply; they stand 16 V",
+    "4.7 uF or more at VCC and 10 to 100 nF beside it; 1 to 10 uF, 16 V at the primary centre tap and at the rectifier output",
+    "Transformer V-t product at least VINmax / (2 x 363 kHz): 7.6 Vus at 5.5 V",
+    "Switch current 1 A above 2.8 V, clamp 1.42 to 2.15 A; switch resistance 0.16 ohm typ",
+    "Output is unregulated and falls with load; a regulator after it must stand VINmax x turns ratio",
+    "Rectifiers: fast Schottky diodes; above 85 C ambient a low-leakage type",
+    "Soft start: output rises in 1 to 8 ms after power-up or EN, no inrush peak",
+    "External clock 100 kHz to 1.6 MHz switches the outputs at half of it and turns spread spectrum off"
+  ],
+  "read": [
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/sn6505b.pdf",
+      "where": "SLLSEP9I: sections 5, 6.1 to 6.6, 8.4, 9.2.2, 11 and the package drawing",
+      "facts": [
+        "package",
+        "marking",
+        "lifecycle",
+        "design"
+      ],
+      "on": "2026-12-29"
+    }
+  ]
+}

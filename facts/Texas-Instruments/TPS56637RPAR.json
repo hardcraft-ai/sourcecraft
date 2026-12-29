@@ -1,0 +1,44 @@
+{
+  "mpn": "TPS56637RPAR",
+  "maker": "Texas Instruments",
+  "description": "Synchronous buck converter, 4.5 to 28 V in, 0.6 to 13 V out, 6 A, 500 kHz, forced-continuous or pulse-skipping light-load mode by pin",
+  "package": {
+    "name": "VQFN-HR-10 (RPA)",
+    "pins": 10,
+    "pitch": 0.5,
+    "body": [
+      3,
+      3
+    ]
+  },
+  "marking": "T56637",
+  "design": [
+    "Input 4.5 to 28 V, absolute maximum 32 V; a ceramic of more than 10 uF plus 0.1 uF from VIN to PGND at the pins",
+    "Output 0.6 to 13 V at up to 6 A; VOUT = 0.6 V x (1 + Rtop / Rbottom): 73.2 k and 10.0 k give 5 V",
+    "For 5 V out: 3.3 uH and 20 to 100 uF of effective ceramic output capacitance (two 22 uF 25 V in the maker's design)",
+    "Optional feed-forward for 3.3 V and above: 100 to 220 pF in series with 20 k across the upper divider resistor",
+    "0.1 uF, 10 V or more, between BOOT and SW",
+    "EN: open or high is on; 5.5 V at most, so never straight to VIN; a divider from VIN sets the start voltage",
+    "MODE is read at start-up only: open is forced continuous conduction (constant frequency, poor light-load efficiency), grounded is pulse skipping at light load",
+    "NC (pin 5) must be left unconnected",
+    "PG is open drain: 100 k pull-up to a rail of 5.5 V or less; it cannot hold low once VIN is under 2 V",
+    "AGND joins PGND at one point; the feedback divider returns to AGND",
+    "Switching frequency fixed at 500 kHz, no setting or synchronising pin; soft start fixed at 2 ms",
+    "Valley current limit 6.3 A minimum, restart attempts every 25 ms when the output falls under 65 %; nothing latches",
+    "No thermal pad: heat leaves through the VIN, SW and PGND bars, so wide copper and vias right at those pins; four layers recommended",
+    "Irregular land pattern (TI drawing RPA0010A); KiCad's libraries have neither a footprint nor a symbol for this part"
+  ],
+  "read": [
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/tps56637.pdf",
+      "where": "SLVSEG1A: sections 5 to 10, package addendum and RPA0010A drawings",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

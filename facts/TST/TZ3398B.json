@@ -1,0 +1,43 @@
+{
+  "mpn": "TZ3398B",
+  "maker": "TST",
+  "description": "Crystal 38.4 MHz, fundamental, CL 10 pF, +/-10 ppm, ESR 40 ohm max, 2.0 x 1.6 mm, 4 pads, -40 to +105 C",
+  "package": {
+    "name": "SMD 2.0x1.6",
+    "pins": 4,
+    "body": [
+      1.65,
+      2.05
+    ]
+  },
+  "marking": "38 T{Y}",
+  "footprints": [
+    "Crystal:Crystal_SMD_SeikoEpson_FA128-4Pin_2.0x1.6mm"
+  ],
+  "symbols": [
+    "Device:Crystal_GND24"
+  ],
+  "design": [
+    "Pads 1 and 3 are the crystal (on a diagonal), pads 2 and 4 are ground and joined to the metal cover",
+    "Load capacitance 10 pF; trim sensitivity 12.4 ppm/pF, so a 1 pF load error is about 12 ppm",
+    "Tolerance +/-10 ppm at 25 C, +/-20 ppm over -40 to +105 C, aging +/-1 ppm a year",
+    "ESR 40 ohm max, C0 3.0 pF max",
+    "Drive level 50 uW typical, 200 uW max",
+    "Height 0.45 mm; body 2.05 x 1.65 mm",
+    "Maker's land pattern: four lands 0.95 x 0.85 mm at 1.45 x 1.15 mm centres; KiCad's Epson FA-128 footprint has exactly these lands",
+    "KiCad's generic Crystal_SMD_2016-4Pin_2.0x1.6mm has lands 0.9 x 0.8 mm at 1.4 x 1.1 mm centres: 0.05 mm smaller and closer than the maker draws"
+  ],
+  "read": [
+    {
+      "doc": "https://www.taisaw.com/assets/PDF/TZ3398B%20_Rev.4.0_.pdf",
+      "where": "approval sheet Rev. 4, pages 3 and 4",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

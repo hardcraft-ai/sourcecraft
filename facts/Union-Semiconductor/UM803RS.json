@@ -1,0 +1,44 @@
+{
+  "mpn": "UM803RS",
+  "maker": "Union Semiconductor",
+  "description": "Three-pin supply supervisor, 2.63 V threshold, open-drain active-low output, 240 ms, SOT-23-3",
+  "package": {
+    "name": "SOT-23-3",
+    "pins": 3,
+    "pitch": 1.9,
+    "body": [
+      1.6,
+      2.92
+    ]
+  },
+  "marking": "03R{M}",
+  "lifecycle": "active",
+  "footprints": [
+    "Package_TO_SOT_SMD:SOT-23-3"
+  ],
+  "symbols": [
+    "Power_Supervisor:LM809"
+  ],
+  "design": [
+    "VCC 1.0 to 5.5 V, about 2 uA; threshold 2.55 to 2.70 V over -40 to 85 C",
+    "Open-drain active-low output: needs a pull-up, which may go to another supply up to 6 V",
+    "Output stays low 140 to 560 ms (240 typical) after VCC is over the threshold",
+    "Pins: 1 GND, 2 RESET, 3 VCC; the numbers ending in SR (UM803RSR) have GND and RESET swapped",
+    "Under VCC = 1 V the output no longer sinks and the pull-up takes the line high",
+    "The body is 1.6 mm wide: KiCad's SOT-23-3 fits, the narrower SOT-23 (TO-236) does not match the maker's land pattern",
+    "KiCad's LM809 symbol has the same pins but draws the output as push-pull; this part's is open drain"
+  ],
+  "read": [
+    {
+      "doc": "https://www.union-ic.com/upload/Datasheet/Datasheet_UM803_Rev04.pdf",
+      "where": "pages 1 to 5, 7, 8, 10 and 11 (Rev.04)",
+      "facts": [
+        "package",
+        "marking",
+        "design",
+        "description"
+      ],
+      "on": "2026-12-17"
+    }
+  ]
+}

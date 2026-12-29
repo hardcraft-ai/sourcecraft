@@ -1,0 +1,43 @@
+{
+  "mpn": "SMAJ24A",
+  "maker": "Littelfuse",
+  "description": "TVS diode, one-directional, 24 V stand-off, 400 W (10/1000 us), SMA",
+  "package": {
+    "name": "DO-214AC (SMA)",
+    "pins": 2,
+    "body": [
+      2.79,
+      4.6
+    ]
+  },
+  "marking": "BZ",
+  "footprints": [
+    "Diode_SMD:D_SMA"
+  ],
+  "symbols": [
+    "Diode:SMAJ24A"
+  ],
+  "design": [
+    "Stand-off 24 V; leakage at 24 V 1 uA max",
+    "Breakdown 26.7 V min, 29.5 V max at 1 mA and 25 C; it rises about 0.1 % per C",
+    "Clamping voltage 38.9 V max at the rated peak current of 10.3 A (10/1000 us): what stands behind it must bear more than the breakdown voltage during a surge",
+    "400 W peak pulse power for one 10/1000 us pulse at 25 C, less when hot; 3.3 W steady with the leads held at 50 C",
+    "The cathode is the banded end and goes to the protected rail; the usual failure is a short circuit",
+    "Body 4.60 x 2.79 x 2.29 mm max, 5.28 max over the leads",
+    "Maker's land: pads at least 2.10 long and 1.80 wide, at most 2.30 between them",
+    "KiCad D_SMA has pads 2.5 x 1.8 with 1.5 between them (pad 1 the cathode): inside the maker's limits, the gap 0.8 smaller than the maker's largest",
+    "KiCad's symbol Diode:SMAJ24A names its pins A1 and A2; pin 1 is the end drawn with the bar, the cathode"
+  ],
+  "read": [
+    {
+      "doc": "https://www.littelfuse.com/media?resourcetype=datasheets&itemid=13C2A823-03B8-4D1F-9DDC-9B44670AED9D&filename=Littelfuse-TVS-Diode-SMAJ-Datasheet",
+      "where": "pages 1, 2 and 5 of the revision of 11/20/15, read from LCSC's copy (datasheet.lcsc.com/datasheet/pdf/bf298e2c0542e0172af23908598fa548.pdf)",
+      "facts": [
+        "package",
+        "marking",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

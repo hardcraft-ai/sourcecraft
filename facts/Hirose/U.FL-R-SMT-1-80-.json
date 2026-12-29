@@ -1,0 +1,53 @@
+{
+  "mpn": "U.FL-R-SMT-1(80)",
+  "maker": "Hirose",
+  "description": "U.FL receptacle, board side, surface mount, 50 ohm, 0 to 8 GHz, 1.25 mm tall, silver-plated shell, 10 000 on a reel",
+  "package": {
+    "name": "U.FL-R-SMT-1",
+    "pins": 3,
+    "body": [
+      2.6,
+      2.6
+    ]
+  },
+  "footprints": [
+    "Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical"
+  ],
+  "symbols": [
+    "Connector:Conn_Coaxial"
+  ],
+  "design": [
+    "50 ohm, rated 0 to 8 GHz; mated VSWR 1.3 max up to 3 GHz",
+    "One signal land (centre contact) and two ground lands (shell): ground both",
+    "No copper traces between the lands under the body (the maker's land drawing forbids it)",
+    "Maker's lands: signal 1.0 x 1.05 mm starting 1.0 mm from the centre, grounds 1.05 x 2.2 mm with 1.9 mm between them; KiCad's footprint has these lands and the keep-out",
+    "Maker's stencil openings are smaller than the lands (signal 0.8 x 0.85 mm, grounds 0.9 x 2.0 mm, stencil 0.10 to 0.12 mm); KiCad's footprint opens the paste to the full land",
+    "Height 1.25 mm, mated 1.9 to 2.5 mm depending on the plug",
+    "Rated for 30 matings only",
+    "Do not mate a plug before the receptacle is soldered",
+    "Reflow at most twice, board surface 250 C max for 10 s",
+    "Use within 6 months of delivery or check solderability; silver-plated shell, keep away from sulphur gases",
+    "The number in brackets is the packing: (01) bag of 100, (10) reel of 2500, (60) reel of 4000, (80) reel of 10 000"
+  ],
+  "read": [
+    {
+      "doc": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/8942/HIROS08829-1.pdf",
+      "where": "drawing EDC3-302540-10 of U.FL-R-SMT-1(10), the same connector in another packing (copy served by DigiKey)",
+      "facts": [
+        "package",
+        "design"
+      ],
+      "on": "2026-12-22"
+    },
+    {
+      "doc": "https://www.hirose.com/en/product/document?clcode=CL0331-0472-2-60&productname=U.FL-R-SMT-1(60)&series=U.FL&documenttype=Catalog&lang=en&documentid=ed_U.FL_CAT",
+      "where": "U.FL series catalogue Sep. 2024, pages 2 to 5, 12, 33, 34; read as the copy DigiKey serves at https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/8850/PdfFile_828479.pdf",
+      "facts": [
+        "description",
+        "package",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

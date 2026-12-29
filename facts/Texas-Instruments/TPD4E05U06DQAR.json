@@ -1,0 +1,36 @@
+{
+  "mpn": "TPD4E05U06DQAR",
+  "maker": "Texas Instruments",
+  "description": "ESD protection diode array, 4 channels, one-way, 5.5 V stand-off, 0.5 pF, flow-through USON-10",
+  "package": {
+    "name": "USON-10 (DQA)",
+    "pins": 10,
+    "pitch": 0.5,
+    "body": [
+      1,
+      2.5
+    ]
+  },
+  "lifecycle": "active",
+  "design": [
+    "Line voltage 0 to 5.5 V; one-way clamp, a line may not swing below ground",
+    "Pins 1, 2, 4, 5 are the channels; 3 and 8 ground; 6, 7, 9, 10 unconnected pads opposite 5, 4, 2, 1",
+    "Route each line straight through: in at the channel pin, out at the unconnected pad opposite",
+    "Place at the connector; keep unprotected tracks away from the stretch between connector and part",
+    "Both ground pins to the plane by a via at the package",
+    "0.5 pF a line to ground; clamps to 10 V at 1 A and 14 V at 5 A (100 ns pulse)",
+    "IEC 61000-4-2 12 kV contact, 15 kV air; needs no supply and no parts around it"
+  ],
+  "read": [
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/tpd4e05u06.pdf",
+      "where": "SLVSBO7O: sections 4, 5, 6.3, 6.4, 7.3, 7.4 and the packaging table",
+      "facts": [
+        "package",
+        "lifecycle",
+        "design"
+      ],
+      "on": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "mpn": "2450FB15A0050001E",
+  "maker": "Johanson Technology",
+  "description": "2.45 GHz impedance-matched balun + integrated LPF, EIA 0805, for Atmel/Microchip AT86RF215 2.4GHz RF port",
+  "package": {
+    "name": "EIA 0805",
+    "pins": 6,
+    "pitch": 0.65,
+    "body": [
+      1.25,
+      2
+    ]
+  },
+  "lifecycle": "active",
+  "footprints": [
+    "RF_Converter:Balun_Johanson_0896BM15A0001"
+  ],
+  "symbols": [
+    "Transformer:0896BM15A0001"
+  ],
+  "design": [
+    "Band 2400-2500 MHz, insertion loss 1.5 dB max, return loss 9.5 dB min, 1 W CW max",
+    "6 terminals: 1=unbalanced 50 ohm (antenna/IN), 3=balanced OUT1, 4=balanced OUT2, 2=GND or DC-feed, 5=GND, 6=NC",
+    "Balanced pins 3/4 connect directly to AT86RF215 RFP24/RFN24 - conjugate matched, no DC-block or matching parts",
+    "Use the 'Without DC feed' mounting: pad 2 to ground (AT86RF215 needs no DC feed); pad 6 (NC) may be tied to ground for anchoring",
+    "No DC path to ground on the balanced side (AT86RF215 does not support it)",
+    "Unbalanced pin 1 to antenna/SMA via a 50 ohm line; grounded CPWG recommended",
+    "Integrated harmonic LPF: >=28 dB at 2f0, >=20 dB at 3f0 (min)",
+    "KiCad symbol Transformer:0896BM15A0001 is the generic 6-pad Johanson 0805 balun symbol; pins match; footprint is the shared Johanson 0805 6-pad land",
+    "Colored pin-1 mark faces up when mounted"
+  ],
+  "read": [
+    {
+      "doc": "https://www.johansontechnology.com/docs/796/2450FB15A050_VdAqien.pdf",
+      "where": "pages 1-2 (general spec, terminal configuration, mounting)",
+      "facts": [
+        "package",
+        "design",
+        "lifecycle"
+      ],
+      "on": "2026-12-23"
+    }
+  ]
+}

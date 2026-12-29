@@ -1,0 +1,45 @@
+{
+  "mpn": "UM805RE",
+  "maker": "Union Semiconductor",
+  "description": "Supply supervisor with manual reset input, 2.63 V threshold, open-drain active-low output, 240 ms, SOT-143",
+  "package": {
+    "name": "SOT-143",
+    "pins": 4,
+    "pitch": 1.92,
+    "body": [
+      1.3,
+      2.9
+    ]
+  },
+  "marking": "05R{M}",
+  "lifecycle": "active",
+  "footprints": [
+    "Package_TO_SOT_SMD:SOT-143"
+  ],
+  "symbols": [
+    "Power_Supervisor:MAX811REUS-T"
+  ],
+  "design": [
+    "VCC 1.0 to 5.5 V, about 2 uA; threshold 2.55 to 2.70 V over -40 to 85 C",
+    "Open-drain active-low output: needs a pull-up, which may go to another supply up to 6 V",
+    "Output stays low 140 to 560 ms (240 typical) after VCC is over the threshold and MR is high",
+    "MR has a pull-up of 10 to 30 kOhm inside: a button to ground needs nothing else; may be left open",
+    "MR low must be under 0.25 x VCC and last 10 us or more",
+    "Under VCC = 1 V the output no longer sinks and the pull-up takes the line high",
+    "Same pins as MAX811; KiCad's MAX811 symbol draws the output as push-pull, this part's is open drain",
+    "KiCad's SOT-143 pads are 0.7 mm long, the maker's reference land pattern draws 1.20 mm: the pads end about level with the longest lead"
+  ],
+  "read": [
+    {
+      "doc": "https://www.union-ic.com/upload/Datasheet/Datasheet_UM805,UM811,UM812_Rev03.pdf",
+      "where": "pages 1 to 5, 8, 12 and 14 (Rev.03)",
+      "facts": [
+        "package",
+        "marking",
+        "design",
+        "description"
+      ],
+      "on": "2026-12-17"
+    }
+  ]
+}

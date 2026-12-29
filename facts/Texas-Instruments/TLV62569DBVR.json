@@ -1,0 +1,60 @@
+{
+  "mpn": "TLV62569DBVR",
+  "maker": "Texas Instruments",
+  "description": "Synchronous step-down converter, 2 A, 2.5 to 5.5 V in, adjustable output from 0.6 V, 1.5 MHz, power-save mode at light load, 100 % duty, 35 uA quiescent current, SOT-23-5, no power-good pin",
+  "package": {
+    "name": "SOT-23-5 (DBV)",
+    "pins": 5,
+    "pitch": 0.95,
+    "body": [
+      1.6,
+      2.9
+    ]
+  },
+  "marking": "16AF",
+  "footprints": [
+    "Package_TO_SOT_SMD:SOT-23-5"
+  ],
+  "symbols": [
+    "Regulator_Switching:TLV62569DBV"
+  ],
+  "design": [
+    "Input 2.5 to 5.5 V, absolute maximum 6 V on VIN and EN: a 5.0 to 5.2 V rail leaves 0.3 V to the operating limit",
+    "Pins: 1 EN, 2 GND, 3 SW, 4 VIN, 5 FB; EN must not be left open (high from 1.2 V, low up to 0.4 V)",
+    "VOUT = 0.6 V x (1 + R1/R2), R1 from the output to FB, R2 from FB to ground and at most 200 k; feedback +-2 % at 25 C",
+    "With R2 = 100 k: R1 453 k for 3.3 V (3.32 V), 316 k for 2.5 V, 83.5 k for 1.1 V; optional 6.8 pF across R1 for faster load-step response",
+    "Standard filter: 2.2 uH with 10 uF for 1.8 V out and more, 22 uF below 1.8 V, 2 x 22 uF below 1.2 V; 1 uH with 10 uF also proven from 1.8 V; output capacitor 10 to 47 uF, X5R or X7R",
+    "Input capacitor 4.7 uF ceramic at VIN, more lowers the input ripple",
+    "Inductor: saturation 20 to 30 % above load plus half the ripple (3.3 V from 5 V, 2.2 uH: 0.34 A ripple); for the full 2 A at least 2.3 A (e.g. Sunlord SWPA4030S2R2MT); the switch limits at 3 A typical, which a short circuit will reach",
+    "About 1.5 MHz under load but not a fixed frequency: it falls at light load (power-save mode, below about 0.5 A from 5 V in) and when the input sinks towards the output",
+    "In power-save mode the output sits slightly above its set value; more output capacitance reduces it",
+    "No power-good pin on the DBV version: the P versions (TLV62569PDDC in SOT-23-6, FB then on pin 6; TLV62569PDRL in SOT-563) have an open-drain one",
+    "DRL versions (SOT-563) have another pin order and a 2.5 A limit: not a drop-in for the DBV; the features list calls the part pin-to-pin compatible with the TLV62568",
+    "About 95 % efficient for 3.3 V at 0.2 to 1 A from 5 V (read from the curve); junction to ambient 188 K/W",
+    "Soft start 0.8 ms, starts into an output that already holds a voltage; under-voltage lockout about 2.3 V falling; thermal shutdown 150 C",
+    "Layout: both capacitors and the inductor close, their grounds on the power ground, FB track away from SW",
+    "KiCad's SOT-23-5 has lands 1.325 x 0.6 at +-1.1375 mm where TI's example has 1.1 x 0.6 at +-1.3 mm: same pitch and width, 0.28 mm more under the body, 0.05 mm less beyond the leads"
+  ],
+  "read": [
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/tlv62569.pdf",
+      "where": "SLVSDG1C: page 1 (comparison table, marking), sec. 5 (pins), the ordering table and the DBV0005A drawing and land pattern after sec. 12",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "footprints",
+        "symbols"
+      ],
+      "on": "2026-12-22"
+    },
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/tlv62569.pdf",
+      "where": "SLVSDG1C: sec. 6 (ratings, thermal, electrical), 7 (modes), 8.2 (divider, table 4, inductor, capacitors, figs. 9, 12, 13), 10 (layout)",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

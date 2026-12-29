@@ -1,0 +1,51 @@
+{
+  "mpn": "TS-1187A-B-A-B",
+  "maker": "XKB Connection",
+  "description": "Tactile switch, SPST normally open, SMD 5.2 x 5.2 mm, 1.5 mm high, 160 gf, brass button, 12 V DC 50 mA",
+  "package": {
+    "name": "SMD tact switch, 4 gull-wing terminals",
+    "pins": 4,
+    "pitch": 3.7,
+    "body": [
+      5.2,
+      5.2
+    ]
+  },
+  "symbols": [
+    "Switch:SW_Push"
+  ],
+  "design": [
+    "Four terminals, two contacts: 1 and 2 are joined inside, 3 and 4 are joined inside, pressing connects the pairs; a joined pair is the two terminals of one row, on opposite sides of the body",
+    "KiCad's SW_Push_1P1T_XKB_TS-1187A gives each joined pair one pad number (1, 1, 2, 2), so the two pins of Switch:SW_Push land on the two contacts; a pair may carry a track across the body",
+    "Rated 12 V DC, 50 mA: a signal switch, not for switching a supply",
+    "Contact resistance 50 mohm max, insulation 100 Mohm min, withstands 250 V AC for 1 minute, life 300000 operations (drawing revision A2)",
+    "This number: 160 gf, 1.5 mm from board to button top, brass button; the number is TS-1187A-force-height-button",
+    "Metal cover and brass button have no terminal of their own: only the four contact terminals are drawn",
+    "Body 5.2 x 5.2 mm (+-0.2), 6.4 mm over the terminals, terminal rows 3.7 mm apart, terminals 0.5 mm wide",
+    "Land pattern of the current drawing (A2): 0.6 x 0.6 mm pads, rows 3.7 mm apart, 6.8 mm over the outer pad edges",
+    "KiCad's SW_Push_1P1T_XKB_TS-1187A is the land pattern of the older drawing (A0): 1.0 x 0.75 mm pads, 7.0 mm over the outer edges, rows 3.75 mm apart; larger than the current pads and covering them wholly",
+    "Operating -30 to 85 C and travel 0.25 mm are given only in the older drawing (A0)",
+    "Bounce time, soldering profile and packing are not given"
+  ],
+  "read": [
+    {
+      "doc": "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_XKB-Connection-TS-1187A-B-A-B_C318884.pdf",
+      "where": "the older revision A0 of the same drawing, the one page: its land pattern, operating temperature and travel",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-22"
+    },
+    {
+      "doc": "https://www.helloxkb.com/public/images/pdf/TS-1187A-X-X-X.pdf",
+      "where": "drawing TS-1187A-X-X-X revision A2 (2025.09.11), the one page",
+      "facts": [
+        "description",
+        "package",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

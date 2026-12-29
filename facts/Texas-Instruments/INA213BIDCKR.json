@@ -1,0 +1,49 @@
+{
+  "mpn": "INA213BIDCKR",
+  "maker": "Texas Instruments",
+  "description": "Current-shunt amplifier, gain 50 V/V, zero-drift, voltage output, common mode -0.1 to 26 V from a 2.7 to 26 V supply, version B (input ESD structure that does not latch on fast edges), SC70-6 (KiCad's symbol is that of the pin-compatible INA199 in the same package)",
+  "package": {
+    "name": "SC70-6 (DCK)",
+    "pins": 6,
+    "pitch": 0.65,
+    "body": [
+      1.25,
+      2
+    ]
+  },
+  "marking": "SEF",
+  "symbols": [
+    "Amplifier_Current:INA199xxDCK"
+  ],
+  "design": [
+    "Supply 2.7 to 26 V, 65 uA; 0.1 uF from V+ to GND at the pins, needed for stability",
+    "Inputs work from -0.1 to 26 V whatever the supply is, and stand 26 V with the supply off: a 5 V line measured from a 3.3 V supply is in range",
+    "OUT = 50 x (IN+ - IN-) + REF; IN+ is the supply side of the shunt, IN- the load side",
+    "Output reaches no closer to ground than 5 mV typical, 50 mV worst case: with REF at ground, currents under that are not seen",
+    "Output reaches no closer to V+ than 0.05 V typical, 0.2 V worst case: full scale needs a supply 0.2 V above it",
+    "For small currents put REF above 50 mV and measure OUT minus REF; REF range 0 V to V+",
+    "REF must be driven from a low impedance (ground, a reference, a buffer): a bare divider costs common-mode rejection",
+    "Offset at most 100 uV at the input (5 mV at the output), drift at most 0.5 uV/C; gain error at most 1 %",
+    "Bandwidth 80 kHz, 0.4 V/us; at most 1 nF straight on the output; no settling time or output impedance is given for a sampling converter",
+    "Filter at the inputs, not the output: 10 ohm or less in each lead; 10 ohm reads 0.84 % low",
+    "Each input draws about 25 uA from the measured line when it is above 3 V; with the supply off about 1 uA per volt",
+    "Kelvin connection from the inside of the shunt's pads to IN+ and IN-",
+    "Version B: its input ESD structure does not latch on fast input edges (version A can, above 2 kV/us), so no ferrite beads are needed for that; ESD 3.5 kV human body. The inputs may go only 0.1 V below ground (version A: 0.3 V)",
+    "Gain is in the type number: INA210 200, INA211 500, INA212 1000, INA213 50, INA214 100, INA215 75",
+    "KiCad's SOT-363_SC-70-6 footprint has the pitch, body and six pads, but its pads are 1.025 x 0.35 mm in columns 1.675 mm apart; the maker draws 0.9 x 0.4 mm in columns 2.2 mm apart (0.2 mm more toe each side)"
+  ],
+  "read": [
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/ina213.pdf",
+      "where": "SBOS437K (November 2023): from the reading made for INA213AIDCKR the same day (pages 1 to 24, DCK drawings); read again for version B: sections 5.1, 5.2, 5.5, 6.4.5 and the ordering table",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

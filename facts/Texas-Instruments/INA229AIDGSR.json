@@ -1,0 +1,52 @@
+{
+  "mpn": "INA229AIDGSR",
+  "maker": "Texas Instruments",
+  "description": "Power, energy and charge monitor for a shunt, 20-bit, 85 V common mode, SPI, VSSOP-10",
+  "package": {
+    "name": "VSSOP-10 (DGS)",
+    "pins": 10,
+    "pitch": 0.5,
+    "body": [
+      3,
+      3
+    ]
+  },
+  "marking": "229I",
+  "footprints": [
+    "Package_SO:TSSOP-10_3x3mm_P0.5mm"
+  ],
+  "symbols": [
+    "Sensor_Energy:INA229"
+  ],
+  "design": [
+    "Supply VS 2.7 to 5.5 V with 0.1 uF to GND at the pin; make VS the controller's I/O voltage, because MISO is push-pull",
+    "Shunt inputs work from -0.3 to 85 V common mode whatever VS is; full scale +-163.84 mV or +-40.96 mV (ADCRANGE bit)",
+    "Size the shunt so the largest current stays inside the range: 0.05 ohm gives +-3.28 A or +-0.82 A",
+    "Kelvin tracks from the shunt's own pads: IN+ to the supply side, IN- to the load side (high-side use)",
+    "Input filter when wanted: series resistors of 100 ohm at most (10 ohm guards against fast shorts), 0.1 to 1 uF across IN+ and IN-",
+    "VBUS pin to the rail that feeds the load, 0 to 85 V; it loads that rail with about 1 Mohm",
+    "ALERT is open drain: a pull-up (10 k) when used, may be left open when not",
+    "SPI up to 10 MHz, clock low at rest, MOSI sampled on the falling edge (mode 1), MSB first",
+    "MISO is high impedance while CS is high: several parts share SCLK, MOSI and MISO with one CS each",
+    "GND must never be open while the part is powered",
+    "Every register is back at its reset value after power-up: ADC_CONFIG, SHUNT_CAL and limits are written each time",
+    "Out of reset one conversion cycle takes 3.2 ms; shorter conversion times are set in ADC_CONFIG",
+    "Energy and charge accumulators are valid only in continuous conversion modes",
+    "KiCad's TSSOP-10_3x3mm_P0.5mm has TI's pad size (1.45 x 0.3 mm) with the rows 4.3 mm apart; TI's land pattern has them 4.4 mm apart"
+  ],
+  "read": [
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/ina229.pdf",
+      "where": "SLYS023A: sections 5 to 10, package addendum and DGS0010A drawings",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "footprints",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

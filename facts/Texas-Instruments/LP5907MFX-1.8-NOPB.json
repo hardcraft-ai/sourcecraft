@@ -1,0 +1,55 @@
+{
+  "mpn": "LP5907MFX-1.8/NOPB",
+  "maker": "Texas Instruments",
+  "description": "Low-noise low-dropout regulator, fixed 1.8 V, 250 mA, 12 uA quiescent current, enable with output discharge, SOT-23-5",
+  "package": {
+    "name": "SOT-23-5",
+    "pins": 5,
+    "pitch": 0.95,
+    "body": [
+      1.6,
+      2.9
+    ]
+  },
+  "marking": "LLUB",
+  "lifecycle": "active",
+  "footprints": [
+    "Package_TO_SOT_SMD:SOT-23-5"
+  ],
+  "symbols": [
+    "Regulator_Linear:LP5907MFX-1.8"
+  ],
+  "design": [
+    "Output 1.8 V +-2 % (1.764 to 1.836 V) over line, load and temperature, given for an input of 2.8 V or more",
+    "Input 2.2 to 5.5 V, 6 V absolute; no undervoltage lockout; output never above input + 0.3 V",
+    "Characteristics hold with input at least 1 V above the output; no rejection or noise figures for less headroom",
+    "Dropout in SOT-23: 50 mV typical at 100 mA, 250 mV at most at 250 mA; about 5 mV at 10 mA and 38 mV at 80 mA (typical curve)",
+    "Input capacitor 1 uF or more (never under 0.7 uF effective) within 1 cm of IN, not smaller than the output capacitance; 10 uF with long battery leads",
+    "Output capacitance 1 uF ceramic typical, effective total 0.7 to 10 uF with ESR 5 to 500 mohm: all decoupling on the rail counts",
+    "Output capacitor may be up to 10 cm away if the connection has under 35 nH; stable with no load",
+    "EN: on from 1.2 V, off up to 0.4 V, 1 Mohm to ground inside (open = off); may be tied to IN",
+    "EN low discharges the output through about 230 ohm; off current 0.2 uA typical, 1 uA at most",
+    "Own current 12 uA typical (25 uA at most) with no load, 250 uA typical at 250 mA",
+    "Noise 10 Hz to 100 kHz: 10 uV RMS at 1 mA, 6.5 uV RMS at 250 mA, typical; no bypass capacitor pin",
+    "Supply rejection at 20 mA, typical: 82 dB at 1 kHz, 60 dB at 100 kHz, about 38 dB at 1 MHz, only 10 to 12 dB near 3 to 4 MHz",
+    "Current limit 250 mA at least, 500 mA typical; thermal shutdown near 160 C; 193.4 C/W junction to ambient",
+    "Pin 4 is not connected inside",
+    "TI's land pattern has pads 1.1 x 0.6 mm in rows 2.6 mm apart; KiCad's SOT-23-5 has 1.325 x 0.6 mm pads in rows 2.275 mm apart, reaching 0.275 mm further under the body"
+  ],
+  "read": [
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/lp5907.pdf",
+      "where": "SNVS798Q: sections 4, 5.1 to 5.7, 6.3, 6.4, 7.2 to 7.4, packaging addendum and drawing DBV0005A",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "lifecycle",
+        "footprints",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "mpn": "0896BM15E0025001E",
+  "maker": "Johanson Technology",
+  "description": "868/915 MHz impedance-matched balun + integrated LPF, EIA 0805, for Atmel/Microchip AT86RF215 sub-1GHz RF port",
+  "package": {
+    "name": "EIA 0805",
+    "pins": 6,
+    "pitch": 0.65,
+    "body": [
+      1.25,
+      2
+    ]
+  },
+  "lifecycle": "active",
+  "footprints": [
+    "RF_Converter:Balun_Johanson_0896BM15A0001"
+  ],
+  "symbols": [
+    "Transformer:0896BM15A0001"
+  ],
+  "design": [
+    "Band 863-928 MHz, insertion loss 1.25 dB typ, return loss 9.5 dB min, 1 W CW max",
+    "6 terminals: 1=unbalanced 50 ohm (antenna), 3=balanced OUT1, 4=balanced OUT2, 2/5/6=GND",
+    "Balanced pins 3/4 connect directly to AT86RF215 RFP09/RFN09 - conjugate matched, no DC-block or matching parts",
+    "No DC path to ground on the balanced side (AT86RF215 does not support it); the balun provides the DC path between RF pins",
+    "Unbalanced pin 1 to antenna/SMA via a 50 ohm line; grounded CPWG recommended",
+    "Ground vias around the part are important for harmonic rejection (datasheet p.2)",
+    "Integrated harmonic LPF: >=40 dB at 2f0, >=45 dB at 3f0 (min)",
+    "KiCad symbol Transformer:0896BM15A0001 is the generic 6-pad Johanson 0805 balun symbol; pins match (1 unbal, 2/5/6 GND, 3/4 balanced)",
+    "Colored pin-1 mark faces up when mounted"
+  ],
+  "read": [
+    {
+      "doc": "https://www.johansontechnology.com/docs/1821/0896BM15E0025_EpCmtEC.pdf",
+      "where": "pages 1-2 (general spec, terminal configuration, mounting)",
+      "facts": [
+        "package",
+        "design",
+        "lifecycle"
+      ],
+      "on": "2026-12-23"
+    }
+  ]
+}

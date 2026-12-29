@@ -1,0 +1,52 @@
+{
+  "mpn": "W25Q128JVSIQ",
+  "maker": "Winbond",
+  "description": "Serial NOR flash, 128 Mbit (16 Mbyte), SPI with dual and quad I/O up to 133 MHz, quad enable bit fixed at 1, 2.7 to 3.6 V, -40 to +85 C, SOIC-8 208 mil",
+  "package": {
+    "name": "SOIC-8 208-mil (S)",
+    "pins": 8,
+    "pitch": 1.27,
+    "body": [
+      5.28,
+      5.28
+    ]
+  },
+  "marking": "25Q128JVSQ",
+  "footprints": [
+    "Package_SO:SOIC-8_5.3x5.3mm_P1.27mm"
+  ],
+  "symbols": [
+    "Memory_Flash:W25Q128JVS"
+  ],
+  "design": [
+    "Supply 2.7 to 3.6 V; 133 MHz clock only at 3.0 V or more, 104 MHz below that; Read Data 03h 50 MHz at most",
+    "The datasheet gives no decoupling capacitor value and no layout advice: the board's own practice applies",
+    "/CS must follow VCC at power-up and power-down: pull-up from /CS to VCC (no value given)",
+    "QE is 1 and fixed in the -IQ: pins 3 and 7 are always IO2 and IO3, there is no /WP and no /HOLD function",
+    "No hardware reset in this package: only the commands 66h then 99h (30 us) or a power cycle",
+    "Wide SOIC-8: body 5.28 mm, lead span 7.9 mm, lead 0.42 mm wide, foot 0.65 mm; no land pattern in the datasheet",
+    "After VCC reaches 2.7 V wait 20 us before the first command; writes are refused for 5 ms after VCC passes 1.0 to 2.0 V",
+    "Output drive is 25 % from the factory (status register 3, DRV1:DRV0 = 11); 50, 75 and 100 % selectable",
+    "Data out valid up to 6 ns after the falling clock edge into 30 pF, held 1.5 ns: above about 80 MHz the host samples later than half a period",
+    "Fast Read Quad I/O EBh: 24-bit address, mode byte Fxh, then 4 dummy clocks; 0Bh, 3Bh and 6Bh: 8 dummy clocks; no DTR and no QPI in this number",
+    "Pins take VCC + 0.4 V at most (not 5 V tolerant); input thresholds 0.3 and 0.7 of VCC",
+    "Standby 10 uA typical (60 max), power-down 1 uA (20 max), read 12 mA at 104 MHz (20 max), program and erase 20 mA (25 max)",
+    "Erase: 4 Kbyte 45 ms typical / 400 ms max, 64 Kbyte 150 ms / 2 s, whole chip 40 s / 200 s; page program of 256 bytes 0.4 ms / 3 ms",
+    "Reads are ignored while it programs or erases: code executing from it runs its update from RAM, or suspends the erase (75h, 20 us)",
+    "Status register 2 bits LB1 to LB3 are one-time: a 1 locks a security register for ever; firmware writing register 2 (31h, or 01h with two bytes) keeps them 0",
+    "Nothing is write protected as shipped; with WPS = 1 every block is locked again after each power-up; JEDEC ID EFh 40h 18h"
+  ],
+  "read": [
+    {
+      "doc": "https://www.winbond.com/resource-files/W25Q128JV%20RevI%2008232021%20Plus.pdf",
+      "where": "all 79 pages of Revision I (August 23, 2021); pins sec. 3.1 and 3.3, status registers ch. 7, instructions ch. 8, electrical sec. 9.1 to 9.6, package drawing sec. 10.1, ordering and marking sec. 11",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "design"
+      ],
+      "on": "2026-12-21"
+    }
+  ]
+}

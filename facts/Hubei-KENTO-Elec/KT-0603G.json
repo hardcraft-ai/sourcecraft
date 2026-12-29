@@ -1,0 +1,42 @@
+{
+  "mpn": "KT-0603G",
+  "maker": "Hubei KENTO Elec",
+  "description": "LED, green, 0603, 1.6 x 0.8 x 0.6 mm, clear lens",
+  "package": {
+    "name": "0603",
+    "pins": 2,
+    "body": [
+      0.8,
+      1.6
+    ]
+  },
+  "footprints": [
+    "LED_SMD:LED_0603_1608Metric"
+  ],
+  "symbols": [
+    "Device:LED"
+  ],
+  "design": [
+    "Forward voltage 2.5 to 3.0 V at 5 mA (no typical figure); the typical curve is near 2.4 V at 1 mA",
+    "Luminous intensity 175 to 360 mcd at 5 mA, in four bins; viewing angle 120 degrees",
+    "Dominant wavelength 519 to 534 nm",
+    "At most 20 mA DC (less above 25 C, about 7 mA at 85 C), 70 mW; not for reverse operation",
+    "The maker numbers the anode 1 and the cathode 2; KiCad's LED footprint numbers the cathode 1, so the two numberings are opposite",
+    "The cathode end has a coloured mark at a corner of the top face; underneath, a T-shaped mark points its narrow stem at the cathode",
+    "In the tape the cathode end lies towards the sprocket holes",
+    "Maker's pads: 0.70 long with 0.70 between them (span 2.10); the pad's width is not dimensioned",
+    "KiCad LED_0603_1608Metric has the same 0.70 gap but pads 0.875 long x 0.95 wide (span 2.45): 0.175 longer at each outer end",
+    "Reflow twice at most, 260 C for 10 s at most; no ultrasonic cleaning"
+  ],
+  "read": [
+    {
+      "doc": "https://www.lcsc.com/datasheet/lcsc_datasheet_1806151818_Hubei-KENTO-Elec-KT-0603G_C12624.pdf",
+      "where": "pages 2 to 8 of the maker's specification titled KT-CITAPG (0603-0.6 emerald green), revision A.0 of 2022-06-06, as the seller keeps it",
+      "facts": [
+        "package",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

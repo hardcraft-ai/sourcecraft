@@ -1,0 +1,43 @@
+{
+  "mpn": "ISO1042BDWVR",
+  "maker": "Texas Instruments",
+  "description": "Isolated CAN FD transceiver, 5 Mbit/s, basic insulation, 70 V bus fault protection, wide 8-pin SOIC",
+  "package": {
+    "name": "SOIC-8 wide (DWV)",
+    "pins": 8,
+    "pitch": 1.27,
+    "body": [
+      5.85,
+      7.5
+    ]
+  },
+  "marking": "ISO1042B",
+  "lifecycle": "active",
+  "design": [
+    "Isolated CAN FD transceiver, 5 Mbit/s: side 1 (pins 1 to 4) to the controller, side 2 (pins 5 to 8) to the bus",
+    "VCC1 1.71 to 1.89 V or 2.25 to 5.5 V; it sets the levels of TXD and RXD",
+    "VCC2 4.5 to 5.5 V against GND2, from an isolated supply or from the bus cable: up to 73.4 mA while dominant, 3 to 4 mA while recessive",
+    "100 nF at VCC1 and at VCC2, and a bulk capacitor (4.7 uF or so) near VCC2; the VCC2 capacitors on the chip's layer, no via between capacitor and pin",
+    "Pull TXD up to VCC1 when the controller's pin can float; TXD low longer than 1.2 ms is cut off",
+    "With VCC2 off or under about 4 V the bus pins are high impedance and RXD stays high: a controller that sends then goes bus-off",
+    "Loop delay up to 215 ns (152 typical): use transmitter delay compensation at CAN FD data rates",
+    "Nothing under the chip between its two rows of pads on any layer; four layers or more, the maker asks",
+    "Maker's land pattern: pads 1.8 x 0.6 mm, rows 10.9 mm from middle to middle (9.1 mm between pads); KiCad's SOIC-8_7.5x5.85mm_P1.27mm has the rows 10.65 mm apart (8.85 mm): it fits, with 0.25 mm less creepage",
+    "Package clearance and creepage more than 8.5 mm; 5000 V rms for a minute, 1060 V rms working",
+    "No standby or silent pin",
+    "Basic insulation (surge 6 kV peak); ISO1042DWVR is the same with reinforced insulation (10 kV peak)"
+  ],
+  "read": [
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/iso1042.pdf",
+      "where": "SLLSF09F: sections 4, 5.1 to 5.7, 5.10, 5.11, 7.3.3, 8.4, 8.5 and the package pages (orderable table, land pattern)",
+      "facts": [
+        "package",
+        "marking",
+        "lifecycle",
+        "design"
+      ],
+      "on": "2026-12-29"
+    }
+  ]
+}

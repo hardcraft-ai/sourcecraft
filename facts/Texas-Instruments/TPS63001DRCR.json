@@ -1,0 +1,44 @@
+{
+  "mpn": "TPS63001DRCR",
+  "maker": "Texas Instruments",
+  "description": "Buck-boost switching regulator, fixed 3.3 V output, input 1.8 to 5.5 V, 1.8 A switches, power-save mode, VSON-10 3 x 3 mm",
+  "package": {
+    "name": "VSON-10 (DRC)",
+    "pins": 10,
+    "pitch": 0.5,
+    "body": [
+      3,
+      3
+    ]
+  },
+  "marking": "BPU",
+  "lifecycle": "active",
+  "design": [
+    "Input 1.8 to 5.5 V (1.9 V to start), absolute limit 7 V on every pin",
+    "10 uF ceramic at VIN, close to VIN and PGND (at least 4.7 uF)",
+    "VINA from VIN through 100 ohm, with 100 nF to ground",
+    "2.2 uH coil between L1 and L2; the loop is compensated inside for this filter",
+    "Two 10 uF ceramic at VOUT (15 uF nominal recommended), close to VOUT and PGND",
+    "FB tied straight to VOUT on this fixed version",
+    "EN and PS/SYNC are logic inputs (high above 1.2 V) and must not be left open",
+    "PS/SYNC low = power-save mode: under about 300 mA of coil current it works in bursts, so the ripple's frequency follows the load; high = fixed 1.25 to 1.5 MHz",
+    "Shut down the load is disconnected from the input; 0.1 uA typical",
+    "Quiescent current 40 uA typical into VINA",
+    "Exposed pad is PGND; control ground (pin 9) joins power ground at one point by the chip",
+    "Up to 1200 mA at 3.3 V stepping down, 800 mA stepping up from above 2.4 V"
+  ],
+  "read": [
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/tps63001.pdf",
+      "where": "SLVS520C: first page, sections 5, 6.1 to 6.5, 7.3, 7.4, 8.2, 10.1 and the orderable table",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "lifecycle",
+        "design"
+      ],
+      "on": "2026-12-29"
+    }
+  ]
+}

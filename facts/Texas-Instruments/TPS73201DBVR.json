@@ -1,0 +1,56 @@
+{
+  "mpn": "TPS73201DBVR",
+  "maker": "Texas Instruments",
+  "description": "Adjustable low-dropout regulator, 1.2 to 5.5 V out, 250 mA, NMOS pass transistor, stable without output capacitor, 1 % overall accuracy, SOT-23-5 (KiCad symbol of the pin-identical TPS73601DBV)",
+  "package": {
+    "name": "SOT-23-5",
+    "pins": 5,
+    "pitch": 0.95,
+    "body": [
+      1.6,
+      2.9
+    ]
+  },
+  "marking": "PJEQ",
+  "lifecycle": "active",
+  "footprints": [
+    "Package_TO_SOT_SMD:SOT-23-5"
+  ],
+  "symbols": [
+    "Regulator_Linear:TPS73601DBV"
+  ],
+  "design": [
+    "Input 1.7 to 5.5 V, 6 V absolute; accuracy is given for an input at least 0.5 V above the output",
+    "Output = 1.204 V x (R1 + R2) / R2, R1 from OUT to FB (pin 4), R2 to ground; R1 parallel R2 about 19 kohm for best accuracy",
+    "Reference 1.198 to 1.210 V at 25 C; output +-1 % over line, 10 to 250 mA and -40 to 125 C junction, resistor tolerance on top",
+    "Below 10 mA of load the output is outside the conditions of the 1 % figure (load regulation 0.002 %/mA typical from 1 mA)",
+    "No input or output capacitor needed for stability; 0.1 to 1 uF at the input and 1 uF at the output are good practice",
+    "Parallel low-ESR output capacitors can ring when capacitance x total ESR is under 50 nF x ohm",
+    "No pull-down on an output that is too high: a load dropping quickly to zero gives several percent of overshoot; a load resistor shortens it",
+    "EN: on from 1.7 V, off up to 0.5 V; tie to IN when not used",
+    "With EN tied to IN reverse current is not blocked when the input goes away, and a slowly rising input can overshoot the output",
+    "A capacitor from OUT to FB lowers noise and improves the load transient",
+    "Noise about 27 uV RMS per volt of output (10 Hz to 100 kHz); 4 MHz charge pump inside",
+    "Supply rejection 58 dB at 100 Hz, 37 dB at 10 kHz, typical",
+    "Dropout 40 mV typical, 150 mV at most at 250 mA; ground current 400 uA typical, 1 uA at most when off",
+    "Current limit 250 mA at least; SOT-23 junction to ambient 185 to 206 C/W",
+    "Without the M3 suffix legacy or new silicon may be shipped; the accuracy figure is the same for both",
+    "TI's land pattern has pads 1.1 x 0.6 mm in rows 2.6 mm apart; KiCad's SOT-23-5 has 1.325 x 0.6 mm pads in rows 2.275 mm apart, reaching 0.275 mm further under the body"
+  ],
+  "read": [
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/tps732.pdf",
+      "where": "SBVS037S: sections 1, 4, 5.1 to 5.7, 6, 7, 8.1.2, packaging addendum and drawing DBV0005A",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "lifecycle",
+        "footprints",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

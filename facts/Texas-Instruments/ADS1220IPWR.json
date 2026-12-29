@@ -1,0 +1,55 @@
+{
+  "mpn": "ADS1220IPWR",
+  "maker": "Texas Instruments",
+  "description": "24-bit delta-sigma ADC, 4 inputs, PGA gain 1 to 128, 2.048 V reference, two excitation current sources, up to 2 kSPS, SPI, TSSOP-16",
+  "package": {
+    "name": "TSSOP-16 (PW)",
+    "pins": 16,
+    "pitch": 0.65,
+    "body": [
+      4.4,
+      5
+    ]
+  },
+  "marking": "ADS1220",
+  "lifecycle": "active",
+  "footprints": [
+    "Package_SO:TSSOP-16_4.4x5mm_P0.65mm"
+  ],
+  "symbols": [
+    "Analog_ADC:ADS1220xPW"
+  ],
+  "design": [
+    "AVDD to AVSS 2.3 to 5.5 V (or +/-2.5 V bipolar), DVDD 2.3 to 5.5 V; absolute maximum 7 V",
+    "100 nF or more ceramic at the pins: AVDD to AVSS and DVDD to DGND; join DGND and AVSS close to the part",
+    "Bring DVDD up with or before AVDD; supply ramp monotonic and slower than 1 V per 50 us",
+    "CLK to DGND when the internal oscillator is used; CS to DGND when not used; no digital input left open",
+    "DRDY not used: leave open or weak pull-up to DVDD",
+    "Unused analog and reference inputs (REFP0, REFN0, AINx): leave open, or to mid-supply or AVDD",
+    "AIN3/REFN1 unused: leave open (internal low-side switch to AVSS, 30 mA max)",
+    "Inputs must stay within AVSS - 0.3 V to AVDD + 0.3 V, 10 mA max: series resistors or clamps when a signal can exceed",
+    "PGA on: input common mode at least AVSS + (AVDD - AVSS)/4 and 0.2 V + Gain x Vin/2 inside both rails; aim for mid-supply",
+    "Ground-referred single-ended input on a single supply: PGA bypassed, gain 1, 2 or 4 only; inputs AVSS - 0.1 V to AVDD + 0.1 V",
+    "Full scale +/-VREF/Gain; internal reference 2.048 V; external reference 0.75 V to AVDD - AVSS on REFP0/REFN0 or AIN0/AIN3",
+    "Input filter: series resistor in each line (1 k or less), C0G capacitor across the pair, capacitors to ground a tenth of it",
+    "Excitation currents 10 uA to 1.5 mA: the pin they feed must stay at or below AVDD - 0.9 V",
+    "SPI mode 1 (CPOL 0, CPHA 1), SCLK period 150 ns min; maker suggests 47 ohm in series with each digital line",
+    "Best differential pairs AIN0/AIN1 and AIN2/AIN3; solid ground plane, digital lines away from the inputs"
+  ],
+  "read": [
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/ads1220.pdf",
+      "where": "SBAS501D rev. D: pages 1, 4 to 9, 20 to 26, 47 to 50, 64 to 66, 69 and 74 to 76",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "lifecycle",
+        "footprints",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-07"
+    }
+  ]
+}

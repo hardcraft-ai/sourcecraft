@@ -1,0 +1,43 @@
+{
+  "mpn": "KT-0603R",
+  "maker": "Hubei KENTO Elec",
+  "description": "LED, red, 0603 (1.6 x 0.8 x 0.6 mm), 615 to 630 nm, 145 to 300 mcd and 1.8 to 2.4 V at 20 mA, water clear",
+  "package": {
+    "name": "0603",
+    "pins": 2,
+    "body": [
+      0.8,
+      1.6
+    ]
+  },
+  "symbols": [
+    "Device:LED"
+  ],
+  "design": [
+    "Forward voltage 1.8 to 2.4 V at 20 mA; on the typical curve about 1.9 V at 2 to 5 mA and 2.0 V at 10 mA",
+    "All figures are at 20 mA and no other recommended current is named; 25 mA DC is the limit at 25 C, falling to about 7 mA at 85 C; peak 60 mA at 1/10 duty, 0.1 ms",
+    "Always a series resistor; light is roughly in proportion to current, about a quarter at 5 mA",
+    "145 to 300 mcd at 20 mA, viewing angle 120 degrees, dominant wavelength 615 to 630 nm",
+    "Reverse voltage 5 V max; power 40 mW max; -40 to 85 C",
+    "Cathode is the end with the green mark on the top face; the triangle mark on the underside points at the cathode",
+    "The datasheet numbers the anode 1 and the cathode 2; KiCad's Device:LED and LED footprints number the cathode 1: go by the mark, not the number",
+    "Suggested pads are 0.70 mm long with a 0.70 mm gap; KiCad's LED_0603_1608Metric has the same gap and pads of 0.875 x 0.95 mm, 0.175 mm longer at each outer end",
+    "Reflow 260 C for 10 s, at most twice; hand soldering 300 C for 3 s, once",
+    "Moisture sensitive: use within 7 days of opening the bag, else bake the reel 24 h at 60 C; no ultrasonic cleaning",
+    "No ESD rating is given",
+    "The document is titled 0603-0.6 red and does not print the number KT-0603R; it is the maker's file that LCSC keeps for C2286"
+  ],
+  "read": [
+    {
+      "doc": "https://www.lcsc.com/datasheet/lcsc_datasheet_1810231112_Hubei-KENTO-Elec-KT-0603R_C2286.pdf",
+      "where": "Hubei KENTO specification for approval, 0603-0.6 red, revision A.0 of 2018-12-06, pages 2 to 5 and 8 to 11",
+      "facts": [
+        "description",
+        "package",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

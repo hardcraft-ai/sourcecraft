@@ -1,0 +1,50 @@
+{
+  "mpn": "AD5693RARMZ",
+  "maker": "Analog Devices",
+  "description": "16-bit single-channel I2C voltage-output DAC, internal 2.5 V reference, VLOGIC pin, A grade, INL 8 LSB",
+  "package": {
+    "name": "MSOP-10 (RM-10)",
+    "pins": 10,
+    "pitch": 0.5,
+    "body": [
+      3,
+      3
+    ]
+  },
+  "marking": "DJU",
+  "lifecycle": "active",
+  "footprints": [
+    "Package_SO:MSOP-10_3x3mm_P0.5mm"
+  ],
+  "symbols": [
+    "Analog_DAC:AD5693RxRM"
+  ],
+  "design": [
+    "VDD 2.7-5.5 V; gain x2 (0-5 V span) needs VDD >= VREF + 1.5 V",
+    "VLOGIC 1.62-5.5 V; logic thresholds 0.3/0.7 x VLOGIC",
+    "0.1 uF ceramic at VDD and VLOGIC close to pins, 10 uF bulk per supply",
+    "VREF pin is the internal 2.5 V reference output by default: 10 nF to GND",
+    "RESET (pin 3) active low: tie to VLOGIC if unused, do not hold low at power-up",
+    "LDAC (pin 4) tie low for update on every write",
+    "I2C address 0x4C with A0 to GND, 0x4E with A0 to VLOGIC; 400 kHz max",
+    "No gain pin: gain is control register bit D11, default x1 (0-2.5 V)",
+    "Powers up with VOUT at 0 V, internal reference on",
+    "Output load at least 1 kOhm; stable to 2 nF unloaded, 10 nF with 2 kOhm; larger C needs series resistor or snubber",
+    "Power-up order GND, VDD, VLOGIC, VREF, then digital inputs",
+    "Datasheet gives no land pattern; KiCad MSOP-10 is JEDEC MO-187-BA"
+  ],
+  "read": [
+    {
+      "doc": "https://datasheet.lcsc.com/datasheet/pdf/2cb0432ce5fc13c45fa8927729ed44f2.pdf?productCode=C650134",
+      "where": "Rev. D (LCSC copy of the maker's document): pages 1-11, 19-26",
+      "facts": [
+        "package",
+        "marking",
+        "design",
+        "symbols",
+        "footprints"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

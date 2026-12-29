@@ -1,0 +1,50 @@
+{
+  "mpn": "USB2517-JZX",
+  "maker": "Microchip",
+  "description": "USB 2.0 hi-speed hub controller, 7 downstream ports, one transaction translator per port, power enable and over-current input per port, configured by straps, I2C EEPROM or SMBus, 0 to +70 C",
+  "package": {
+    "name": "64-pin QFN",
+    "pins": 64,
+    "pitch": 0.5,
+    "body": [
+      9,
+      9
+    ]
+  },
+  "design": [
+    "All supply pins (VDD33, VDDA33, VDD33PLL, VDD33CR) 3.0 to 3.6 V; the exposed pad is the only ground",
+    "VDD18 and VDD18PLL are outputs of internal 1.8 V regulators: 1.0 uF or more with ESR under 0.1 ohm on each",
+    "RBIAS: 12.0 k 1 % to ground",
+    "24 MHz crystal +-350 ppm with 1 Mohm across it, or a 24 MHz clock into XTAL1/CLKIN (high 1.4 V or more, not above VDD33) with XTAL2 open",
+    "SMBus configuration: CFG_SEL2 low, HS_IND/CFG_SEL1 low and SCL/CFG_SEL0 high at the rising edge of RESET_N; CFG_SEL2 is a plain input, never left open",
+    "SMBus address 2Ch is fixed and the same as the USB251xB hubs: two of them on one bus cannot be addressed apart",
+    "In SMBus mode every register starts at 00h, not at the built-in default; the hub is not seen on USB until 01h is written to FFh",
+    "PRTPWR1 to 7: push-pull, active high only, no strap on them; OCS1_N to OCS7_N: active low with internal pull-up, an open-drain fault flag goes straight in",
+    "RESET_N low at least 1 us; the 3.3 V supply must rise within 400 us unless RESET_N is held low through the rise (then up to 100 ms)",
+    "VBUS_DET must be high for the hub to attach; any I/O pin takes 5.5 V only while the 3.3 V supply is up, else supply + 0.5 V",
+    "SDA and SCL need pull-ups, 10 k recommended",
+    "Supply current up to 460 mA with seven hi-speed ports in use (95 mA typical before configuration); vias in the centre land",
+    "Manufacturer, product and serial number strings, UTF-16LE, up to 31 characters each, can be written over SMBus (STRING_EN)",
+    "KiCad's QFN-64-1EP_9x9mm_P0.5mm_EP4.7x4.7mm has the pitch, body and centre land, but its lands are 0.20 x 0.875 mm with 7.95 mm between inner ends where the maker draws 0.28 x 0.69 mm with 8.00 to 8.10 mm",
+    "USB2517I-JZX is the -40 to +85 C part"
+  ],
+  "read": [
+    {
+      "doc": "http://ww1.microchip.com/downloads/en/DeviceDoc/USB2517-USB2517i-Data-Sheet-00001598C.pdf",
+      "where": "pages 1, 7 to 16 (pins, straps), 53 and 54 (package and land pattern), 57 (ordering)",
+      "facts": [
+        "description",
+        "package"
+      ],
+      "on": "2026-12-22"
+    },
+    {
+      "doc": "http://ww1.microchip.com/downloads/en/DeviceDoc/USB2517-USB2517i-Data-Sheet-00001598C.pdf",
+      "where": "sections 5 to 9: pin descriptions, registers, SMBus, reset, DC parameters, oscillator",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

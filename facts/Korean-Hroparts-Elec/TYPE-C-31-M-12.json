@@ -1,0 +1,58 @@
+{
+  "mpn": "TYPE-C-31-M-12",
+  "maker": "Korean Hroparts Elec",
+  "description": "USB Type-C receptacle for USB 2.0, 16 contacts, right angle, surface-mount contacts, four through-hole shell legs and two locating pegs, 5 A, 20 V, 10 000 cycles",
+  "package": {
+    "name": "USB Type-C receptacle, 16 contacts, SMT, shell legs through the board",
+    "pins": 16,
+    "pitch": 0.5,
+    "body": [
+      8.94,
+      7.35
+    ]
+  },
+  "footprints": [
+    "Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12"
+  ],
+  "symbols": [
+    "Connector:USB_C_Receptacle_USB2.0_16P"
+  ],
+  "design": [
+    "Rated 5 A and 20 V; the drawing gives one current figure and does not say whether it is per contact or for the VBUS contacts together",
+    "20 V is the rating itself: a VBUS that can reach 21 V is above what the maker rates; dielectric test AC 100 V",
+    "16 contacts on 12 lands: A1+B12 and B1+A12 (GND), A4+B9 and B4+A9 (VBUS) share a wide land each; use both lands of each",
+    "D+ is on A6 and B6, D- on A7 and B7, each on a land of its own in the order B7 A6 A7 B6: the board joins the pairs for a USB 2.0 port",
+    "CC1 on A5, CC2 on B5, SBU1 on A8, SBU2 on B8",
+    "Lands 0.60 (power, ground) and 0.30 wide, 1.14 long, 0.20 between neighbours, also between VBUS and SBU",
+    "Shell: four legs in slots with copper round them (hole 0.60 x 1.70 rear, 0.60 x 1.40 front, 8.65 apart, 4.18 between rows); two peg holes 0.60, 5.78 apart",
+    "The shell legs have no pin name and the drawing does not say the shell is joined to GND inside: tie it on the board",
+    "Board edge 5.79 mm in front of the peg-hole line; the mouth overhangs the edge by 0.49 mm",
+    "3.26 mm high above the board, 8.94 wide, 7.35 long; legs reach 1.01 mm below the board surface",
+    "Operating -30 to +85 C on the maker's current sheet (+80 C on an older print and on the product page)",
+    "KiCad's USB_C_Receptacle_HRO_TYPE-C-31-M-12 against the maker's pattern: lands 1.45 long instead of 1.14 and 0.38 further back, wide lands 0.05 further out, front slots 1.2 long instead of 1.4 (legs 0.80), peg holes 0.65 instead of 0.60",
+    "KiCad's footprint draws no board edge: it belongs 3.19 mm in front of the footprint's origin, 0.46 inside the front of its outline",
+    "-12A is the 6 A version on the same pattern; -12B and -12C have other land patterns"
+  ],
+  "read": [
+    {
+      "doc": "https://www.lcsc.com/datasheet/lcsc_datasheet_2205251630_Korean-Hroparts-Elec-TYPE-C-31-M-12_C165948.pdf",
+      "where": "older print of the same drawing: land pattern at full size, note 6 (soldering), temperature",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-22"
+    },
+    {
+      "doc": "https://en.krhro.com/Product-Details/726.html",
+      "where": "the drawing TYPE-C-31-M-12 rev A (page 4 of the file behind PDF Download): views, land pattern, pin table, notes 1 to 5; the page's own list of ratings",
+      "facts": [
+        "description",
+        "package",
+        "footprints",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

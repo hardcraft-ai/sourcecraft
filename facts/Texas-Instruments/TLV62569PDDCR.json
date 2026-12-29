@@ -1,0 +1,49 @@
+{
+  "mpn": "TLV62569PDDCR",
+  "maker": "Texas Instruments",
+  "description": "Synchronous buck converter, 2.5 to 5.5 V in, adjustable from 0.6 V, 2 A, 1.5 MHz, power-good output, thin SOT-23-6",
+  "package": {
+    "name": "SOT-23-6 thin (DDC)",
+    "pins": 6,
+    "pitch": 0.95,
+    "body": [
+      1.6,
+      2.9
+    ]
+  },
+  "marking": "7G",
+  "lifecycle": "active",
+  "footprints": [
+    "Package_TO_SOT_SMD:TSOT-23-6"
+  ],
+  "symbols": [
+    "Regulator_Switching:TLV62569DDC"
+  ],
+  "design": [
+    "Input 2.5 to 5.5 V, never above 6 V",
+    "VOUT = 0.6 V x (1 + R1/R2); R2 at most 200 kohm; with R2 = 100 kohm put 6.8 pF across R1",
+    "Feedback 0.6 V +-2 %: with 1 % resistors the output is within about +-3 %",
+    "Inductor 2.2 uH, input 4.7 uF ceramic at the pin, output 22 uF ceramic (10 uF is enough from 1.8 V up)",
+    "EN must not be left open: high above 1.2 V, low below 0.4 V",
+    "PG is open drain: pull-up to at most 5.5 V, at most 1 mA; low when EN is low, so it can enable the next converter",
+    "Light load runs in power-save mode with lower frequency; there is no forced-PWM pin",
+    "Soft start about 0.9 ms",
+    "Keep the feedback track away from SW and the inductor; capacitors and inductor close to the part",
+    "KiCad's TSOT-23-6 pads are 1.325 x 0.6 mm at 2.275 mm row spacing; TI draws 1.1 x 0.6 mm at 2.7 mm: the pads cover the leads' feet either way"
+  ],
+  "read": [
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/tlv62569.pdf",
+      "where": "SLVSDG1C: page 1, sections 5, 6.1 to 6.5, 7.3, 8.2.2, 10 and the DDC package drawing",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "symbols",
+        "footprints",
+        "design"
+      ],
+      "on": "2026-12-17"
+    }
+  ]
+}

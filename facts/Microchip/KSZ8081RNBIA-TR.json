@@ -1,0 +1,43 @@
+{
+  "mpn": "KSZ8081RNBIA-TR",
+  "maker": "Microchip",
+  "description": "10BASE-T/100BASE-TX Ethernet PHY, RMII, 3.3 V, QFN-32 5x5 mm, -40 to +85 C",
+  "package": {
+    "name": "QFN-32 with exposed pad",
+    "pins": 33,
+    "pitch": 0.5,
+    "body": [
+      5,
+      5
+    ]
+  },
+  "footprints": [
+    "Package_DFN_QFN:QFN-32-1EP_5x5mm_P0.5mm_EP3.1x3.1mm"
+  ],
+  "design": [
+    "3.3 V to VDDIO, through a ferrite bead to VDDA_3.3, 22 uF and 0.1 uF on each; 2.2 uF and 0.1 uF on VDD_1.2, which the chip makes itself",
+    "CONFIG[2:0] (pins 18, 29, 28) must read 001 at reset for RMII: 4.7 k pull-up on pin 28",
+    "Strap pins shared with the MAC (RXD0, RXD1, CRS_DV, RXER) need 4.7 k up or 1.0 k down outside when the MAC's pins may pull during reset; ISO (pin 20) must read low",
+    "PHY address is 1 with no resistors on pins 13 to 15; address 0 is broadcast unless pin 19 is pulled up",
+    "MDIO and INTRP are open drain: 1.0 k pull-up each; INTRP low at reset would start the NAND tree test mode",
+    "After reset the chip expects 25 MHz at XI; for a 50 MHz clock into XI software writes register 1Fh bit 7 = 1, and REF_CLK (pin 19) stays open",
+    "REXT: 6.49 k to ground",
+    "Transformer centre taps on the chip's side: no supply, kept apart, each 0.1 uF to ground",
+    "Reset low 10 ms after the supplies are stable, 500 us for a later reset; 100 us before MDC/MDIO",
+    "LED pins are straps too: LED and 220 ohm to VDDIO leaves them high (auto-negotiation on, 100 Mbit/s)",
+    "The maker's land pattern has pads 0.23 x 0.50 mm and a 3.40 mm centre land; KiCad's QFN-32-1EP_5x5mm_P0.5mm_EP3.1x3.1mm has 0.25 x 0.875 mm and 3.1 mm (taken as it is)",
+    "KiCad's own libraries have no symbol of the 32-pin RNB (only the 24-pin RNA and RND)"
+  ],
+  "read": [
+    {
+      "doc": "https://ww1.microchip.com/downloads/en/DeviceDoc/00002202C.pdf",
+      "where": "sec. 2.0 (table 2-3, 2-4), 3.3, 3.12, 5.0, 6.0, 7.9 to 7.13, 8.0, register 1Fh",
+      "facts": [
+        "package",
+        "design",
+        "footprints"
+      ],
+      "on": "2026-12-17"
+    }
+  ]
+}

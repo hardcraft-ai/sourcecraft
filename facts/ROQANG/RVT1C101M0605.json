@@ -1,0 +1,41 @@
+{
+  "mpn": "RVT1C101M0605",
+  "maker": "ROQANG",
+  "description": "Aluminium electrolytic capacitor, SMD, 100 uF 16 V 20 %, 6.3 x 5.4 mm, 105 C 2000 h",
+  "package": {
+    "name": "SMD can 6.3 x 5.4 mm",
+    "pins": 2,
+    "body": [
+      6.6,
+      6.6
+    ]
+  },
+  "footprints": [
+    "Capacitor_SMD:CP_Elec_6.3x5.4"
+  ],
+  "symbols": [
+    "Device:C_Polarized"
+  ],
+  "design": [
+    "Ripple current 69 mA rms at 120 Hz and 105 C; x 1.25 at 1 kHz, x 1.40 at 10 kHz and above",
+    "No ESR and no impedance at 100 kHz are given; loss tangent 0.20 max at 120 Hz, which allows about 2.7 ohm in series at 120 Hz (computed)",
+    "Leakage 0.01 x C x V = 16 uA max after 2 minutes",
+    "-55 to +105 C; 2000 h at 105 C, after which the capacitance may have moved 25 %",
+    "At -40 C the impedance at 120 Hz may be 6 times that at 20 C",
+    "The positive terminal is at the end of the base with the two cut corners; the black segment on the can top marks the negative",
+    "Base 6.6 x 6.6 mm, can 6.3 +-0.5 across and 5.4 +-0.5 high; terminals 0.5 to 0.8 wide, about 2.4 long each with about 2.2 between them, 7.4 over their tips",
+    "The datasheet has no land pattern. KiCad CP_Elec_6.3x5.4 has pads 3.5 x 1.6 with 2.1 between them (span 9.1, pad 1 positive): they cover the terminals with 0.85 to spare beyond each tip",
+    "One reflow pass is recommended, 260 C at most on the can top; no vapour phase soldering"
+  ],
+  "read": [
+    {
+      "doc": "https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2304140030_ROQANG-RVT1C101M0605_C72475.pdf",
+      "where": "pages 1, 2, 4 and 6 of the RVT series sheet, as the seller keeps it",
+      "facts": [
+        "package",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

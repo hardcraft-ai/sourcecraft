@@ -1,0 +1,39 @@
+{
+  "mpn": "WSL1206R0400FEA",
+  "maker": "Vishay",
+  "description": "Current sense resistor, metal strip, 0.04 ohm 1 %, 0.25 W, 1206",
+  "package": {
+    "name": "1206",
+    "pins": 2,
+    "body": [
+      1.6,
+      3.2
+    ]
+  },
+  "footprints": [
+    "Resistor_SMD:R_1206_3216Metric"
+  ],
+  "symbols": [
+    "Device:R"
+  ],
+  "design": [
+    "0.25 W at 70 C, falling in a straight line to zero at 170 C; working voltage limit sqrt(P x R) = 0.1 V, which is 2.5 A",
+    "Temperature coefficient of the whole part +-75 ppm/C (-55 to +155 C); the alloy alone below 20 ppm/C",
+    "Body 3.20 x 1.60 x 0.635 mm (each +-0.254), terminals 0.508 +-0.254 long at each end",
+    "Maker's land: pads 1.65 long x 1.93 wide with 1.80 between them (centres 3.45 apart, span 5.10)",
+    "KiCad R_1206_3216Metric has the same 1.80 gap but pads 1.125 x 1.75 (span 4.05): 0.525 shorter at each outer end and 0.18 narrower than the maker's",
+    "Sense tracks: the maker draws them leaving each pad at the middle of its inner edge and running out together from between the pads; no dimensions are given",
+    "No marking on parts made since March 2023; no polarity"
+  ],
+  "read": [
+    {
+      "doc": "https://www.vishay.com/docs/30100/wsl.pdf",
+      "where": "pages 1 to 3 (revision 20-Nov-2026)",
+      "facts": [
+        "package",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "mpn": "ADS1298IPAG",
+  "maker": "Texas Instruments",
+  "description": "8-channel 24-bit simultaneous-sampling delta-sigma analog front end for ECG/EEG, PGA gain 1 to 12, 250 SPS to 32 kSPS, internal reference and oscillator, right-leg drive, Wilson terminal, lead-off detection, SPI, TQFP-64, tray",
+  "package": {
+    "name": "TQFP-64 (PAG)",
+    "pins": 64,
+    "pitch": 0.5,
+    "body": [
+      10,
+      10
+    ]
+  },
+  "marking": "ADS1298",
+  "lifecycle": "active",
+  "footprints": [
+    "Package_QFP:TQFP-64_10x10mm_P0.5mm"
+  ],
+  "symbols": [
+    "Analog_ADC:ADS1298xPAG"
+  ],
+  "design": [
+    "AVDD - AVSS 2.7 to 5.25 V (one rail, or bipolar such as +/-1.5 V); DVDD 1.65 to 3.6 V; AVDD - DVDD between -2.1 and 3.6 V",
+    "About 2.75 mA from a 3 V AVDD and 0.3 mA from a 1.8 V DVDD in high-resolution mode (8.8 mW); 10 uW with PWDN low",
+    "1 uF + 0.1 uF ceramic at AVDD, at AVDD1 and at DVDD; AVDD1/AVSS1 (charge pump) joined to AVDD/AVSS in a star",
+    "VCAP1 22 uF, VCAP2 1 uF, VCAP3 1 uF (+ 0.1 uF), VCAP4 1 uF, each to AVSS, close to the pins",
+    "VREFP 10 uF + 0.1 uF to VREFN; VREFN to AVSS; internal reference 2.4 V (4 V only with a 5 V supply), off after reset",
+    "With a bipolar supply the VCAPx capacitors and VREFN go to AVSS (the negative rail), not to ground",
+    "RESV1 (pin 31) to DGND; DAISY_IN to DGND when not used; unused GPIO to DGND (inputs after reset, must not float)",
+    "Unused analog inputs, TESTP_PACE_OUT1, TESTN_PACE_OUT2 and RLDIN to AVDD; NC pins 27, 29 open or 10 k to a rail",
+    "CLKSEL high = internal 2.048 MHz oscillator (CLK tri-state unless CLK_EN); low = outside clock 1.94 to 2.25 MHz at CLK",
+    "PWDN and RESET active low, START high runs conversions (tie low to start by command), DRDY active-low output",
+    "Reset only after 2^18 clock periods (128 ms) from power-up and once VCAP1 is above 1.1 V; all inputs low until supplies are up",
+    "Each input AVSS - 0.3 V to AVDD + 0.3 V; full scale +/-VREF/gain; at 3 V and gain 6 the common mode must stay near mid-supply (1.25 to 1.75 V with 350 mV)",
+    "Right-leg drive: feedback between RLDINV and RLDOUT (typical 1 M parallel 1.5 nF); WCT pin: small capacitor (100 pF to 1 nF) to AVSS, high-impedance loads only",
+    "SPI mode 1 (CPOL 0, CPHA 1); SCLK up to 20 MHz (15 MHz at DVDD 2 V or less), but 4 clock periods (about 2 us) per command byte",
+    "RC low-pass with C0G capacitors at each input; matched parts, since mismatch lowers common-mode rejection; the datasheet's circuits leave patient protection out",
+    "One ground plane, analog and digital apart by placement; KiCad's symbol labels pin 18 TESTP_PACE_OUT2, the datasheet TESTN_PACE_OUT2"
+  ],
+  "read": [
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/ads1298.pdf",
+      "where": "SBAS459K rev. K: pages 1, 5, 9 to 17, 22 to 24, 26 to 64, 65 to 88, 96 to 99, package addendum and PAG drawing",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "lifecycle",
+        "footprints",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

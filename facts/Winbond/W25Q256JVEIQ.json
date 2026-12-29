@@ -1,0 +1,45 @@
+{
+  "mpn": "W25Q256JVEIQ",
+  "maker": "Winbond",
+  "description": "Serial NOR flash 256 Mbit, SPI with 1, 2 or 4 data lines, 133 MHz, 2.7 to 3.6 V, WSON-8 8x6 mm, Quad Enable fixed on",
+  "package": {
+    "name": "WSON-8 with exposed pad",
+    "pins": 9,
+    "pitch": 1.27,
+    "body": [
+      6,
+      8
+    ]
+  },
+  "marking": "25Q256JVEQ",
+  "footprints": [
+    "Package_SON:WSON-8-1EP_8x6mm_P1.27mm_EP3.4x4.3mm"
+  ],
+  "symbols": [
+    "Memory_Flash:W25Q128JVE"
+  ],
+  "design": [
+    "2.7 to 3.6 V (3.0 V at least for 133 MHz), -40 to +85 C",
+    "Pull-up on /CS: it must follow VCC at power-up and power-down",
+    "Quad Enable is set and fixed on -IQ parts: pads 3 and 7 are data lines IO2 and IO3, not /WP and /HOLD",
+    "Powers up in 3-byte address mode: the first 16 MB are read with the plain instructions, the rest needs 4-byte instructions or mode",
+    "Wait 20 us from VCC minimum to /CS low; writes are held off 5 ms after power-up",
+    "JEDEC ID EFh 4019h",
+    "The symbol is KiCad's W25Q128JVE: the same pads, set the value to W25Q256JVEIQ",
+    "The datasheet does not say where the exposed pad goes and gives no land pattern"
+  ],
+  "read": [
+    {
+      "doc": "https://www.winbond.com/resource-files/w25q256jv%20spi%20revg%2008032017.pdf",
+      "where": "sec. 2, 3.1, 3.2, 4, 6.1, 6.2, 7.1.4, 7.1.6, 8.1.1, 9.2, 9.3, 9.8 and the WSON package table",
+      "facts": [
+        "package",
+        "marking",
+        "design",
+        "footprints",
+        "symbols"
+      ],
+      "on": "2026-12-17"
+    }
+  ]
+}

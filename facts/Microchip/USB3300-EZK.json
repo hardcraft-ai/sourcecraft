@@ -1,0 +1,52 @@
+{
+  "mpn": "USB3300-EZK",
+  "maker": "Microchip",
+  "description": "Hi-Speed USB 2.0 transceiver (PHY) with ULPI interface, device/host/OTG, 24 MHz reference, internal 1.8 V regulators, 3.0 to 3.6 V, -40 to +85 C",
+  "package": {
+    "name": "QFN-32 (EZK)",
+    "pins": 32,
+    "pitch": 0.5,
+    "body": [
+      5,
+      5
+    ]
+  },
+  "footprints": [
+    "Package_DFN_QFN:QFN-32-1EP_5x5mm_P0.5mm_EP3.3x3.3mm"
+  ],
+  "symbols": [
+    "Interface_USB:USB3300-EZK"
+  ],
+  "design": [
+    "Supply 3.0 to 3.6 V only; logic pins are 3.3 V (absolute maximum 4.0 V), there is no 1.8 V option for the ULPI side",
+    "0.1 uF at each VDD3.3 pin (6, 16, 25, 30); REG_EN to 3.3 V to use the internal 1.8 V regulators",
+    "VDD1.8: join pins 15 and 26, 0.1 uF at 15 and 4.7 uF low-ESR at 26; VDDA1.8 (pin 29): 4.7 uF plus 0.1 uF; the two 1.8 V rails are never joined and never loaded",
+    "Exposed pad (3.3 mm square nominal, 3.2 to 3.4) is the main ground: via array to the ground plane; the footprint that KiCad's symbol proposes has a 3.45 mm pad, the EP3.3x3.3mm one matches the maker's drawing",
+    "RBIAS (pin 32): 12 kohm 1 % to ground",
+    "Reference is 24 MHz only: crystal (20 pF load, ESR 30 ohm max, +/-500 ppm total) between XI and XO with 1 Mohm across, or a 0 to 3.3 V clock into XI with XO open",
+    "The PHY drives the 60 MHz ULPI clock (CLKOUT); it cannot be clocked at 60 MHz by the link",
+    "ULPI timing against CLKOUT rising: PHY inputs need 5.0 ns setup and 0 ns hold; PHY outputs change 2.0 to 5.0 ns after the edge",
+    "STP has an internal pull-up that holds the bus safe until the link drives it; DATA pins have weak pull-downs",
+    "Do not drive the logic pins while the PHY is unpowered, and do not share the ULPI lines with anything else",
+    "Device only: VBUS of the connector to pin 4 (optional series resistor: 820 ohm for transients to 8.5 V, 10 kohm to 10 V); ID, CPEN and EXTVBUS left unconnected",
+    "VBUS pin 5.25 V at most in operation, 5.5 V absolute; 1 to 10 uF on VBUS at the connector for a device",
+    "RESET is active high with an internal pull-down: ground it when not used; it does not reset the registers, only a power cycle does",
+    "After power-on the 15 kohm pull-downs on DP and DM are on and full speed is selected: a device's firmware must write OTG Control and Function Control",
+    "CLKOUT starts within 3.5 ms (2.25 ms typical) after wake-up; DIR stays high until the PHY is ready",
+    "Typical current 54.7 mA unconfigured, about 65 mA while transmitting at high speed (3.3 V part plus 1.8 V part), 83 uA suspended"
+  ],
+  "read": [
+    {
+      "doc": "https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/DataSheets/00001783C.pdf",
+      "where": "whole document, DS00001783C (06-03-16): tables 3-1, 4-1, 4-2, 5-1 to 5-8, 6-2, 6-3, 7-1, 7-2, sections 6.1 to 6.5, 7.0 to 7.4, figures 7-1, 8-1, 8-2, page 51",
+      "facts": [
+        "description",
+        "package",
+        "design",
+        "footprints",
+        "symbols"
+      ],
+      "on": "2026-12-21"
+    }
+  ]
+}

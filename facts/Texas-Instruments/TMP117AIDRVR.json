@@ -1,0 +1,50 @@
+{
+  "mpn": "TMP117AIDRVR",
+  "maker": "Texas Instruments",
+  "description": "Digital temperature sensor, +-0.1 C from -20 to 50 C, 16 bit, I2C/SMBus, 1.7 to 5.5 V, -55 to 150 C, WSON-6 2x2 mm",
+  "package": {
+    "name": "WSON-6 (DRV)",
+    "pins": 6,
+    "pitch": 0.65,
+    "body": [
+      2,
+      2
+    ]
+  },
+  "marking": "T117",
+  "lifecycle": "active",
+  "symbols": [
+    "Sensor_Temperature:TMP117xxDRV"
+  ],
+  "design": [
+    "Supply 1.8 to 5.5 V (from 1.7 V when kept within -55 to 70 C); absolute maximum 6 V at V+ and every pin",
+    "100 nF ceramic from V+ to GND right at the pins",
+    "Pull-ups on SDA and ALERT, on SCL when the host drives it open-drain: 5 k typical, keep above 2 k",
+    "ADD0 straight to GND, V+, SDA or SCL: address 48h, 49h, 4Ah, 4Bh",
+    "ALERT is open-drain (limit alarm or data ready); left open or grounded when unused",
+    "Thermal pad is not ground: on a rigid board leave it unsoldered, the accuracy is given for that; if soldered, floating or grounded",
+    "The maker's land pattern has six lands of 0.45 x 0.3 mm, rows 1.95 mm apart, and no land or paste for the thermal pad",
+    "Accuracy: +-0.1 C from -20 to 50 C, +-0.15 C from -40 to 70 C, +-0.2 C from -40 to 100 C, +-0.3 C to 150 C; 1 LSB 0.0078125 C",
+    "Current: 135 uA converting, 1.25 uA standby, 0.15 uA shutdown; average 3.5 uA at one conversion a second, 16 uA with 8 averages",
+    "One conversion 15.5 ms (13 to 17.5); averaging 8, 32 or 64 multiplies it; factory setting continuous, 8 averages, once a second",
+    "Ready 1.5 ms after power-up; the result reads 8000h (-256 C) until the first conversion is done",
+    "I2C 1 kHz to 400 kHz, bus time-out 35 ms; do not attach to a bus in mid-transfer",
+    "Keep pull-ups and other heat sources away from it; reflow soldering, not by hand",
+    "Self-heating about 40 mC when converting without pause at 3.3 V: use one-shot or a long standby"
+  ],
+  "read": [
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/tmp117.pdf",
+      "where": "SNOSD82D rev. D: pages 1, 4 to 7, 12 to 37, 40 to 42 and the package option addendum",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "lifecycle",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-07"
+    }
+  ]
+}

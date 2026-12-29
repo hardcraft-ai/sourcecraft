@@ -1,0 +1,81 @@
+{
+  "mpn": "GW1N-LV9QN48C6/I5",
+  "maker": "GOWIN",
+  "description": "Flash-based FPGA, 8,640 LUT4, 468 Kbit block RAM, 20 multipliers 18x18, 2 PLLs, 608 Kbit user flash, 41 I/O with 12 true LVDS output pairs, 1.2 V core, QFN-48, speed grade C6/I5",
+  "package": {
+    "name": "QN48 (QFN48)",
+    "pins": 48,
+    "pitch": 0.4,
+    "body": [
+      6,
+      6
+    ]
+  },
+  "footprints": [
+    "Package_DFN_QFN:QFN-48-1EP_6x6mm_P0.4mm_EP4.2x4.2mm"
+  ],
+  "design": [
+    "Two rails are enough: VCC 1.14 to 1.26 V, and 3.3 V on VCCX and both VCCIO pins; VCCX 2.375 to 3.6 V and never below a VCCIO",
+    "Only two VCCIO pins: banks 0 and 3 share pin 1, banks 1 and 2 share pin 25",
+    "No rail order is required; ramps monotonic, VCC 0.6 to 6 mV/us, VCCX 0.6 to 10, VCCIO 0.1 to 10",
+    "True LVDS outputs (VCCIO 2.5 or 3.3 V, 350 mV at 1.2 V offset) only on 12 pairs: pins 4/5, 7/8, 10/11, 13/14 to 23/24, 28/27, 30/29, 34/33; none on the top side",
+    "Differential inputs: common mode 0.05 to 2.1 V, threshold +/-100 mV; 100 ohm across each input pair on the board",
+    "Internal 100 ohm input termination exists only in bank 0: pairs 43/42 and 45/44, neither a clock input",
+    "Clock input pins 10, 19 and 30 (pairs 10/11, 19/20, 30/29); PLL inputs pin 3 and pin 35",
+    "DDR registers 350 Mbit/s and 1:8 or 1:10 gearing 1000 Mbit/s at C6/I5; input delay 128 steps of about 30 ps",
+    "Starts alone from internal flash; loading takes about 178 ms at the default 2.5 MHz clock, 17 ms when set to 25 MHz",
+    "Internal flash is written through JTAG only (pins 4 TMS, 5 TCK, 6 TDI, 7 TDO); 4.7 k from TCK to ground",
+    "No SPI slave loading in this package: SCLK, SI, SO and SSPI_CS_N are not bonded; READY is not bonded either",
+    "MODE0 is grounded inside and MODE1 and MODE2 are both pin 48: low for boot from internal flash, high for dual boot; pull-up inside, so strap it low with 1 k",
+    "Before the design runs user pins are high impedance with a weak pull-up; DONE (pin 9) drives low; RECONFIG_N (pin 8) must stay high or open",
+    "Three of the LVDS pairs double as JTAG, RECONFIG_N and clock input; the six bottom pairs (bank 2) have no second job",
+    "Part number does not tell GW1N-9 from GW1N-9C (date code does); on the non-C die VCCIO0 below 1.8 V limits VCCIO1 and VCCIO3",
+    "On-chip oscillator is +/-5 % (0 to 85 C) or +/-10 % (-40 to 100 C): not a frequency reference"
+  ],
+  "read": [
+    {
+      "doc": "https://cdn.gowinsemi.com.cn/UG114E.pdf",
+      "where": "UG114-1.9E (04/30/2025), GW1N-9 Pinout: pin definitions, QN48 column of the pin list, True LVDS sheet, power sheet",
+      "facts": [
+        "description",
+        "design"
+      ],
+      "on": "2026-12-21"
+    },
+    {
+      "doc": "https://cdn.gowinsemi.com.cn/UG290E.pdf",
+      "where": "UG290-2.9.2E (10/30/2026), Programming and Configuration Guide: sections 3.3, 3.4, 4, 5.1, 6, 7.1, 7.2.1, 7.3, 7.4 start, Table A-1",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-21"
+    },
+    {
+      "doc": "https://cdn.gowinsemi.com.cn/UG289E.pdf",
+      "where": "UG289-2.3E (11/27/2026), Programmable IO User Guide: sections 3.1 to 3.4.1, 3.5.9",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-21"
+    },
+    {
+      "doc": "https://cdn.gowinsemi.com.cn/UG103E.pdf",
+      "where": "UG103-2.9.7E (09/22/2026), GW1N Package and Pinout User Guide: Table 3-52, figures 4-19 and 4-20",
+      "facts": [
+        "package"
+      ],
+      "on": "2026-12-21"
+    },
+    {
+      "doc": "https://cdn.gowinsemi.com.cn/DS100E.pdf",
+      "where": "DS100-3.3.4E (11/13/2026): sections 1, 2.1, 2.3, 2.4 notes, 2.6, 2.9, 2.12, 2.13, 3.1 to 3.5, 4.1, 5.2",
+      "facts": [
+        "description",
+        "package",
+        "design",
+        "footprints"
+      ],
+      "on": "2026-12-21"
+    }
+  ]
+}

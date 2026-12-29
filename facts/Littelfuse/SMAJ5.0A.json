@@ -1,0 +1,51 @@
+{
+  "mpn": "SMAJ5.0A",
+  "maker": "Littelfuse",
+  "description": "TVS diode, unidirectional, 5.0 V stand-off, 400 W peak (10/1000 us), clamps at 9.2 V max at 43.5 A, DO-214AC (SMA)",
+  "package": {
+    "name": "DO-214AC (SMA)",
+    "pins": 2,
+    "body": [
+      2.79,
+      4.6
+    ]
+  },
+  "marking": "AE",
+  "footprints": [
+    "Diode_SMD:D_SMA"
+  ],
+  "symbols": [
+    "Device:D_Zener",
+    "Diode:SMAJ5.0A"
+  ],
+  "design": [
+    "Unidirectional: cathode (the end with the colour band) to the protected positive line, anode to ground; turned round it is a forward diode across the supply",
+    "Stand-off 5.0 V; leaks up to 800 uA at 5.0 V (25 C); breaks down at 6.40 to 7.00 V (10 mA)",
+    "Clamps at 9.2 V max at 43.5 A (10/1000 us): it takes the surge energy but does not hold a 5 V line under about 7 V, so what sits behind it must stand the clamp voltage or have series impedance or overvoltage protection of its own",
+    "400 W peak with a 10/1000 us pulse, duty 0.01 % at most; more for shorter pulses, derated above 25 C to about 60 % at 150 C",
+    "A negative transient is clamped by the forward diode: 3.5 V max at 25 A",
+    "Large capacitance, about 2 nF at 0 V on the typical curve: for supply lines, not data lines",
+    "Typical failure after overstress is a short circuit across the line",
+    "ESD 30 kV contact and air (IEC 61000-4-2); junction -65 to 150 C; moisture level 1",
+    "Pads asked for: at least 1.8 mm high and 2.1 mm long, gap at most 2.3 mm; KiCad's D_SMA (2.5 x 1.8 mm pads, gap 1.5 mm) is inside those limits and its pad 1 is the cathode",
+    "KiCad's Device:D_TVS draws a bidirectional part and does not show a cathode: use Diode:SMAJ5.0A (pin 1 is at the cathode bar, though named A1) or Device:D_Zener (pin 1 K, pin 2 A)",
+    "Body dimensions given here are the maximum; body 3.99 to 4.60 x 2.40 to 2.79 mm, 4.80 to 5.28 mm over the leads, 1.90 to 2.29 mm high",
+    "Marking WE is the bidirectional SMAJ5.0CA",
+    "The datasheet gives no application circuit or layout advice"
+  ],
+  "read": [
+    {
+      "doc": "https://www.littelfuse.com/media?resourcetype=datasheets&itemid=13C2A823-03B8-4D1F-9DDC-9B44670AED9D&filename=Littelfuse-TVS-Diode-SMAJ-Datasheet",
+      "where": "SMAJ Series datasheet, Revised GD. 07/22/22, pages 1, 2, 4, 5 and 6; read from the copy at https://www.farnell.com/datasheets/3765774.pdf because the maker's site refused the download",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "footprints",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

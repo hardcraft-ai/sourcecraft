@@ -1,0 +1,36 @@
+{
+  "mpn": "B0505S-2WR3",
+  "maker": "Mornsun",
+  "description": "Isolated DC/DC converter module, 5 V in, 5 V 400 mA out, unregulated, 2 W, 1500 VDC, SIP",
+  "package": {
+    "name": "SIP, 4 pins at places 1, 2, 4, 6",
+    "pins": 4,
+    "pitch": 2.54,
+    "body": [
+      7.05,
+      19.65
+    ]
+  },
+  "design": [
+    "Input 4.5 to 5.5 V; surge at most 9 V for one second",
+    "Output unregulated: follows the input, high at light load, a few per cent low at 400 mA",
+    "Minimum load 40 mA; below it the datasheet's figures are not promised",
+    "10 uF at the input and 10 uF at the output; at most 2400 uF on the output",
+    "For EN 55032 class B the maker adds 6.8 uH with 4.7 uF on each side in the input, and 270 pF / 2 kV across the barrier",
+    "Hot plugging is not supported: limit the step when it is connected to a live supply",
+    "Pin 4 (0V) is the output's return and isolated from pin 2; 20 pF across the barrier",
+    "Switching frequency 220 kHz; input current up to 0.5 A at full load",
+    "Body 10.2 mm high, lies to one side of the pin row"
+  ],
+  "read": [
+    {
+      "doc": "https://www.mornsun-power.com/public/uploads/pdf/B_S-2WR3.pdf",
+      "where": "pages 1 to 6, revision 2026.09.01-A/8",
+      "facts": [
+        "package",
+        "design"
+      ],
+      "on": "2026-12-28"
+    }
+  ]
+}

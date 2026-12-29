@@ -1,0 +1,62 @@
+{
+  "mpn": "USB2514B/M2",
+  "maker": "Microchip",
+  "description": "USB 2.0 hi-speed hub controller, 4 downstream ports, one transaction translator per port, power enable and over-current input per port, battery charging option, configured by straps, I2C EEPROM or SMBus, 0 to +85 C, 36-pin SQFN (the package recommended for new designs)",
+  "package": {
+    "name": "36-pin SQFN",
+    "pins": 36,
+    "pitch": 0.5,
+    "body": [
+      6,
+      6
+    ]
+  },
+  "marking": "USB2514B {Y} {Y} {Y}",
+  "footprints": [
+    "Package_DFN_QFN:QFN-36-1EP_6x6mm_P0.5mm_EP3.7x3.7mm",
+    "Package_DFN_QFN:QFN-36-1EP_6x6mm_P0.5mm_EP3.7x3.7mm_ThermalVias"
+  ],
+  "symbols": [
+    "Interface_USB:USB2514B_Bi"
+  ],
+  "design": [
+    "One 3.0 to 3.6 V supply on VDD33 and VDDA33; the exposed pad is the only ground and wants several vias",
+    "CRFILT and PLLFILT (internal 1.2 V regulators): a capacitor of at most 0.1 uF, or left open; never more",
+    "RBIAS: 12.0 k 1 % to ground",
+    "24 MHz crystal +-350 ppm (the 1 Mohm is inside), or a 24 MHz clock into XTALIN/CLKIN with XTALOUT open; 1.2 V CMOS level recommended, high from 0.9 V, not above VDD33",
+    "SMBus configuration: HS_IND/CFG_SEL1 low and SCL/CFG_SEL0 high at the rising edge of RESET_N",
+    "SMBus address 2Ch is fixed and the same as the USB2517: two of them on one bus cannot be addressed apart",
+    "In SMBus mode write every register that matters, then 01h to FFh to attach; registers outside the listed map are not answered",
+    "PRTPWR1 to 4: push-pull, active high, with internal pull-down (battery-charging strap in strap modes); OCS_N1 to 4: active low with internal pull-up",
+    "Register D0h (battery charging) stays 0 unless wanted: a port enabled there is powered without enumeration",
+    "RESET_N low at least 1 us; the 3.3 V supply must rise within 400 us unless RESET_N is held low through the rise (then up to 100 ms)",
+    "VBUS_DET: upstream VBUS through a divider by two (two 100 k), or the 3.3 V that powers a host that is always there; high for the hub to attach",
+    "TEST: open or to ground, no trace to it; SDA and SCL pull-ups, 10 k recommended",
+    "70 mA typical (80 max) with one hi-speed port in use, 25 mA more for each further port",
+    "/M2 is the SQFN package the datasheet recommends for new designs; the legacy QFN (USB2514B-AEZC) has the same pins and takes the same land pattern",
+    "KiCad's QFN-36-1EP_6x6mm_P0.5mm_EP3.7x3.7mm: lands 0.25 x 0.825 mm, 5.05 mm between inner ends; the maker's SQFN pattern: 0.28 x 0.90, 4.60 to 4.70. KiCad's start about 0.2 mm further out and reach 0.10 to 0.15 mm further",
+    "Manufacturer, product and serial number strings, UTF-16LE, up to 31 characters each, can be written over SMBus (STRING_EN)"
+  ],
+  "read": [
+    {
+      "doc": "https://ww1.microchip.com/downloads/aemDocuments/documents/UNG/ProductDocuments/DataSheets/USB251xB-xBi-Data-Sheet-DS00001692.pdf",
+      "where": "DS00001692E: page 1, fig. 3-3 and table 3-1 (pins, one diagram and list for both packages), sec. 6.2.1 (thermal), sec. 8.1 (SQFN marking), fig. 9-1 (SQFN drawing and land pattern), page 55 (ordering)",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "footprints",
+        "symbols"
+      ],
+      "on": "2026-12-22"
+    },
+    {
+      "doc": "https://ww1.microchip.com/downloads/aemDocuments/documents/UNG/ProductDocuments/DataSheets/USB251xB-xBi-Data-Sheet-DS00001692.pdf",
+      "where": "DS00001692E sections 3 to 7 as read for USB2514B-AEZC the same day (same device, other package): pin descriptions, battery charging, registers, SMBus, reset, DC parameters, oscillator; fig. 9-1 for the land pattern",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

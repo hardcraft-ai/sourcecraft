@@ -1,0 +1,54 @@
+{
+  "mpn": "MCP73831T-2ACI/OT",
+  "maker": "Microchip Technology",
+  "description": "Linear charger for one Li-ion or Li-polymer cell, 4.20 V, 15 to 500 mA set by a resistor, tri-state status output, SOT-23-5",
+  "package": {
+    "name": "SOT-23-5",
+    "pins": 5,
+    "pitch": 0.95,
+    "body": [
+      1.6,
+      2.9
+    ]
+  },
+  "marking": "KD{NN}",
+  "footprints": [
+    "Package_TO_SOT_SMD:SOT-23-5"
+  ],
+  "symbols": [
+    "Battery_Management:MCP73831-2-OT"
+  ],
+  "design": [
+    "VDD 3.75 to 6 V (4.5 V or more recommended for 4.20 V), 7 V absolute; other pins at most VDD + 0.3 V",
+    "Charge current in mA = 1000 / RPROG in kohm, 2 to 67 kohm: 2.0 kohm for 500 mA (450 to 550 mA), 10 kohm for 100 mA",
+    "PROG open or 70 kohm and more switches the charger off (25 uA from VDD)",
+    "At least 4.7 uF from VDD to VSS and at least 4.7 uF from VBAT to VSS; any type, no ESR condition",
+    "Charge voltage 4.20 V +-0.75 % (4.168 to 4.232 V) at -5 to 55 C",
+    "Option AC: trickle 10 % of the set current under about 2.79 V; charge ends under 7.5 % of the set current (5.6 to 9.4 %); recharge from about 4.05 V",
+    "STAT: low while charging, driven high to VDD when complete, high impedance in shutdown or with no battery; 25 mA sink, 35 mA source at most",
+    "STAT high is within 0.4 V of VDD (typical, 4 mA); the MCP73832 has an open-drain STAT on the same pins",
+    "Die temperature limits the current: full to about 80 C junction, about 300 mA at 100 C; 230 C/W on a JEDEC board, about 130 C/W with large copper",
+    "Maker's example: 5.5 V in, 2.7 V cell, 550 mA is 1.54 W and puts the SOT-23-5 into thermal regulation; give the pins copper",
+    "Battery leakage with VDD absent 0.25 uA typical, 2 uA at most; no discharge through the pass transistor",
+    "Charger starts when VDD is 150 mV above VBAT and over 3.45 V; stops within 50 mV of VBAT",
+    "Charge ends on the averaged current out of VBAT (1.3 ms filter), whether it goes to the cell or to a load beside it: 28 to 47 mA at 2 kohm",
+    "No charge timer and no battery temperature input",
+    "Hot-plugged input needs a transient suppressor (SMAJ5.0A in the application circuit)",
+    "Microchip's land pattern has pads 0.6 x 1.1 mm in rows 2.8 mm apart; KiCad's SOT-23-5 has 1.325 x 0.6 mm pads in rows 2.275 mm apart, 0.375 mm further under the body and 0.15 mm shorter outside"
+  ],
+  "read": [
+    {
+      "doc": "https://ww1.microchip.com/downloads/aemDocuments/documents/APID/ProductDocuments/DataSheets/MCP73831-Family-Data-Sheet-DS20001984H.pdf",
+      "where": "DS20001984H: page 1, sections 1, 3, 4, 5, 6, 7.1, drawings C04-091 and C04-2091, product identification system",
+      "facts": [
+        "description",
+        "package",
+        "marking",
+        "footprints",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

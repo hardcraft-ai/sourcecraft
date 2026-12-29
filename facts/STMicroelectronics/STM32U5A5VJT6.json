@@ -1,0 +1,62 @@
+{
+  "mpn": "STM32U5A5VJT6",
+  "maker": "STMicroelectronics",
+  "description": "32-bit Cortex-M33 microcontroller with TrustZone, up to 160 MHz, 4 Mbyte flash, 2.5 Mbyte RAM, 82 I/Os, USB OTG Hi-Speed with the transceiver on chip, DCMI/PSSI parallel port, no Ethernet, internal LDO only (pin-out without switching regulator), 1.71 to 3.6 V, -40 to 85 C",
+  "package": {
+    "name": "LQFP100",
+    "pins": 100,
+    "pitch": 0.5,
+    "body": [
+      14,
+      14
+    ]
+  },
+  "lifecycle": "active",
+  "footprints": [
+    "Package_QFP:LQFP-100_14x14mm_P0.5mm"
+  ],
+  "symbols": [
+    "MCU_ST_STM32U5:STM32U5A5VJTx"
+  ],
+  "design": [
+    "No Q suffix = pin-out without switching regulator: core from the internal LDO, one VCAP (pin 48) with 4.7 uF low-ESR (under 20 mohm), nothing else on it; the VJT6Q has another pin-out and is not a drop-in",
+    "VDD 1.71 to 3.6 V on five pins, 100 nF at each plus one 10 uF; VDDA 100 nF + 1 uF; VREF+ (pin 21) 100 nF + 1 uF, VREF- (pin 20) to VSSA; VBAT to VDD when there is no battery",
+    "Hi-Speed USB transceiver is on chip: DM PA11 (pin 70), DP PA12 (pin 71), no series resistors, no reference resistor; VDDUSB (pin 73) 3.0 to 3.6 V (3.12 V for full USB figures) with 100 nF",
+    "Hi-Speed USB needs an HSE crystal on PH0/PH1 as the transceiver's clock source; the ROM's USB DFU accepts only 8, 12, 16, 20, 24, 26 or 32 MHz crystals and resets when it finds none",
+    "No Ethernet MAC and no second (Full-Speed) USB port; USB DFU of the ROM runs on the same PA11/PA12",
+    "160 MHz only in voltage range 1; typical run current on the LDO 14 mA at 160 MHz with peripherals off, plus 13.5 mA on VDDUSB when transmitting at Hi-Speed",
+    "PSSI/DCMI on LQFP100 is 8-bit (DCMI also 10 or 12): D13 has no pin, so the 16-bit PSSI bus cannot be built; PB11 and ports F, G, I, J are not bonded out",
+    "PSSI is a clock slave in both directions, data all in or all out; clock up to 64 MHz and at most 0.4 of the AHB clock; receive setup 2 ns, hold 1.5 ns; transmit data valid up to 14 ns after the edge",
+    "PSSI pins: clock PA6 or PD9, DE PA4 or PD8, RDY only PB7; D0 PC6/PA9, D1 PC7/PA10, D2 PC8/PE0/PC11, D3 PC9/PE1, D4 PC11/PE4, D5 PB6/PD3, D6 PB8/PE5, D7 PB9/PE6 (mixed AF numbers 4, 5, 10)",
+    "USB, 8-bit PSSI, SWD (PA13, PA14, SWO PB3), a UART (USART2 PA2/PA3 or USART1 PA9/PA10) and an SPI master (SPI1 PA4 to PA7 or PE12 to PE15) all fit together on LQFP100",
+    "FMC on LQFP100: only bank 1 as a 16-bit multiplexed address/data bus with NE1; its latch pin PB7 is also the only PSSI_RDY pin",
+    "SPI: master 80 MHz at 2.7 to 3.6 V, slave receive 100 MHz, slave transmit 35.5 MHz; MOSI on PB15 or PA12 is slower (12.5 and 9.5 ns output delay)",
+    "BOOT0 is PH3 (pin 94): low = flash, high = ROM bootloader, unless option bits move the choice; NRST has a pull-up inside, 100 nF to ground recommended",
+    "Type-C dead-battery logic: after reset PB5 high pulls PA15 down with 5.1 kohm and PB14 high pulls PB15 down, until UCPD_DBDIS is set",
+    "PA3, PA4, PA5, PB0 are not 5 V tolerant; PA11/PA12 are 5 V tolerant only while the USB transceiver is powered; PC13 to PC15 are weak outputs (3 mA together)",
+    "The low-voltage I/O speed mode (HSLV) must stay off when the I/O supply is above 2.7 V"
+  ],
+  "read": [
+    {
+      "doc": "https://www.st.com/resource/en/application_note/an2606-stm32-microcontroller-system-memory-boot-mode-stmicroelectronics.pdf",
+      "where": "AN2606 Rev 71 (November 2026): table 2 (pattern 12) and section 100 (tables 233 and 235, figure 129)",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-21"
+    },
+    {
+      "doc": "https://www.st.com/resource/en/datasheet/stm32u5a5vj.pdf",
+      "where": "DS13543 Rev 3 (May 2025): features, sections 1, 2, 3.4, 3.5, 3.7, 3.9.1, 3.9.2, 3.9.4, 3.11, 3.12, 3.26 to 3.28, 3.37, 3.38, 3.50 to 3.53, 3.55 to 3.57, tables 2, 6 to 8, 26 to 29 (LQFP100 column, ports A to E and H), figures 5, 9, 10, 23, 24, sections 5.1.6, 5.2, 5.3.1 to 5.3.3, tables 38 to 40, 70, 72, 74 to 76, 79, 87, 88, 90, 94, 114 to 116, 134, 140, 141, 146, 147, 150 to 156, 158, 159, sections 6.2, 6.9, 7",
+      "facts": [
+        "description",
+        "package",
+        "lifecycle",
+        "design",
+        "symbols",
+        "footprints"
+      ],
+      "on": "2026-12-21"
+    }
+  ]
+}

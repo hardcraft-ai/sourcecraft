@@ -1,0 +1,45 @@
+{
+  "mpn": "USBLC6-2SC6",
+  "maker": "STMicroelectronics",
+  "description": "ESD protection for two data lines and their supply rail, 3.5 pF max, 5.25 V working, SOT23-6L",
+  "package": {
+    "name": "SOT23-6L",
+    "pins": 6,
+    "pitch": 0.95,
+    "body": [
+      1.6,
+      2.9
+    ]
+  },
+  "marking": "UL26",
+  "footprints": [
+    "Package_TO_SOT_SMD:SOT-23-6"
+  ],
+  "symbols": [
+    "Power_Protection:USBLC6-2SC6"
+  ],
+  "design": [
+    "Pins 1 and 6 are one node (line 1), pins 3 and 4 another (line 2): run each line in at one and out at the other",
+    "Pin 5 to the rail the lines belong to (USB VBUS) with a capacitor to ground beside it, pin 2 to the ground plane",
+    "Place it at the connector, before anything else on the lines; tracks to pins 2 and 5 as short as can be",
+    "Leakage is given at 5.25 V; breakdown from VBUS to ground is 6 V at least: it does not protect a 6 V part on the rail",
+    "Clamps at 12 V max at 1 A and 17 V max at 5 A (8/20 us): what is behind it must stand that for the pulse",
+    "3.5 pF max line to ground, 1.7 pF max line to line: fit for USB 2.0 high speed",
+    "The maker's land pattern has pads 0.60 x 1.20 mm with 1.10 mm between the rows; KiCad's SOT-23-6 has 0.6 x 1.325 mm with 0.95 mm between",
+    "Other makers' parts of the same number have other figures: check whose part the seller's code is"
+  ],
+  "read": [
+    {
+      "doc": "https://www.st.com/resource/en/datasheet/usblc6-2.pdf",
+      "where": "pages 1, 2, 5 to 7, 12, 13 and 18 (DS4260 Rev 7)",
+      "facts": [
+        "package",
+        "marking",
+        "design",
+        "footprints",
+        "symbols"
+      ],
+      "on": "2026-12-17"
+    }
+  ]
+}

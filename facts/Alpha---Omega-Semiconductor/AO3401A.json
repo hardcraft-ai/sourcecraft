@@ -1,0 +1,52 @@
+{
+  "mpn": "AO3401A",
+  "maker": "Alpha & Omega Semiconductor",
+  "description": "P-channel MOSFET, -30 V, -4 A, 85 mohm at most at -2.5 V gate, SOT-23",
+  "package": {
+    "name": "SOT-23",
+    "pins": 3,
+    "pitch": 0.95,
+    "body": [
+      1.6,
+      2.9
+    ]
+  },
+  "footprints": [
+    "Package_TO_SOT_SMD:SOT-23"
+  ],
+  "symbols": [
+    "Transistor_FET:AO3401A"
+  ],
+  "design": [
+    "Drain-source -30 V, gate-source +-12 V",
+    "Pins: 1 gate, 2 source, 3 drain (the datasheet shows them by position only, gate at the pin-1 dot)",
+    "On-resistance at most 85 mohm at -2.5 V gate, 60 mohm at -4.5 V, 50 mohm at -10 V (typical 60, 47, 41 mohm)",
+    "Gate threshold -0.5 to -1.3 V, typical -0.9 V",
+    "-4 A continuous at 25 C on 1 square inch of copper, -27 A pulsed, 1.4 W",
+    "Body diode from drain to source: 0.7 V typical at 1 A, 2 A continuous at most",
+    "Gate charge 7 nC at -4.5 V, input capacitance 645 pF",
+    "AOS's land pattern: pads 0.8 x 0.8 mm in rows 2.4 mm apart; KiCad's SOT-23 has 1.475 x 0.6 mm pads in rows 1.875 mm apart, narrower and reaching 0.6 mm further under the body"
+  ],
+  "read": [
+    {
+      "doc": "https://www.aosmd.com/res/packaging_information/SOT23.pdf",
+      "where": "SOT23 package outline PO-00001 version M: dimensions and land pattern",
+      "facts": [
+        "package",
+        "footprints",
+        "design"
+      ],
+      "on": "2026-12-22"
+    },
+    {
+      "doc": "https://www.aosmd.com/res/datasheets/AO3401A.pdf",
+      "where": "pages 1 and 2 (Rev 3.1, December 2023)",
+      "facts": [
+        "description",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

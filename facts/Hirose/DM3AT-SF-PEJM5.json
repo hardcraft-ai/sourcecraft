@@ -1,0 +1,41 @@
+{
+  "mpn": "DM3AT-SF-PEJM5",
+  "maker": "Hirose",
+  "description": "microSD card socket, push-push, top mount, right-angle SMT, card detection switch (normally open)",
+  "package": {
+    "name": "microSD socket DM3AT",
+    "pins": 10,
+    "pitch": 1.1,
+    "body": [
+      13.85,
+      15.95
+    ]
+  },
+  "footprints": [
+    "Connector_Card:microSD_HC_Hirose_DM3AT-SF-PEJM5"
+  ],
+  "symbols": [
+    "Connector:Micro_SD_Card_Det_Hirose_DM3AT"
+  ],
+  "design": [
+    "Contacts 1 DAT2, 2 CD/DAT3, 3 CMD, 4 VDD, 5 CLK, 6 VSS, 7 DAT0, 8 DAT1",
+    "Detection switch between its two leads: open without a card, closed with one in. One lead to ground, the other to an input with a pull-up",
+    "The board pattern has areas under the socket where no traces may run on the mounting layer",
+    "Operating -25 to +85 C, 0.5 A a contact",
+    "1.68 mm high; the card needs free room in front of the slot to be pushed and taken out"
+  ],
+  "read": [
+    {
+      "doc": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/9054/DM3.pdf",
+      "where": "DM3 series catalogue Oct. 1 2026: pages 1 to 3",
+      "facts": [
+        "description",
+        "package",
+        "symbols",
+        "footprints",
+        "design"
+      ],
+      "on": "2026-12-17"
+    }
+  ]
+}

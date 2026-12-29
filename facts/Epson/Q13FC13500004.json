@@ -1,0 +1,46 @@
+{
+  "mpn": "Q13FC13500004",
+  "maker": "Epson",
+  "description": "Quartz crystal 32.768 kHz, tuning fork, FC-135 series, 3.2 x 1.5 mm, two pads",
+  "package": {
+    "name": "FC-135",
+    "pins": 2,
+    "body": [
+      1.5,
+      3.2
+    ]
+  },
+  "marking": "A{Y}{WW}{ID}",
+  "footprints": [
+    "Crystal:Crystal_SMD_3215-2Pin_3.2x1.5mm"
+  ],
+  "symbols": [
+    "Device:Crystal"
+  ],
+  "design": [
+    "Frequency tolerance +-20 ppm at 25 C; parabolic over temperature, at most -0.04 ppm/C2 round 25 C",
+    "Series resistance 70 kOhm typical; the sheet (Ver2.0) gives no maximum",
+    "Drive level 0.1 uW typical, at most 0.5 uW in use",
+    "Load capacitance 7, 9 or 12.5 pF by the order; the sheet does not decode the product number",
+    "Motional capacitance 3.4 fF and shunt capacitance 1.0 pF typical: about 9 ppm for each pF of load error at 12.5 pF",
+    "Negative resistance of the oscillator at least five times the series resistance",
+    "No copper between the two pads; the maker asks for no signal, supply or ground copper under the part on any layer",
+    "Works from -40 to +85 C; moisture level 1; at most three reflows, peak 260 C; no ultrasonic cleaning",
+    "Land: two pads 1.0 x 1.8 mm, 2.5 mm centre to centre; height at most 0.9 mm"
+  ],
+  "read": [
+    {
+      "doc": "https://download.epsondevice.com/td/pdf/app/FC-135_en.pdf",
+      "where": "FC-135_E_Ver2.0, pages 1 to 7",
+      "facts": [
+        "package",
+        "marking",
+        "footprints",
+        "symbols",
+        "design",
+        "description"
+      ],
+      "on": "2026-12-17"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "mpn": "1042",
+  "maker": "Keystone Electronics",
+  "description": "Battery holder for one 18650 cell, surface mount, leaf-spring contacts, not polarised",
+  "package": {
+    "name": "Surface mount holder, two solder tabs",
+    "pins": 2,
+    "body": [
+      20.7,
+      77.1
+    ]
+  },
+  "footprints": [
+    "Battery:BatteryHolder_Keystone_1042_1x18650"
+  ],
+  "symbols": [
+    "Device:Battery_Cell"
+  ],
+  "design": [
+    "Holds one 18650 cell between two leaf springs; the cell is put in and taken out by hand",
+    "Not polarised: a cell put in the wrong way round makes contact with the polarity reversed (1042P is the polarised version)",
+    "The maker says cells with or without a built-in protection circuit fit; the cell outline is drawn 68.9 mm long",
+    "Base 77.1 x 20.7 mm, 86.0 mm over the solder tabs, 18.0 mm above the board",
+    "Two pads of at least 7.3 x 6.4 mm, at least 86.0 mm over their outer ends",
+    "Two posts need 3.5 mm holes, 55.2 mm apart along the holder and 16.0 mm across it (on a diagonal); one locating pin needs a 2.4 mm hole",
+    "The posts stand 3.3 mm below the base: through a 1.6 mm board they come out on the other side",
+    "Nylon 46 base that takes reflow, -50 to +145 C; contacts stainless steel with gold flash; the catalogue page gives no current rating",
+    "KiCad's footprint has the maker's pads and holes; it marks plus at pad 1, the end with the locating-pin hole, which the catalogue drawing does not show: check against the part in hand"
+  ],
+  "read": [
+    {
+      "doc": "https://www.keyelco.com/userAssets/file/K75p29.pdf",
+      "where": "catalogue page 29, single cell, surface mount: drawing, pad layout, features and specifications",
+      "facts": [
+        "description",
+        "package",
+        "footprints",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

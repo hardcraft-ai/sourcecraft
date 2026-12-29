@@ -1,0 +1,51 @@
+{
+  "mpn": "CH224A",
+  "maker": "WCH",
+  "description": "USB-C power delivery sink controller, PD 3.2 up to 28 V, voltage set by resistor, pin levels or I2C, fed straight from VBUS, ESSOP-10 (the KiCad symbol is that of the pin-compatible CH224K)",
+  "package": {
+    "name": "ESSOP10",
+    "pins": 10,
+    "pitch": 1,
+    "body": [
+      3.9,
+      5
+    ]
+  },
+  "footprints": [
+    "Package_SO:SSOP-10-1EP_3.9x4.9mm_P1mm_EP2.1x3.3mm"
+  ],
+  "symbols": [
+    "Interface_USB:CH224K"
+  ],
+  "design": [
+    "Supply: VHV (pin 1) and VBUS (pin 8) both straight to the USB-C VBUS, 1 uF from VHV to ground rated for the highest voltage; 3.3 to 30 V, absolute maximum 32 V",
+    "No series resistor at pin 1 and none before pin 8: those belong to the older CH224K",
+    "CC1 and CC2 straight to the socket's CC pins; the maker's circuit has no external pull-down resistors",
+    "DP and DM to the socket's D+ and D-; they tolerate 3.8 V only",
+    "Voltage by one resistor from CFG1 to ground: 6.8 k 9 V, 24 k 12 V, 56 k 15 V, 120 k 20 V, 210 k 28 V",
+    "Voltage by levels CFG1, CFG2, CFG3: 000 9 V, 001 12 V, 011 20 V, 010 28 V, 1xx 5 V; 15 V cannot be had this way",
+    "CFG1 tolerates 3.8 V: make it high through 100 k to VHV, directly from 3.3 V logic or through 2 k from 5 V logic",
+    "CFG2 and CFG3 have internal 10 k pull-ups, accept 3.3 or 5 V logic and may be left open in resistor mode",
+    "In resistor mode CFG2 is SCL and CFG3 is SDA: I2C at 0x22 or 0x23, up to 400 kHz, reads the negotiated protocol and the offered current and sets the voltage",
+    "PG is an open-drain output, active low, 32 V tolerant",
+    "Resistor values and level table differ from CH224K's: the same setting asks for another voltage there",
+    "A request above 20 V or above 60 W needs the e-marker imitation, which requires a USB-C plug and 1 k from CC2 to ground",
+    "The datasheet does not say what the part does when the charger lacks the requested voltage, nor what exactly PG reports",
+    "Exposed pad is ground; the datasheet gives neither its size nor a land pattern (KiCad's footprint has 2.1 x 3.3 mm)",
+    "KiCad's CH224K symbol names pin 1 VDD (here VHV, up to 30 V), pins 2 and 3 CFG2 and CFG3 (here also SCL and SDA) and numbers the pad 11"
+  ],
+  "read": [
+    {
+      "doc": "https://www.wch-ic.com/downloads/CH224DS1_PDF.html",
+      "where": "CH224DS1 version 2.1, English: sections 3 to 9 (pins, configuration, reference circuits, limits, ESSOP10 drawing)",
+      "facts": [
+        "description",
+        "package",
+        "footprints",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

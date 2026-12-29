@@ -1,0 +1,57 @@
+{
+  "mpn": "FTSH-105-01-L-DV-K",
+  "maker": "Samtec",
+  "description": "Pin header, 2 x 5 pins, 1.27 mm pitch, vertical SMD, keying shroud, 10 uin gold",
+  "package": {
+    "name": "2 x 5 SMD header, 1.27 mm, keying shroud",
+    "pins": 10,
+    "pitch": 1.27,
+    "body": [
+      3.43,
+      6.35
+    ]
+  },
+  "symbols": [
+    "Connector:Conn_ARM_JTAG_SWD_10",
+    "Connector_Generic:Conn_02x05_Odd_Even"
+  ],
+  "design": [
+    "Pins 1 and 2 face each other at one end; odd pins are one row, even pins the other",
+    "The shroud's slot (the key) is in the middle of the wall beside the odd row, next to pin 5; the wall beside the even row is closed",
+    "All ten pins are fitted, pin 7 too: a pin is left out only with a polarizing option in the number",
+    "Insulator 6.35 x 3.43 x 2.51 mm, posts 3.05 above it; the shroud is 5.08 long, rises 3.20 above the insulator and stands outside its 3.43 width (width over the walls not dimensioned)",
+    "Maker's land: pads 0.74 x 2.79 at 1.27 pitch, 6.86 over the outer ends of the two rows (centres 2.035 from the middle, 1.28 between the inner ends); no holes for option K",
+    "KiCad PinHeader_2x05_P1.27mm_Vertical_SMD differs: pads 0.74 x 2.4 centred 1.95 from the middle (6.30 over the outer ends, 1.50 between the inner ends), so 0.28 shorter at each outer end; pin 1 and the odd row are on its left",
+    "KiCad's footprint draws the bare 6.35 x 3.41 body: it shows neither the shroud nor the key, and is not taken here; the choice is the designer's",
+    "The tails reach 5.84 over their tips; coplanarity 0.10 mm",
+    "3.4 A per pin with a CLP socket (two pins powered); -55 to +125 C",
+    "No pick and place pad without option P; tubes unless TR is ordered"
+  ],
+  "read": [
+    {
+      "doc": "https://suddendocs.samtec.com/prints/ftsh-1xx-xx-xxx-dv-xxx-footprint.pdf",
+      "where": "sheet 1 (revision H)",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-22"
+    },
+    {
+      "doc": "https://suddendocs.samtec.com/prints/ftsh-1xx-xx-xxx-dv-xxx-xxx-x-xx-mkt.pdf",
+      "where": "sheets 1 and 2 (revision FZ)",
+      "facts": [
+        "package",
+        "design"
+      ],
+      "on": "2026-12-22"
+    },
+    {
+      "doc": "https://suddendocs.samtec.com/catalog_english/ftsh_smt.pdf",
+      "where": "page F-226",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

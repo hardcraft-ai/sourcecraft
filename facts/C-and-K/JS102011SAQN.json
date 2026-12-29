@@ -1,0 +1,46 @@
+{
+  "mpn": "JS102011SAQN",
+  "maker": "C-and-K",
+  "description": "Slide switch, SPDT, surface mount, lying with the actuator at the side, 0.3 A at 6 V DC, silver contacts",
+  "package": {
+    "name": "Right angle, gull wing",
+    "pins": 3,
+    "pitch": 2.5,
+    "body": [
+      3.6,
+      9
+    ]
+  },
+  "footprints": [
+    "Button_Switch_SMD:SW_SPDT_CK_JS102011SAQN"
+  ],
+  "symbols": [
+    "Switch:SW_SPDT"
+  ],
+  "design": [
+    "One pole, two positions, break before make; terminal 2, the middle one, is the common",
+    "Contacts carry 0.3 A at 6 V DC, or 0.1 A at 30 V DC",
+    "5,000 switching cycles; contact resistance 70 mohm at most",
+    "Lies on the board: terminals out of one long side, the actuator 2.0 mm out of the opposite side, travel 2.0 mm along that side",
+    "Body 9.0 x 3.6 mm, 3.5 mm high",
+    "Two pegs need 0.9 mm holes, 6.8 mm apart, 4.0 mm from the far ends of the pads",
+    "Pads 1.2 x 2.5 mm at 2.5 mm pitch; KiCad's footprint has the same pads (1.25 x 2.5 mm) and holes",
+    "Reflow up to 260 C; -40 to 85 C; on tape and reel only",
+    "Which end of the travel joins terminals 1 and 2 cannot be told for certain from the drawing: measure",
+    "KiCad's Switch:SW_SPDT has the common at pin 2 (named B); its pin named C is a throw, not the common"
+  ],
+  "read": [
+    {
+      "doc": "https://www.littelfuse.com/assetdocs/littelfuse-ck-slide-js-series-datasheet?assetguid=aba42b08-0d2c-423b-813d-a2faa5a3bb14",
+      "where": "pages 1, 4 and 12 (revised 01/14/26)",
+      "facts": [
+        "description",
+        "package",
+        "footprints",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

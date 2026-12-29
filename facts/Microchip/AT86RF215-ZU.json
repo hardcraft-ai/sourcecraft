@@ -1,0 +1,49 @@
+{
+  "mpn": "AT86RF215-ZU",
+  "maker": "Microchip",
+  "description": "Dual radio transceiver, 389.5-510 MHz / 779-1020 MHz and 2400-2483.5 MHz, 802.15.4g modems and 13-bit serial LVDS I/Q interface up to 4 Msample/s, SPI control, 1.8 to 3.6 V",
+  "package": {
+    "name": "QFN-48 (PQ)",
+    "pins": 48,
+    "pitch": 0.5,
+    "body": [
+      7,
+      7
+    ]
+  },
+  "lifecycle": "active",
+  "footprints": [
+    "Package_DFN_QFN:QFN-48-1EP_7x7mm_P0.5mm_EP5.6x5.6mm"
+  ],
+  "design": [
+    "Supply 1.8 to 3.6 V (3.0 V typical); EVDD and DEVDD on the same rail, decoupled at each pin",
+    "100 nF at each of AVDD0, AVDD1 and DVDD; these are regulator outputs, never joined, never loaded",
+    "Exposed pad is analog ground; maker asks analog and digital ground joined at one point",
+    "26 MHz reference: TCXO clipped sine 0.6 to 1.6 Vpp DC coupled into TCXO with XTAL2 grounded, or a crystal (8 pF load, ESR 70 ohm max) between TCXO and XTAL2",
+    "RF ports are differential, want 50 ohm differential, and must have no DC path to ground or supply (series capacitors if the balun gives one)",
+    "Harmonics are strong without a filter (third harmonic 0 to -8 dBm): a low-pass after each port",
+    "RF input absolute maximum +10 dBm; receiver works up to about -5 dBm",
+    "I/Q link is 64 MHz double data rate, 128 Mbit/s a pair, DC coupled, 100 ohm differential tracks kept short",
+    "Outside receiver must terminate RXCLK, RXD09 and RXD24 with 100 ohm; TXD and TXCLK are terminated inside the chip",
+    "Default I/Q levels are a low-swing link of the maker's own (200 mV around 200 mV); set RF_IQIFC0.CMV1V2 for ordinary LVDS at 1.2 V",
+    "TXCLK must be made from RXCLK (same frequency); transmit data edge aligned within -1 to +2 ns",
+    "CLKO drives 26 MHz from power-on: RC low-pass at the pin if used, switch off in software if not",
+    "MISO is not driven or pulled while SELN is high",
+    "Analog pins tolerate 2.0 V at most, digital pins 4.0 V",
+    "Silicon version 1 needs software workarounds (LO leakage calibration, stuck state transition); read RF_VN, version 3 has no known errata",
+    "RSSI tolerance is +/-5 dB: not a calibrated level"
+  ],
+  "read": [
+    {
+      "doc": "https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-42415-WIRELESS-AT86RF215_Datasheet.pdf",
+      "where": "sections 1 to 6.8, 7.3, 7.4, 8, 9, 10, 13, 14 and 15 of revision 42415E (05/2016)",
+      "facts": [
+        "description",
+        "package",
+        "footprints",
+        "design"
+      ],
+      "on": "2026-12-21"
+    }
+  ]
+}

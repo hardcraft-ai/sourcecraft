@@ -1,0 +1,80 @@
+{
+  "mpn": "LFE5U-12F-6TG144C",
+  "maker": "Lattice",
+  "description": "FPGA, 12k LUTs, 576 kbit block RAM, 28 18x18 multipliers, 2 PLLs, 98 I/O with true LVDS, on-chip 100 ohm termination and DDR registers, SRAM-based (external SPI flash or host), 1.1 V core, TQFP-144, speed grade 6, commercial",
+  "package": {
+    "name": "TQFP-144 (TG144)",
+    "pins": 144,
+    "pitch": 0.5,
+    "body": [
+      20,
+      20
+    ]
+  },
+  "footprints": [
+    "Package_QFP:LQFP-144_20x20mm_P0.5mm"
+  ],
+  "design": [
+    "Three rails at least: VCC 1.1 V (1.045-1.155), VCCAUX 2.5 V (2.375-2.625), VCCIO per bank 1.14-3.465 V; all must be in range whether used or not",
+    "Recommended order: VCCIO before or with VCC and VCCAUX; ramp 0.01-10 V/ms monotonic, VCCAUX no faster than 30 mV/us",
+    "Static current typical at 85 C junction: 77 mA core, 16 mA VCCAUX",
+    "Differential inputs and true LVDS exist only on the left and right banks 2, 3, 6, 7; top banks 0, 1 and bottom bank 8 are single-ended (emulated differential outputs only)",
+    "LVDS input: common mode 0.05-2.35 V, threshold +/-100 mV, powered from VCCAUX; a 200 mV swing at 200 mV common mode is inside the range (SLVS-like)",
+    "100 ohm differential termination can be switched on inside for every A/B and C/D pair of the left and right banks (+/-20 %)",
+    "True LVDS driver only on A/B pairs: 350 mV typical around 1.25 V into 100 ohm, bank at 2.5 V; C/D pairs receive only",
+    "Emulated LVDS on any pair needs 158 ohm in series per leg and 140 ohm across (1 %), bank at 2.5 V, 150 MHz at most",
+    "DDR registers and delay cells in every I/O cell; grade 6 generic DDR x1: 500 Mb/s, centred input setup and hold 0.52 ns, aligned output within +/-0.3 ns",
+    "Clock pin pairs complete in this package: PCLKT2_1/PCLKC2_1 pins 91/89 and PCLKT2_0/PCLKC2_0 pins 90/88 (bank 2); PLL input pair pins 69/68 (bank 3)",
+    "Left and right banks are not hot-socket capable: a pin above VCCIO, or pins driven while VCC is below its trip point, see a low impedance; limit the current or power together",
+    "A left or right bank takes 3.3 V inputs only when its VCCIO is 3.3 V; put 3.3 V microcontroller signals on banks 0, 1 or 8",
+    "No memory inside: SPI flash as master (1 or 2 data lines, no quad in TQFP-144) or host as SPI master up to 60 MHz (CFG[2:0] = 001), or JTAG",
+    "Configuration and JTAG pins run from VCCIO8; pull-ups 4.7 k on PROGRAMN, INITN, TDI, TMS, TDO, pull-down 4.7 k on TCK, 1-10 k on CFG pins",
+    "User I/O are high impedance with a weak pull-down before and during configuration",
+    "Take pins from the maker's pinout file FPGA-SC-02032: the datasheet's pin count for TQFP-144 does not add up (VCC, VCCIO, GND, reserved)"
+  ],
+  "read": [
+    {
+      "doc": "https://www.latticesemi.com/view_document?document_id=213",
+      "where": "Package Diagrams FPGA-DS-02053-8.8 (July 2026), section 80, 144-Pin LQFP/TQFP Package, page 85",
+      "facts": [
+        "package",
+        "footprints"
+      ],
+      "on": "2026-12-21"
+    },
+    {
+      "doc": "https://www.latticesemi.com/view_document?document_id=51576",
+      "where": "LFE5U-12F pinout file FPGA-SC-02032 revision 2.1 (csv): column TQFP144, all rows",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-21"
+    },
+    {
+      "doc": "https://www.latticesemi.com/view_document?document_id=50464",
+      "where": "ECP5 and ECP5-5G sysI/O Usage Guide FPGA-TN-02032-1.4 (January 2023): sections 3 to 5",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-21"
+    },
+    {
+      "doc": "https://www.latticesemi.com/view_document?document_id=50482",
+      "where": "ECP5 and ECP5-5G Hardware Checklist FPGA-TN-02038-2.1 (September 2025): sections 2, 3.1 to 3.6, 4, 6 to 12 and 16",
+      "facts": [
+        "design"
+      ],
+      "on": "2026-12-21"
+    },
+    {
+      "doc": "https://www.latticesemi.com/view_document?document_id=50461",
+      "where": "ECP5 and ECP5-5G Family Data Sheet FPGA-DS-02012-3.4 (September 2025): sections 1, 2.4 to 2.7, 2.10 to 2.14, 2.17 to 2.20, 3.1 to 3.19, 3.31 to 3.33, 4 and 5",
+      "facts": [
+        "description",
+        "package",
+        "design"
+      ],
+      "on": "2026-12-21"
+    }
+  ]
+}

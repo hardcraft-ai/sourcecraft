@@ -1,0 +1,47 @@
+{
+  "mpn": "MT41K256M16TW-107:P",
+  "maker": "Micron",
+  "description": "DDR3L SDRAM 4 Gbit, 256M x 16, 1.35 V, DDR3-1866 CL13, commercial 0 to 95 C case, 96-ball FBGA 8 x 14 mm",
+  "package": {
+    "name": "FBGA-96",
+    "pins": 96,
+    "pitch": 0.8,
+    "body": [
+      8,
+      14
+    ]
+  },
+  "footprints": [
+    "Package_BGA:Micron_FBGA-96_8x14mm_Layout9x16_P0.8mm"
+  ],
+  "symbols": [
+    "Memory_RAM:MT41K256M16TW"
+  ],
+  "design": [
+    "VDD = VDDQ = 1.35 V (1.283 to 1.45 V), never above 1.975 V, the two within 300 mV of each other at all times",
+    "VREFCA and VREFDQ at half of VDD (0.49 to 0.51), noise within 1 % of VDD; VREFCA must stand in self refresh too",
+    "ZQ: 240 ohm to ground at the ball",
+    "RESET# low until the supplies are stable and at least 200 us after; it is a CMOS input, not referenced to VREF",
+    "Peak supply current about 160 mA (burst refresh 156 mA at DDR3-1866, x16, die revision P)",
+    "Commercial grade: case 0 to 95 C. The industrial part is MT41K256M16TW-107 IT:P",
+    "Above 85 C case the refresh interval halves: the controller must be set for it",
+    "J1, J9, L1, L9 and M7 have no connection in this part; twin-die and 8 Gbit parts of the same ball map use them (second rank, A15)",
+    "One memory point to point needs no termination supply: data lines use on-die termination",
+    "Package pads are 0.42 mm solder-mask-defined under 0.47 mm balls; the datasheet gives no board land pattern",
+    "KiCad's footprint has 0.52 mm copper with a 0.42 mm mask opening: a 0.45 mm via does not fit beside it at 0.8 mm pitch. NXP's MCIMX6ULL-EVK fits this part on 0.356 mm copper-defined pads"
+  ],
+  "read": [
+    {
+      "doc": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/6128/MT41K1G4_MT41K512M8_MT41K256M16_RevR_Sep2018.pdf",
+      "where": "Micron 4Gb_DDR3L.pdf Rev. R 09/18: page 1, tables 2, 4, 5, 22, 23, figure 13",
+      "facts": [
+        "description",
+        "package",
+        "symbols",
+        "footprints",
+        "design"
+      ],
+      "on": "2026-12-17"
+    }
+  ]
+}

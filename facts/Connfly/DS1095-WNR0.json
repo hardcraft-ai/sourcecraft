@@ -1,0 +1,45 @@
+{
+  "mpn": "DS1095-WNR0",
+  "maker": "Connfly",
+  "description": "USB Type-A receptacle, USB 2.0, single port, right angle, through hole, four contacts and two snap-in shell legs, white insulator, nickel-plated shell, 1.5 A, 30 V, 1500 cycles",
+  "package": {
+    "name": "USB Type-A receptacle, right angle, through hole",
+    "pins": 4,
+    "body": [
+      12.5,
+      14
+    ]
+  },
+  "footprints": [
+    "Connector_USB:USB_A_Connfly_DS1095"
+  ],
+  "symbols": [
+    "Connector:USB_A"
+  ],
+  "design": [
+    "Rated 1.5 A max and 30 V max; contact resistance 30 mohm max; -40 to +85 C; 1500 mating cycles",
+    "Four contact holes of 0.92 mm in one row at 0, 2.50, 4.50 and 7.00 mm",
+    "Two shell-leg holes of 2.30 mm, 13.14 mm apart, 2.71 mm in front of the contact row (towards the mouth)",
+    "The maker's drawing neither numbers nor names the contacts: pad numbers 1 to 4 are KiCad's, the signal order (1 VBUS, 2 D-, 3 D+, 4 GND) is the USB standard's; check the order against a part before a board is ordered",
+    "The shell has no pin name on the drawing; KiCad's footprint calls both leg pads SH: tie them on the board",
+    "No board edge on the drawing: the mouth face is 12.99 mm in front of the contact row, the rear of the body 1.01 mm behind it; the overhang is the board's choice",
+    "Body 14.0 long, shell 12.50 wide, 14.5 across the flared mouth, mouth 7.1 high; contacts 3.0 and shell legs 3.7 below the board surface",
+    "Through hole only: no soldering conditions on the drawing",
+    "Number code: W/B housing white/black, N/6 shell nickel/tin, R right angle, 0/03/30 contact gold flash/3/30 microinch, -Fe steel shell (none = copper alloy); one land pattern for all",
+    "KiCad's USB_A_Connfly_DS1095 has the maker's holes exactly (0.92 at 0/2.5/4.5/7.0, 2.3 at 13.14 apart, 2.71 forward); its pad sizes (1.524 and 3.5 mm) are KiCad's own, the drawing gives none"
+  ],
+  "read": [
+    {
+      "doc": "https://en.connfly.com/static/upload/file/DS1095.pdf",
+      "where": "the one sheet: views, recommended PCB layout, notes (specifications, materials, mechanical), product number code",
+      "facts": [
+        "description",
+        "package",
+        "footprints",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

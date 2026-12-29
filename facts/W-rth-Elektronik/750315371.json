@@ -1,0 +1,46 @@
+{
+  "mpn": "750315371",
+  "maker": "Würth Elektronik",
+  "description": "Push-pull transformer for isolated supplies, 1:1.1, centre-tapped primary and secondary, 72 uH min, 8.6 Vus, 2500 V AC test voltage, 5 V in to 5 V 1 A out",
+  "package": {
+    "name": "SMD-6 gull-wing (maker's size 1208)",
+    "pins": 6,
+    "pitch": 2.54,
+    "body": [
+      9.25,
+      8.3
+    ]
+  },
+  "marking": "750315371 | {lot and date code}",
+  "footprints": [
+    "Transformer_SMD:Transformer_Wuerth_750315371"
+  ],
+  "symbols": [
+    "Transformer:Wuerth_750315371"
+  ],
+  "design": [
+    "Primary: ends on pins 1 and 3, centre tap on pin 2 (to the input supply)",
+    "Secondary: ends on pins 6 and 4, centre tap on pin 5 (the isolated ground)",
+    "Turns ratio 1:1.1; typical use 4.5 to 5.5 V in, 5 V 1 A out at 400 kHz",
+    "Voltage-time product 8.6 Vus: at 5.5 V in the driver must switch at 320 kHz or faster",
+    "Inductance of the whole primary 72 uH min; each winding 0.09 ohm max",
+    "Output is not regulated: it follows the input, the diode drops and the load",
+    "Functional insulation only, 2500 V AC test, 265 V rms working voltage: not a safety barrier",
+    "Operating -40 to +125 C including its own temperature rise",
+    "Height 4.1 mm max, 12.6 mm max over the lead tips; land pattern rows 11.24 mm apart, pads 1.83 x 1.09 mm"
+  ],
+  "read": [
+    {
+      "doc": "https://www.we-online.com/components/products/datasheet/750315371.pdf",
+      "where": "pages 1 and 2 (revision 006.001, 2023-01-23)",
+      "facts": [
+        "package",
+        "marking",
+        "footprints",
+        "symbols",
+        "design"
+      ],
+      "on": "2026-12-29"
+    }
+  ]
+}

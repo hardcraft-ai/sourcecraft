@@ -1,0 +1,53 @@
+{
+  "mpn": "STM32U575RIT6",
+  "maker": "STMicroelectronics",
+  "description": "Ultra-low-power Cortex-M33 microcontroller with FPU and TrustZone, 160 MHz, 2 MB flash, 786 KB RAM, CAN FD, SDMMC, Octo-SPI, USB full speed, internal LDO only, 1.71 to 3.6 V, LQFP-64",
+  "package": {
+    "name": "LQFP-64",
+    "pins": 64,
+    "pitch": 0.5,
+    "body": [
+      10,
+      10
+    ]
+  },
+  "marking": "STM32U575 RIT6",
+  "lifecycle": "active",
+  "design": [
+    "No Q in the number = internal LDO only; the RIT6Q has the switching regulator and another pin-out, not a drop-in",
+    "VDD 1.71 to 3.6 V on pins 19, 32, 64: 100 nF at each and one 10 uF; VDDA 100 nF and 1 uF; VDDUSB (pin 48) 100 nF; VBAT 1.65 to 3.6 V, to VDD when there is no backup supply",
+    "VCAP (pin 30): 4.7 uF, ESR under 20 mohm at 3 MHz, rated 10 V or more, nothing else on it; PB11 is not bonded out, VCAP stands in its place",
+    "No VREF+ pin on the 64-pin package",
+    "Run current on the LDO, typical, peripherals off: 13.5 mA at 160 MHz, 5.4 mA at 64 MHz, 2.7 mA at 32 MHz, 1.75 mA at 24 MHz",
+    "Crystal 4 to 50 MHz on PH0/PH1, critical transconductance under 1.5 mA/V; the oscillator takes 1.4 to 3 mA at 48 MHz",
+    "BOOT0 is PH3 (pin 60): low = flash, high = ROM bootloader, unless option bits move the choice; NRST has a pull-up inside, 0.1 uF to ground",
+    "SDMMC1 with four data lines: CK PC12, CMD PD2, D0 to D3 PC8 to PC11",
+    "Quad SPI memory on Octo-SPI port 1: CLK PA3 or PB10, NCS PA2, PA4 or PC11, IO0 PB1, IO1 PB0, IO2 PA7, IO3 PA6",
+    "FDCAN1: RX PA11 or PB8, TX PA12 or PB9; SPI2 PB12 to PB15; USART2 TX PA2, RX PA3, CTS PA0, RTS PA1; I2C1 SCL PB6, SDA PB7",
+    "PA8 is the clock output (MCO) and TIM1_CH1",
+    "PA4, PA5 and PB0 are not 5 V tolerant; PC13, PD2 and PH3 are plain 5 V tolerant pins",
+    "PC13 to PC15 are fed through the backup switch: 3 mA sink at most, 2 MHz at most, no current source",
+    "After reset PA13, PA15 and PB4 have a pull-up and PA14 a pull-down (debug port)"
+  ],
+  "read": [
+    {
+      "doc": "https://www.st.com/resource/en/datasheet/stm32u575ri.pdf",
+      "where": "DS13737 Rev 10: first page, pin table and alternate function tables, figure 24, tables 37 and 79, boot modes",
+      "facts": [
+        "package",
+        "design",
+        "description"
+      ],
+      "on": "2026-12-29"
+    },
+    {
+      "doc": "https://estore.st.com/en/stm32u575rit6-cpn.html",
+      "where": "product page (read for the parts library 2026-12-27)",
+      "facts": [
+        "lifecycle",
+        "marking"
+      ],
+      "on": "2026-12-27"
+    }
+  ]
+}

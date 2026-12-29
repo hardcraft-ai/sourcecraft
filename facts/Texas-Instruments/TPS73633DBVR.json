@@ -1,0 +1,44 @@
+{
+  "mpn": "TPS73633DBVR",
+  "maker": "Texas Instruments",
+  "description": "Low-noise high-PSRR cap-free LDO, fixed 3.3 V, 400 mA, NMOS pass FET, SOT-23-5",
+  "package": {
+    "name": "SOT-23-5",
+    "pins": 5,
+    "pitch": 0.95,
+    "body": [
+      1.6,
+      2.9
+    ]
+  },
+  "lifecycle": "active",
+  "footprints": [
+    "Package_TO_SOT_SMD:SOT-23-5"
+  ],
+  "symbols": [
+    "Regulator_Linear:TPS73633DBV"
+  ],
+  "design": [
+    "VIN 1.7-5.5 V (abs max 6 V), fixed VOUT 3.3 V +/-0.5% @25C, up to 400 mA",
+    "Dropout 75 mV typ / 200 mV max at 400 mA; VIN,min = VOUT + VDO (ample from +5V)",
+    "NR pin (pin 4 on DBV fixed): cap to GND, 10 nF -> ~28 µVrms (vs ~89 µVrms without); larger CNR = lower noise, slower start",
+    "Cout 10 µF ceramic (stable with any/no cap); Cin optional 0.1-1 µF",
+    "EN high (VEN 1.7 V..VIN) to enable; may be tied to IN for always-on",
+    "Fixed version needs no divider; pin 4 = NR (not FB). FB only on adjustable TPS73601 (Vref 1.204 V)",
+    "PSRR 58 dB @100 Hz, 37 dB @10 kHz; foldback current limit; thermal shutdown ~160 C",
+    "SOT-23-5 (DBV) theta-JA ~222 C/W: fine at ~130 mA from 5 V; use DCQ/DRB for ~400 mA or small headroom"
+  ],
+  "read": [
+    {
+      "doc": "https://www.ti.com/lit/ds/symlink/tps736.pdf",
+      "where": "sec. 4 (pins), 5 (specs), 7.2 (design), rev SBVS038X",
+      "facts": [
+        "package",
+        "symbols",
+        "footprints",
+        "design"
+      ],
+      "on": "2026-12-22"
+    }
+  ]
+}

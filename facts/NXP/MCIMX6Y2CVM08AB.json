@@ -1,0 +1,48 @@
+{
+  "mpn": "MCIMX6Y2CVM08AB",
+  "maker": "NXP",
+  "description": "i.MX 6ULL applications processor, one Cortex-A7 core at 792 MHz, 16-bit DDR3L/DDR3/LPDDR2, 2 Ethernet MAC, 2 USB OTG with PHY, industrial -40 to +105 C junction",
+  "package": {
+    "name": "MAPBGA-289",
+    "pins": 289,
+    "pitch": 0.8,
+    "body": [
+      14,
+      14
+    ]
+  },
+  "footprints": [
+    "Package_BGA:MAPBGA-289_14x14mm_Layout17x17_P0.8mm"
+  ],
+  "design": [
+    "VDD_SOC_IN 1.325 to 1.5 V for 792 MHz (1.275 V up to 528 MHz), up to 500 mA; it must stand 125 mV above the core LDO set point",
+    "VDD_HIGH_IN 2.8 to 3.6 V; VDD_SNVS_IN 2.4 to 3.6 V and may be joined to VDD_HIGH_IN when nothing is kept while off",
+    "Rails up: VDD_SNVS_IN first, VDD_HIGH_IN before VDD_SOC_IN; down in reverse. POR_B low until the last rail is up",
+    "Every _CAP ball and NVCC_PLL gets capacitors only: the on-chip LDOs feed nothing outside and are never fed from outside",
+    "NVCC_DRAM_2P5 is joined to VDD_HIGH_CAP on the board",
+    "NVCC_DRAM 1.35 V for DDR3L (1.28 to 1.45 V); one 16-bit channel, clock up to 400 MHz, two chip selects",
+    "DRAM_VREF = NVCC_DRAM / 2 from two equal precision resistors (1 k 0.5 % or 1.5 k 0.1 %), 0.1 uF across each; DRAM_ZQPAD 240 ohm 1 % to ground",
+    "Each I/O bank (NVCC_CSI, _ENET, _GPIO, _UART, _LCD, _NAND, _SD1) 1.65 to 3.6 V on its own, and every bank must be powered even when unused",
+    "VDDA_ADC_3P3 must be powered (3.0 to 3.6 V) even when the ADC is unused; ADC_VREFH then tied to it",
+    "24 MHz fundamental crystal on XTALI/XTALO (drive level to 250 uW); 32.768 kHz crystal optional: without it RTC_XTALI to ground, RTC_XTALO open",
+    "TEST_MODE straight to ground; JTAG_MOD to ground; GPANIO open; no external pull on JTAG_TDO",
+    "Boot configuration is read at reset from LCD_DATA00 to 23 (100 k pull-downs inside) while BT_FUSE_SEL is unblown; BOOT_MODE0/1 choose the mode",
+    "Boot pads: QSPI port A on NAND_WP_B, NAND_DQS, NAND_READY_B, NAND_CE0_B, NAND_CE1_B, NAND_CLE; SD on uSDHC2 on NAND_RE_B, NAND_WE_B, NAND_DATA00 to 03; SD on uSDHC1 on the SD1 pads",
+    "No pad may be driven while its bank's supply is off, and no rail may leak back into the 3.3 V supply",
+    "Unused USB balls (DP, DN, VBUS, CHD_B) and CCM_CLK1_P/N are left open",
+    "KiCad's footprint has 0.32 mm pads; the ball is 0.35 to 0.45 mm. The land pattern itself is in the hardware development guide, not the datasheet"
+  ],
+  "read": [
+    {
+      "doc": "https://www.nxp.com/docs/en/data-sheet/IMX6ULLIEC.pdf",
+      "where": "Rev. 1.2: sec. 1.1, 3.1, 3.2, 4.1.1, 4.1.3 to 4.1.5, 4.2, 4.3, 4.10.2, 5 and 6.1 (tables 1, 3, 5, 7, 10, 13, 41, 78 to 89, figure 70)",
+      "facts": [
+        "description",
+        "package",
+        "footprints",
+        "design"
+      ],
+      "on": "2026-12-17"
+    }
+  ]
+}
