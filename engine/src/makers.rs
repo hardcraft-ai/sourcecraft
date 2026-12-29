@@ -33,6 +33,7 @@ const SAME: &[&[&str]] = &[
     &["fortune", "fortunesemi"],
     &["taisaw", "tst"],
     &["hro", "hroparts"],
+    &["renesas", "dialog", "intersil", "idt"],
 ];
 
 /// A name's words in small letters, without their accents.

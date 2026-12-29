@@ -145,8 +145,12 @@ pub fn find<'a>(index: &'a Json, number: &str, maker: Option<&str>) -> Option<&'
     if want.is_empty() {
         return None;
     }
+    // What follows a # in Renesas's and Analog's numbers is the packing (R7FA4M1AB3CFM#AA0, LT3045EDD#TRPBF): the part is the same.
+    let bare = |n: &str| plain(n.split('#').next().unwrap_or(""));
+    let made = |p: &&Json| !crate::makers::differ(&text(p, "maker"), maker);
     all.iter()
-        .find(|p| plain(&text(p, "mpn")) == want && !crate::makers::differ(&text(p, "maker"), maker))
+        .find(|p| plain(&text(p, "mpn")) == want && made(p))
+        .or_else(|| all.iter().find(|p| (number.contains('#') || text(p, "mpn").contains('#')) && !bare(number).is_empty() && bare(&text(p, "mpn")) == bare(number) && made(p)))
         .or_else(|| all.iter().find(|p| maker.is_empty() && text(p, "id").eq_ignore_ascii_case(number.trim())))
 }
 
@@ -474,6 +478,15 @@ mod tests {
         assert!(find(&i, "REG33/NOPB", Some("Acme")).is_none() && find(&i, "REG33", None).is_none() && find(&i, "", None).is_none());
         assert!(find(&i, "r_0603", None).is_some() && find(&i, "R_0603", Some("Yageo")).is_none());
         assert_eq!(search(&i, &["resistor 0603".into()]).len(), 1);
+    }
+
+    #[test]
+    fn what_follows_a_hash_is_the_packing() {
+        let i = Json::parse(r#"{"parts":[{"id":"M1","mpn":"M1ABFM","maker":"Renesas"},{"id":"LT1-PBF","mpn":"LT1EDD#PBF","maker":"Analog Devices"}]}"#).unwrap();
+        let is = |n: &str, m: &str| find(&i, n, Some(m)).map(|p| text(p, "id")).unwrap_or_default();
+        assert_eq!((is("M1ABFM#AA0", "Renesas Electronics"), is("M1ABFM", "Renesas")), ("M1".into(), "M1".into()));
+        assert_eq!((is("LT1EDD#TRPBF", "Analog Devices"), is("LT1EDD", "Analog Devices")), ("LT1-PBF".into(), "LT1-PBF".into()));
+        assert_eq!((is("M1ABFP#AA0", "Renesas"), is("#AA0", "Renesas"), is("M1ABFM#AA0", "Acme")), (String::new(), String::new(), String::new()));
     }
 
     #[test]
