@@ -223,9 +223,10 @@ def windows(ep, kind, share=None):
     return out[0][0], out[1][0], out[0][1], out[1][1]
 
 
-def footprint(p, pretty, shapes, seen, land=None, bar=None, chip=None):
+def footprint(p, pretty, shapes, seen, land=None, bar=None, chip=None, can=False):
     """Draw the package; the same pads drawn before are used again. Returns the footprint's name. `bar`: the lead a diode's
-    cathode bar stands by, 0 when it works both ways and has none; None for all else, which gets a dot at pin 1."""
+    cathode bar stands by, 0 when it works both ways and has none; None for all else, which gets a dot at pin 1.
+    `can`: a round aluminium capacitor on a square base, its plus on pin 1."""
     if p["mount"] != "smd":
         if p.get("radial"):
             return radial(p, seen)
@@ -309,38 +310,52 @@ def footprint(p, pretty, shapes, seen, land=None, bar=None, chip=None):
     key = tuple((str(k), *(round(v, 3) for v in r)) for k, *r in pads) + (json.dumps([m.get("shapes"), m.get("paste_margin")]),)
     bw, bl, h = sum(p["body_across"]) / 2, sum(p["body_along"]) / 2, p["height_max"]
     body = (round(bw, 1), round(bl, 1), round(h, 1))
+    if can:
+        bar = "+"
     if (key, body, bar, chip) in seen:
         return seen[(key, body, bar, chip)]
-    name = base = title({**p, "name": chip or p["name"]})
+    name = base = f"CP_Elec_{f(round(bw, 1))}x{f(round(bl, 1))}mm_H{f(round(h, 1))}mm" if can else title({**p, "name": chip or p["name"]})
     n = 1
     while name in seen.values():
         n += 1
         name = f"{base}_{n}"
     seen[(key, body, bar, chip)] = name
 
-    what = f"{p['name']}, {p['leads']} leads{f" at {f(p['pitch'])} mm" if p.get("pitch") else ""}, body {f(bw)} x {f(bl)} mm, {"pads as in the maker's land pattern" if m else "pads by IPC-7351B nominal"}"
+    bar = None if can else bar
+    what = ("Aluminium capacitor, plus on pin 1, " if can else "") + f"{p['name']}, {p['leads']} leads{f" at {f(p['pitch'])} mm" if p.get("pitch") else ""}, body {f(bw)} x {f(bl)} mm, {"pads as in the maker's land pattern" if m else "pads by IPC-7351B nominal"}"
     foot = Foot(name, what, "package " + p["name"].split()[0].lower())
     X = max(max(abs(x) + w / 2 for _, x, _, w, _ in pads), bw / 2)
     X += .15 if bar else 0                       # room for the cathode bar
     Y = max(max(abs(y) + h_ / 2 for _, _, y, _, h_ in pads), bl / 2)
     foot.yard(*(v + (.15 if kind == "flat" or chip and bw < 1.3 else .25) for v in (X, Y)))      # chips under 1.6 mm get less: IPC-7351B has 0.15 for them
     cut = min(1, bw / 4, bl / 4)
-    foot.path("F.Fab", [(-bw / 2 + cut, -bl / 2), (bw / 2, -bl / 2), (bw / 2, bl / 2), (-bw / 2, bl / 2), (-bw / 2, -bl / 2 + cut)] if bar is None and not chip else [(-bw / 2, -bl / 2), (bw / 2, -bl / 2), (bw / 2, bl / 2), (-bw / 2, bl / 2)], .1)
+    ways = [(-bw / 2, -bl / 2 + cut), (-bw / 2 + cut, -bl / 2), (bw / 2, -bl / 2), (bw / 2, bl / 2), (-bw / 2 + cut, bl / 2), (-bw / 2, bl / 2 - cut)]      # the base of a can: both corners at the plus cut
+    if can:
+        foot.path("F.Fab", ways, .1)
+        foot.circle("F.Fab", (0, 0), min(bw, bl) / 2 - .15, .1)
+        for layer, x, y, s, w in (("F.SilkS", -bw / 2 - .75, -bl / 2 + .1, .4, .12), ("F.Fab", -bw * .28, -bl * .2, .4, .1)):
+            foot.line(layer, (x - s, y), (x + s, y), w)
+            foot.line(layer, (x, y - s), (x, y + s), w)
+    else:
+        foot.path("F.Fab", [(-bw / 2 + cut, -bl / 2), (bw / 2, -bl / 2), (bw / 2, bl / 2), (-bw / 2, bl / 2), (-bw / 2, -bl / 2 + cut)] if bar is None and not chip else [(-bw / 2, -bl / 2), (bw / 2, -bl / 2), (bw / 2, bl / 2), (-bw / 2, bl / 2)], .1)
     # Silkscreen: the body's corners where no pad is, a dot at pin 1.
     sx, sy = bw / 2 + .11, bl / 2 + .11
     free = lambda x, y: all(abs(x - q[1]) > q[3] / 2 + .2 or abs(y - q[2]) > q[4] / 2 + .2 for q in pads)
+    bent = cut + .05 if can else 0               # the silkscreen follows the cut corners
     for y in (-sy, sy):
-        run = [i / 20 for i in range(int(-sx * 20), int(sx * 20) + 1) if free(i / 20, y)]
+        run = [i / 20 for i in range(int((-sx + bent) * 20), int(sx * 20) + 1) if free(i / 20, y)]
+        if can:
+            foot.line("F.SilkS", (-sx, y - math.copysign(bent, y)), (-sx + bent, y), .12)
         strokes(foot, run, lambda v, y=y: (v, y))
     for x in (-sx, sx):
-        run = [i / 20 for i in range(int(-sy * 20), int(sy * 20) + 1) if free(x, i / 20)]
+        run = [i / 20 for i in range(int(-sy * 20), int(sy * 20) + 1) if free(x, i / 20) and (x > 0 or abs(i / 20) < sy - bent)]
         strokes(foot, run, lambda v, x=x: (x, v))
     _, x1, y1, w1, h1 = pads[bar - 1 if bar else 0]
     if bar:
         x = x1 + math.copysign(w1 / 2 + .22, x1)
         foot.line("F.SilkS", (x, -h1 / 2), (x, h1 / 2), .12)
         foot.line("F.Fab", (math.copysign(bw / 2 - bw * .15, x1), -bl / 2), (math.copysign(bw / 2 - bw * .15, x1), bl / 2), .1)
-    if bar is None and not chip:
+    if bar is None and not chip and not can:
         foot.circle("F.SilkS", (x1 - (w1 / 2 - .1 if y1 - h1 / 2 - .35 < -bl / 2 + .3 or not L or L[0][1] == 0 else 0), y1 - h1 / 2 - .35), .1, .12, "yes")
     for k, x, y, w, h_ in pads:
         ears = (odd.get("EP") or odd.get(str(p["leads"] + 1)) or {}).get("polygon") if ep and k > p["leads"] else None
@@ -368,6 +383,10 @@ def footprint(p, pretty, shapes, seen, land=None, bar=None, chip=None):
     foot.write(name)
 
     solids = [box("black", -bw / 2, bw / 2, -bl / 2, bl / 2, .02 if kind == "leadless" else .08, h)]
+    if can:                                      # the base, the can, and the dark field at the minus
+        q, low = min(bw, bl) / 2 - .15, min(1.2, h * .2)
+        away = [(q * .99 * math.cos(a), q * .99 * math.sin(a)) for a in (math.radians(-55 + 11 * i) for i in range(11))]
+        solids = [plate("black", [(x, -y) for x, y in ways][::-1], .08, low), plate("steel", disc(q, 40), low - .01, h - .01), plate("black", away, h - .011, h)]
     for k, x, y, w, h_ in [] if L else [q for q in pads[:p["leads"]] if str(q[0]) not in odd]:
         x0, x1, y0, y1 = max(x - w / 2, -bw / 2), min(x + w / 2, bw / 2), max(y - h_ / 2, -bl / 2), min(y + h_ / 2, bl / 2)
         if x1 - x0 < .05 or y1 - y0 < .05:
@@ -400,9 +419,9 @@ def footprint(p, pretty, shapes, seen, land=None, bar=None, chip=None):
         solids = [box(col, -bw / 2 + t, bw / 2 - t, -bl / 2 + .01, bl / 2 - .01, .02, h - .01)] + [box("tin", *sorted((k * bw / 2, k * (bw / 2 - t))), -bl / 2, bl / 2, 0, h) for k in (-1, 1)]
         make.save(name, what, solids + mark(top, 0, 0, h - .01, min(bl * .45, (bw - 2 * t) * .6)))
         return name
-    if bar is None:
+    if bar is None and not can:
         solids.append(plate("mark", [(x - bw / 2 + r * 3, y + bl / 2 - r * 3) for x, y in disc(r, 16)], h, h + .01))
-    make.save(name, what, solids + mark("mark", 0, 0, h, min(bw * .3, bl * .5, 3)))
+    make.save(name, what, solids + mark("etch" if can else "mark", 0, 0, h - (.01 if can else 0), min(bw * .3, bl * .5, 3)))
     return name
 
 
@@ -753,9 +772,12 @@ def main(readings, out, shapes):
             elif way == "placed":
                 fp = placed.mapped(r, seen, No, strokes)
             elif way in ("can", "axial"):
-                fp = placed.wires(r, "CP" if poles(r) else passive(r) or ("D" if cathode(r) == 1 else None), seen, No)
+                fp = placed.wires(r, "CP" if poles(r) else passive(r) or ("D" if cathode(r) == 1 else "SW" if re.match(r"reed switch", r["description"], re.I) else None), seen, No)
             else:
-                fp = footprint(r["package"], f"{out}/sourcecraft.pretty", f"{out}/sourcecraft.3dshapes", seen, r.get("land_pattern"), cathode(r), passive(r) if passive(r) in ("R", "C") and form(r["package"]) == "leadless" else None)
+                can = bool(re.match(r"SMD can\b", r["package"]["name"])) and poles(r)
+                slab = poles(r) and not can      # a moulded tantalum: a bar at the plus, as its maker prints one
+                chip = passive(r) if passive(r) in ("R", "C") and form(r["package"]) == "leadless" and not slab else None
+                fp = footprint({**r["package"], "name": "CP " + r["package"]["name"]} if slab else r["package"], f"{out}/sourcecraft.pretty", f"{out}/sourcecraft.3dshapes", seen, r.get("land_pattern"), 1 if slab else cathode(r), chip, can)
             sym = symbol(r, shapes)
         except No as e:
             no.append(f"{pid}: {e}")

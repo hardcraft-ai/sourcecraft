@@ -133,8 +133,8 @@ def wires(r, kind, seen, No):
         raise No(f"a hole of {f(hole)} mm is too tight for a wire of {f(lead)} mm")
     e = p.get("pitch")
     bent = not can and not e
-    if bent:                                     # room to bend the wire: straight for 0.8 mm at least, then a radius of 1.5 wires
-        e = math.ceil((o["length"] + 2 * (max(.8, lead) + 1.5 * lead)) / 2.54 - 1e-6) * 2.54
+    if bent:                                     # room to bend the wire: straight for 0.8 mm at least (3 mm from glass that seals a contact), then a radius of 1.5 wires
+        e = math.ceil((o["length"] + 2 * (max(3 if kind == "SW" else .8, lead) + 1.5 * lead)) / 2.54 - 1e-6) * 2.54
     if not can and e < o["length"] + 2 * lead:
         raise No("the holes stand closer than the body lets the wires be bent")
     pad = round(hole + (2 if o.get("snap") else .8), 2)
@@ -154,7 +154,7 @@ def wires(r, kind, seen, No):
         what = f"{'Polarised capacitor, plus on pin 1' if kind == 'CP' else 'Round part'}, {'snap-in' if o.get('snap') else 'radial'} can {n(d)} mm (at most {n(most)}), {n(h)} mm high, leads {n(lead)} mm at {n(e)} mm"
     else:
         name = named(f"{kind}_Axial_D{n(d)}mm_L{n(o['length'])}mm_P{n(e)}mm", seen, key)
-        what = f"Axial part lying down, body {n(d)} x {n(o['length'])} mm, wires {n(lead)} mm" + (", bent as short as the wire allows on a 2.54 mm grid" if bent else f", holes at {n(e)} mm as the maker has them")
+        what = f"Axial part lying down, body {n(d)} x {n(o['length'])} mm, wires {n(lead)} mm" + (", bent 3 mm from the glass or farther, on a 2.54 mm grid" if bent and kind == "SW" else ", bent as short as the wire allows on a 2.54 mm grid" if bent else f", holes at {n(e)} mm as the maker has them")
     what += f", holes {n(hole)} mm" + ("" if ours else " as in the maker's drawing")
     foot, R = Foot(name, what, ("capacitor electrolytic radial" if kind == "CP" else "axial" if not can else "led" if dome else "radial"), "tht"), most / 2
     up = lambda v: math.ceil(v * 100 - 1e-6) / 100
@@ -217,7 +217,7 @@ def wires(r, kind, seen, No):
         return make.save(name, what, solids + mark("etch", mid, 0, h, min(r0 * .6, 3))) or name
     l, b = o["length"] / 2, lead / 2
     lie = lambda col, x0, x1, q, k=24: (col, [(x0, u, R + v) for u, v in disc(q, k)], [(x1, u, R + v) for u, v in disc(q, k)])
-    solids = [lie({"R": "tan", "D": "black"}.get(kind, "green"), mid - l, mid + l, R)]
+    solids = [lie({"R": "tan", "D": "black", "SW": "lens"}.get(kind, "green"), mid - l, mid + l, R)]
     if kind == "D":
         solids.append(lie("mark", mid - l * .8, mid - l * .55, R + .01))
     for s in (-1, 1):
