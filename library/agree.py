@@ -17,7 +17,7 @@ import re
 import sys
 
 MEASURES = ("pitch", "body_along", "body_across", "span_across", "lead_width", "foot_length", "height_max", "exposed_pad")
-MAY = ("sides", "lead_form", "lead_end", "row_spacing", "span_along", "other_leads", "places", "radial")
+MAY = ("sides", "lead_form", "lead_end", "row_spacing", "span_along", "other_leads", "places", "radial", "cut")
 # Kinds two careful readers may give the same pin, and the one that is right for both. Any other pair is a difference.
 KINDS = {("input", "passive"): "passive", ("output", "power_out"): "power_out", ("output", "tri_state"): "tri_state", ("open_collector", "output"): "open_collector",
          ("passive", "power_out"): "passive", ("output", "passive"): "passive", ("input", "power_in"): "power_in", ("bidirectional", "input"): "bidirectional",

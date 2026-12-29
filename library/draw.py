@@ -39,7 +39,7 @@ class No(Exception):
 # ---- where the leads stand -----------------------------------------------------------------------------------
 
 # Leads on each side when a small package leaves places empty: (left, right) -> places, in pitches from the middle.
-SPARSE = {(2, 1): ([-1, 1], [0]), (3, 2): ([-1, 0, 1], [1, -1]), (3, 1): ([-1, 0, 1], [0])}
+SPARSE = {(2, 1): ([-1, 1], [0]), (3, 2): ([-1, 0, 1], [1, -1]), (3, 1): ([-1, 0, 1], [0]), (5, 1): ([-2, -1, 0, 1, 2], [0])}
 
 
 def sides(p):
@@ -61,12 +61,17 @@ def sides(p):
     raise No(f"the reading does not say how {n} leads of {p['name']} lie on the sides")
 
 
+def standing(p):
+    """The numbers of the leads that reach the board: a lead cut short (the middle one of a TO-252) is in `cut` and has neither pad nor pin."""
+    return [k for k in range(1, p["leads"] + 1) if str(k) not in (p.get("cut") or [])]
+
+
 def lands(p):
     """Every lead: (its place in order, side 0-3, distance along that side, reach (half the span), width, foot)."""
     other = {str(n): o for o in p.get("other_leads") or [] for n in o["pins"]}
     if p.get("places"):                          # told lead by lead: side, distance along it, and the tip's from the body's middle when it differs
         out = []
-        for k in range(1, p["leads"] + 1):
+        for k in standing(p):
             q, o = p["places"][str(k)], other.get(str(k), {})
             out.append((k, q["side"], q["along"], [2 * v for v in q["tip"]] if q.get("tip") else p["span_across"], o.get("width") or p["lead_width"], o.get("length") or p["foot_length"]))
         return out
@@ -171,14 +176,14 @@ def shorter(pad, side, by=.01):
 def by_maker(p, m):
     """The pads as the maker's land pattern has them: (pads, leads for the model)."""
     own = agree.each_pad(m)
-    if all(str(k + 1) in own for k in range(p["leads"])):
+    if all(str(k) in own for k in standing(p)):
         try:
             L = lands(p)
         except No:                               # leads that lie in no plain rows: the model shows them where the pads are
             if form(p) != "leadless":
                 raise
             L = None
-        return [(k + 1, *own[str(k + 1)]) for k in range(p["leads"])], L
+        return [(k, *own[str(k)]) for k in standing(p)], L
     if not m.get("pad") or not m.get("centre_across"):
         raise No("the maker's land pattern is not told in full")
     L, pads = lands(p), []
