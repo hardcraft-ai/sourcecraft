@@ -31,12 +31,12 @@
     "Powers up with VOUT at 0 V, internal reference on",
     "Output load at least 1 kOhm; stable to 2 nF unloaded, 10 nF with 2 kOhm; larger C needs series resistor or snubber",
     "Power-up order GND, VDD, VLOGIC, VREF, then digital inputs",
-    "Datasheet gives no land pattern; KiCad MSOP-10 is JEDEC MO-187-BA"
+    "Datasheet has no land pattern and points to the maker's Package Index (RM-10) for it; KiCad MSOP-10 is JEDEC MO-187-BA, as the package is"
   ],
   "read": [
     {
       "doc": "https://www.analog.com/media/en/technical-documentation/data-sheets/AD5693R_5692R_5691R_5693.pdf",
-      "where": "Rev. D, 2/2017: pages 1-11, 19-26; read as the copy LCSC serves at https://datasheet.lcsc.com/datasheet/pdf/2cb0432ce5fc13c45fa8927729ed44f2.pdf?productCode=C650134, because the maker's site did not answer the fetch; not checked against a newer revision at the maker's",
+      "where": "Rev. E, 2/2024: pages 1-9, 19-26; the package outline from Rev. D, 2/2017 (page 26, read as the copy LCSC serves at https://datasheet.lcsc.com/datasheet/pdf/2cb0432ce5fc13c45fa8927729ed44f2.pdf?productCode=C650134), since Rev. E leaves it to the maker's Package Index",
       "facts": [
         "package",
         "marking",
@@ -44,7 +44,7 @@
         "symbols",
         "footprints"
       ],
-      "on": "2026-12-22"
+      "on": "2026-12-30"
     }
   ]
 }
