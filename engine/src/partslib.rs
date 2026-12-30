@@ -387,16 +387,22 @@ fn look_through(ids: &[String], parts: &[Json], feet: &[Json]) -> Result<(), Str
     Ok(())
 }
 
+/// What the project has of a part of the library already: its symbol, or, of a part drawn without one (a fiducial), the
+/// footprint taken for that very part. A footprint alone tells of no part: many share one (SOT-23).
+fn had(told: &Json, p: &Json) -> Option<Json> {
+    let id = text(p, "id");
+    field(told, "symbols", &id).or_else(|| field(told, "footprints", &text(p, "footprint")).filter(|x| taken(&text(x, "source")).is_some_and(|(of, _)| of == id)))
+}
+
 /// Put these parts of the library into the project; those there already are left as they are, or with `again` taken
 /// anew. What happened, a line for each.
 pub fn add(dir: &Path, parts: &[&Json], name: Option<&str>, again: bool) -> Result<Vec<String>, String> {
     let shelf = open(dir, name)?;
-    let had = |p: &Json| field(&shelf.told, "symbols", &text(p, "id")).or_else(|| field(&shelf.told, "footprints", &text(p, "footprint")).filter(|_| text(p, "mpn").is_empty()));
     let mut said = Vec::new();
     let mut take: Vec<&Json> = Vec::new();
     for p in parts {
         let id = text(p, "id");
-        match had(p).map(|x| text(&x, "source")) {
+        match had(&shelf.told, p).map(|x| text(&x, "source")) {
             Some(s) if taken(&s).is_none() => said.push(format!("{id}: the project has its own of that name, left as it is ({s})")),
             Some(s) if taken(&s).is_some_and(|(_, r)| r == text(p, "rev")) => said.push(format!("{id}: there already")),
             Some(_) if !again => said.push(format!("{id}: there already, but the library has drawn it anew: sourcecraft parts update {}", dir.display())),
@@ -430,6 +436,11 @@ fn put(mut shelf: Shelf, take: &[&Json], drawn: &[Json], feet: &[Json]) -> Resul
         let f = feet.iter().find(|x| text(x, "name") == public).ok_or("no footprint")?;
         // A footprint of the same name that came from elsewhere keeps its name; the library's stands beside it.
         let own = |n: &str| field(&shelf.told, "footprints", n).is_some_and(|x| taken(&text(&x, "source")).is_none()) || (field(&shelf.told, "footprints", n).is_none() && lib.join(format!("{nick}.pretty/{n}.kicad_mod")).is_file());
+        let symbol = drawn.iter().find(|x| text(x, "id") == id).map(|x| text(x, "symbol")).unwrap_or_default();
+        if symbol.is_empty() && own(&public) {
+            said.push(format!("{id}: the project has its own footprint {public}, left as it is"));
+            continue;
+        }
         let fp = if own(&public) { format!("{public}_SC") } else { public.clone() };
         let mut body = text(f, "body").trim_end().replacen(&format!("(footprint \"{public}\""), &format!("(footprint \"{fp}\""), 1);
         let mut piece = Json::obj(vec![("name", fp.as_str().into()), ("was", format!("sourcecraft:{public}").into()), ("source", source.as_str().into())]);
@@ -442,12 +453,11 @@ fn put(mut shelf: Shelf, take: &[&Json], drawn: &[Json], feet: &[Json]) -> Resul
         piece.set("sum", crate::boardlib::sum(body.as_bytes()).into());
         files.push((lib.join(format!("{nick}.pretty/{fp}.kicad_mod")), body));
         tell("footprints", piece);
-        let s = drawn.iter().find(|x| text(x, "id") == id).map(|x| text(x, "symbol")).unwrap_or_default();
-        if s.is_empty() {
+        if symbol.is_empty() {
             said.push(format!("{id}: footprint {nick}:{fp}, no symbol of its own"));
             continue;
         }
-        let s = s.trim().replacen(&format!("\"sourcecraft:{public}\""), &format!("\"{nick}:{fp}\""), 1);
+        let s = symbol.trim().replacen(&format!("\"sourcecraft:{public}\""), &format!("\"{nick}:{fp}\""), 1);
         if let Some(old) = shelf.symbols.iter().find(|b| quoted_after(b, "(symbol \"") == Some(id.as_str())) {
             match crate::symlib::fits(old, &s) {
                 Ok(_) => {}
@@ -577,6 +587,17 @@ mod tests {
         assert!(whole("(symbol \"A\" (x \")\"))", "(symbol \"A\"") && !whole("(symbol \"A\")) (b)", "(symbol") && !whole("(symbol \"A\"", "(symbol") && !whole("(a) (b)", "(a"));
         let (p, f) = drawn("1");
         assert!(look_through(&["REG33-NOPB".into()], &p, &f).is_ok() && look_through(&["OTHER".into()], &p, &f).is_err() && look_through(&["REG33-NOPB".into()], &p, &[]).is_err());
+    }
+
+    #[test]
+    fn a_footprint_brought_by_another_part_does_not_stand_for_a_part() {
+        let told = |foot: &str| Json::parse(&format!(r#"{{"symbols":[{{"name":"AO3401A","source":"parts library AO3401A rev a1"}}],"footprints":[{{"name":"SOT-23","source":"{foot}"}}]}}"#)).unwrap();
+        let part = |id: &str| Json::obj(vec![("id", id.into()), ("footprint", "SOT-23".into())]);
+        // Brought by another part, or the project's own: the transistor is still to be taken.
+        assert!(had(&told("parts library AO3401A rev a1"), &part("2N7002")).is_none() && had(&told("Package_TO_SOT_SMD"), &part("2N7002")).is_none());
+        assert!(had(&told("parts library 2N7002 rev b1"), &part("AO3401A")).is_some());
+        // A part drawn without a symbol is told by its own footprint.
+        assert!(had(&told("parts library FID rev c1"), &part("FID")).is_some());
     }
 
     #[test]
