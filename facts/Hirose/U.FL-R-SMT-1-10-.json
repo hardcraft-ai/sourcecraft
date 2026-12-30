@@ -27,27 +27,27 @@
     "Do not mate a plug before the receptacle is soldered",
     "Reflow at most twice, board surface 250 C max for 10 s",
     "Use within 6 months of delivery or check solderability; silver-plated shell, keep away from sulphur gases",
-    "The number in brackets is the packing: (01) bag of 100, (10) reel of 2500, (60) reel of 4000, (80) reel of 10 000"
+    "The number in brackets is the packing: (01) bag of 100, (10) reel of 2500, (60) reel of 4000, (80) reel of 10 000; the maker's catalogue of Sep. 2024 lists (01), (60) and (80) only"
   ],
   "read": [
     {
-      "doc": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/8850/PdfFile_828479.pdf",
-      "where": "U.FL series catalogue Sep. 2024 (copy served by DigiKey), pages 2 to 5, 12, 33, 34",
+      "doc": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/8942/HIROS08829-1.pdf",
+      "where": "drawing EDC3-302540-10 of U.FL-R-SMT-1(10), as DigiKey keeps it: the maker's site and its catalogue of Sep. 2024 do not list the (10) packing",
       "facts": [
-        "description",
         "package",
         "design"
       ],
       "on": "2026-12-22"
     },
     {
-      "doc": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/8942/HIROS08829-1.pdf",
-      "where": "drawing EDC3-302540-10 of U.FL-R-SMT-1(10) (copy served by DigiKey)",
+      "doc": "https://www.hirose.com/en/product/series/U.FL/documents?path=%2Fapi%2Fv1%2Fseries%2FU.FL%2Fdocuments%2Fproduct_series_catalog%2Fcontent%3Flang%3DEN",
+      "where": "U.FL series catalogue Sep. 2024, pages 2 to 5, 12, 33, 34",
       "facts": [
+        "description",
         "package",
         "design"
       ],
-      "on": "2026-12-22"
+      "on": "2026-12-30"
     }
   ]
 }

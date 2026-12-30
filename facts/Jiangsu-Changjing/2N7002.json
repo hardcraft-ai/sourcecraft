@@ -1,7 +1,7 @@
 {
   "mpn": "2N7002",
   "maker": "Jiangsu Changjing",
-  "description": "N-channel MOSFET, 60 V, 115 mA, 5 ohm max at 10 V gate, SOT-23",
+  "description": "N-channel MOSFET, 60 V, 115 mA, 2.5 ohm max at 10 V gate, SOT-23",
   "package": {
     "name": "SOT-23",
     "pins": 3,
@@ -21,24 +21,23 @@
   "design": [
     "Pin 1 gate, pin 2 source, pin 3 drain",
     "Gate threshold 1 V min, 1.6 V typ, 2.5 V max at 250 uA",
-    "On-resistance is guaranteed only at 10 V gate (0.9 typ, 5 ohm max at 500 mA) and at 5 V gate (1.1 typ, 7 ohm max at 50 mA); nothing is guaranteed at 4.5 V or 3.3 V",
+    "On-resistance is guaranteed only at 10 V gate (0.9 typ, 2.5 ohm max at 500 mA) and at 5 V gate (1.1 typ, 3 ohm max at 50 mA); nothing is guaranteed at 4.5 V or 3.3 V",
     "Typical curve at 50 mA and 25 C: about 1.3 ohm at 4 V gate, near 2 ohm at 3.4 V, near 4 ohm at 3 V, off the 6 ohm scale near 2.8 V (read by eye, steep there)",
     "Limits: 60 V drain, +-20 V gate, 115 mA continuous, 225 mW, 556 C/W to ambient",
     "Capacitances 50 / 25 / 5 pF max (input, output, reverse) at 25 V",
     "Maker's pad layout (for reference only): pads 0.6 wide x 0.8 long, pins 1 and 2 1.9 apart, pin 3's row 2.02 from theirs",
-    "KiCad SOT-23 has pads 0.6 wide x 1.475 long with the rows 1.875 apart: the same pitch, pads 0.675 longer than the maker's and reaching further both inward and outward",
-    "The datasheet read is the 2016 revision under the name Jiangsu Changjiang (JCET), as the seller keeps it"
+    "KiCad SOT-23 has pads 0.6 wide x 1.475 long with the rows 1.875 apart: the same pitch, pads 0.675 longer than the maker's and reaching further both inward and outward"
   ],
   "read": [
     {
-      "doc": "https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Jiangsu-Changjing-Electronics-Technology-Co---Ltd--2N7002_C8545.pdf",
-      "where": "pages 1 to 4 (revision J, Sep 2016)",
+      "doc": "https://www.jscj-elec.com/uploads/20250424/0489ad6f192877ecd9e7a5d7fc98ba15.pdf",
+      "where": "pages 1 to 4 (Rev. 2.1)",
       "facts": [
         "package",
         "marking",
         "design"
       ],
-      "on": "2026-12-22"
+      "on": "2026-12-30"
     }
   ]
 }

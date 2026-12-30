@@ -32,8 +32,8 @@
   ],
   "read": [
     {
-      "doc": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/6128/MT41K1G4_MT41K512M8_MT41K256M16_RevR_Sep2018.pdf",
-      "where": "Micron 4Gb_DDR3L.pdf Rev. R 09/18: page 1, tables 2, 4, 5, 22, 23, figure 13",
+      "doc": "https://www.micron.com/products/memory/dram-components/ddr3-sdram/part-catalog/part-detail/mt41k256m16tw-107-p",
+      "where": "Micron 4Gb_DDR3L.pdf Rev. R 09/18: page 1, tables 2, 4, 5, 22, 23, figure 13; the maker gives the data sheet from this page to signed-in users only, so it was read as the copy DigiKey serves at https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/6128/MT41K1G4_MT41K512M8_MT41K256M16_RevR_Sep2018.pdf; a newer revision at the maker's was not seen",
       "facts": [
         "description",
         "package",

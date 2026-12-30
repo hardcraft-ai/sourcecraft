@@ -35,8 +35,8 @@
   ],
   "read": [
     {
-      "doc": "https://datasheet.lcsc.com/datasheet/pdf/2cb0432ce5fc13c45fa8927729ed44f2.pdf?productCode=C650134",
-      "where": "Rev. D (LCSC copy of the maker's document): pages 1-11, 19-26",
+      "doc": "https://www.analog.com/media/en/technical-documentation/data-sheets/AD5693R_5692R_5691R_5693.pdf",
+      "where": "Rev. D, 2/2017: pages 1-11, 19-26; read as the copy LCSC serves at https://datasheet.lcsc.com/datasheet/pdf/2cb0432ce5fc13c45fa8927729ed44f2.pdf?productCode=C650134, because the maker's site did not answer the fetch; not checked against a newer revision at the maker's",
       "facts": [
         "package",
         "marking",

@@ -1,7 +1,7 @@
 {
   "mpn": "MWSA0402S-2R2MT",
   "maker": "Sunlord",
-  "description": "Power inductor 2.2 uH 20 %, moulded and shielded, 58 mOhm max, saturation 4.0 A (-20 %), 4.4 x 4.2 x 1.8 mm",
+  "description": "Power inductor 2.2 uH 20 %, moulded and shielded, 58 mOhm max, saturation 4.0 A, 4.4 x 4.2 x 1.8 mm",
   "package": {
     "name": "MWSA0402S",
     "pins": 2,
@@ -19,22 +19,23 @@
   ],
   "design": [
     "2.2 uH 20 % at 100 kHz; DC resistance at most 58 mOhm",
-    "Saturation: 4.0 A at about 20 % fall of inductance, 5.0 A at about 30 %",
+    "Saturation: 5.0 A typical for a fall of inductance of about 30 %; at the rated 4.0 A the fall is less than 30 %",
     "Heating: 3.8 A for a 20 C rise, 4.5 A for a 40 C rise",
     "Height 1.8 mm (2.0 at most); land two pads 1.5 x 2.5 mm with 2.2 mm between them",
-    "Works from -55 to +125 C with its own heating; reflow peak at most 260 C"
+    "Works from -55 to +125 C with its own heating",
+    "At most 30 V DC across it"
   ],
   "read": [
     {
-      "doc": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/2905/MWSA-S_Series_DS.pdf",
-      "where": "Sunlord MWSA-S series specification (DigiKey's copy): table 4-1, appendix A, sections 3 and 8.1",
+      "doc": "https://www.sunlordinc.com/uploads/files/20261016/cn/MWSA-S%20Series%20of%20Molded%20Power%20Inductor.pdf",
+      "where": "MWSA-S series datasheet revised 2026/10/15: pages 1 to 3 and the notes on page 13",
       "facts": [
         "package",
         "footprints",
         "design",
         "description"
       ],
-      "on": "2026-12-17"
+      "on": "2026-12-30"
     }
   ]
 }

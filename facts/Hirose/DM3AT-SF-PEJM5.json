@@ -26,8 +26,8 @@
   ],
   "read": [
     {
-      "doc": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/9054/DM3.pdf",
-      "where": "DM3 series catalogue Oct. 1 2026: pages 1 to 3",
+      "doc": "https://www.hirose.com/en/product/series/DM3/documents?path=%2Fapi%2Fv1%2Fseries%2FDM3%2Fdocuments%2Fproduct_series_catalog%2Fcontent%3Flang%3DEN",
+      "where": "DM3 series catalogue (2017.1): pages 1 to 3",
       "facts": [
         "description",
         "package",
@@ -35,7 +35,7 @@
         "footprints",
         "design"
       ],
-      "on": "2026-12-17"
+      "on": "2026-12-30"
     }
   ]
 }

@@ -28,7 +28,7 @@
   ],
   "read": [
     {
-      "doc": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/7833/USBLC6-2SC6%20SOT-23-6L.PDF",
+      "doc": "https://www.slkormicro.com/upload/file/1779851539_8586.PDF",
       "where": "Slkor Rev. 1, 21 November 2018: pages 1 to 3",
       "facts": [
         "description",
@@ -38,7 +38,7 @@
         "footprints",
         "design"
       ],
-      "on": "2026-12-17"
+      "on": "2026-12-30"
     }
   ]
 }

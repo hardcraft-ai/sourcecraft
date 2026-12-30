@@ -32,7 +32,7 @@
   "read": [
     {
       "doc": "https://www.lcsc.com/datasheet/lcsc_datasheet_2404260921_cjiang--Changjiang-Microelectronics-Tech-FXL0630-3R3-M_C167219.pdf",
-      "where": "the maker's FXL series specification rev 7.0 (2026/9/10): pages 1 to 6, the FXL0630 table and the notes after the tables",
+      "where": "the maker's FXL series specification rev 7.0 (2026/9/10), as the seller keeps it (the maker's own download page serves rev 1.0, below): pages 1 to 6, the FXL0630 table and the notes after the tables",
       "facts": [
         "description",
         "package",
